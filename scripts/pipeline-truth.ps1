@@ -1,5 +1,5 @@
 # Windows twin of pipeline-truth.sh: runs the real Rust pipeline (analysis only) on every fixture, copies each
-# lanes.bin to fixtures\out\<name>.lanes.bin and checks the recordings are byte-identical afterwards.
+# lanes.bin to fixtures\out\<name>.lanes.bin (and the import result, for the browser edition's parity test) and checks the recordings are byte-identical afterwards.
 # "Continue": Windows PowerShell 5 turns a native program's stderr (the CLI's progress lines) into errors under
 # "Stop". Failures are caught explicitly with $LASTEXITCODE and throw below.
 $ErrorActionPreference = "Continue"
@@ -16,6 +16,7 @@ foreach ($f in $files) {
   $key = ($json | ConvertFrom-Json).media[0].key
   $name = $f -replace "\.mp4$", ""
   Copy-Item (Join-Path $env:FIREFIGHT_HOME "cache\$key\lanes.bin") "fixtures\out\$name.lanes.bin" -Force
+  [IO.File]::WriteAllText((Join-Path (Get-Location) "fixtures\out\$name.import.json"), $json.Trim())
   Write-Host "$f -> $key"
 }
 $after = $files | ForEach-Object { (Get-FileHash "fixtures\media\$_" -Algorithm SHA256).Hash }

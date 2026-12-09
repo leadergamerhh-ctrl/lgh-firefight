@@ -16,12 +16,16 @@ import { Modal } from "./Modal";
 
 type Kind = "xml" | "edl" | "csv" | "render";
 
-const KINDS: { id: Kind; name: string; blurb: string; ext: string; filter: string }[] = [
+/** The browser edition can hand over text files but can't run FFmpeg, so it offers no quick render or MP4 copies. */
+const WEB = import.meta.env.VITE_WEB === "1";
+
+const ALL_KINDS: { id: Kind; name: string; blurb: string; ext: string; filter: string }[] = [
   { id: "xml", name: "Premiere Pro", blurb: "Timeline with V1 + Game / Mic / Party audio, label colours and markers. File → Import in Premiere.", ext: "xml", filter: "Premiere XML" },
   { id: "edl", name: "EDL", blurb: "A plain edit list most editors can read (picture and two audio tracks).", ext: "edl", filter: "Edit decision list" },
   { id: "csv", name: "Markers CSV", blurb: "One row per clip: recording, timecodes, label, intensity, tags and note.", ext: "csv", filter: "CSV" },
   { id: "render", name: "Quick render", blurb: "An MP4 of the rough cut to watch on your phone. Not for uploading: export to Premiere for the real edit.", ext: "mp4", filter: "MP4 video" },
 ];
+const KINDS = ALL_KINDS.filter((k) => !WEB || k.id !== "render");
 
 export function ExportDialog() {
   const p = project();
@@ -101,7 +105,7 @@ export function ExportDialog() {
           </button>
         ))}
       </div>
-      {kind === "xml" && mkv.length ? (
+      {kind === "xml" && mkv.length && !WEB ? (
         <div className="offer" data-testid="remux-offer">
           <b>Premiere and MKV don't always get along.</b>
           <p className="dim">
@@ -125,6 +129,7 @@ export function ExportDialog() {
           </select>
         </label>
       ) : null}
+      {WEB ? <p className="hint">In the browser, XML and EDL arrive as a small .zip (the browser only hands over common file types). Quick render and MP4 copies need the desktop app.</p> : null}
       {kind === "xml" ? <p className="hint">Notes on clips and timeline markers become Premiere markers. See PREMIERE_IMPORT_CHECK.md for the one-time check in Premiere.</p> : null}
     </Modal>
   );

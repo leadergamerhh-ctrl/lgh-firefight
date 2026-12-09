@@ -31,6 +31,8 @@ else
   [ -f fixtures/mock-public/mock-media/index.json ] || bash scripts/make-mock-media.sh
   step "Mock build for UI tests" npm run --silent build:mock
   step "UI tests (Playwright, Chromium)" npx playwright test --reporter=line
+  step "Browser edition build" npm run --silent build:web
+  step "Browser edition on the fixture recordings (Playwright, real decoding)" npx playwright test -c playwright.web.config.ts --reporter=line
   if [ -x src-tauri/target/release/lgh-firefight ] && command -v tauri-driver >/dev/null && command -v xvfb-run >/dev/null; then
     step "Real app smoke (built release, WebDriver)" xvfb-run -a node scripts/gui-smoke.mjs
   else

@@ -410,10 +410,21 @@ function Relink({ mediaKey }: { mediaKey: string }) {
         </>
       }
     >
-      <p className="lead">Firefight can't find {m.name}.</p>
-      <p className="dim">
-        It was at <span className="mono">{m.path}</span>. If you moved or renamed it, point Firefight at it. It checks the file's content so the wrong recording can't be linked by mistake. Your edits are safe meanwhile.
-      </p>
+      {import.meta.env.VITE_WEB === "1" ? (
+        <>
+          <p className="lead">Pick {m.name} again to keep working with it.</p>
+          <p className="dim">
+            Browsers forget which files a page may read when it reloads. Your edits and its analysis are kept. Firefight checks the file's content, so the wrong recording can't be linked by mistake. Tip: pick all of this project's recordings at once and every one is reconnected.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="lead">Firefight can't find {m.name}.</p>
+          <p className="dim">
+            It was at <span className="mono">{m.path}</span>. If you moved or renamed it, point Firefight at it. It checks the file's content so the wrong recording can't be linked by mistake. Your edits are safe meanwhile.
+          </p>
+        </>
+      )}
     </Modal>
   );
 }

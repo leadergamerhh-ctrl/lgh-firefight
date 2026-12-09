@@ -103,6 +103,34 @@ Each entry gives what changed and why.
     messages closing and job progress. The timeline is now memoised and filters store changes. The perf test asserts
     **zero** repaints in 5 idle seconds, and idle busy time fell from 1.7 % to 0.27 %.
 
+23. **A browser edition that works on Hayden's own recordings** (replaces a short-lived demo with sample clips).
+    `npm run build:web` builds the same UI against `src/backend/browser.ts`, published at the old Highlight
+    Director artifact link. Nothing is uploaded: files are read in place with `Blob.slice`.
+    - **Reading files:** small MP4 (plain, fragmented, hybrid) and Matroska readers index every frame
+      (`src/webmedia/`). Checked against FFprobe on every fixture: same positions, sizes, times and keyframes.
+    - **Separate OBS tracks:** each track becomes its own audio-only MP4 made of a header plus slices of the
+      original file (no copy). FFmpeg decodes each one to the same samples as the original track. A slice runs
+      on across small gaps (up to 4 MB of the other tracks' data), so a track is a few large slices. One slice per
+      frame froze the page for 36 s on a 6-minute file, because opening a Blob costs about 0.1 ms per part.
+    - **Analysis:** the Rust analysis is ported to TypeScript (`src/analysis/measure.ts`). On FFmpeg's 8 kHz
+      samples it matches the Rust lanes within 0.05 dB, with ≥ 99.5 % identical voice, hit and boom frames. In
+      the browser, WebCodecs decodes the audio and a windowed-sinc resampler stands in for FFmpeg's; that path is
+      tested too. Video keyframes (or 2 frames a second when keyframes are sparse, as on the desktop) give motion
+      and the filmstrip. It all runs in a worker; background reading waits while a clip plays.
+    - **Same keys as the desktop app:** the fingerprint (size + first/last MB + file time) is computed the same
+      way, so a recording has the same key in both. Tested against the desktop CLI's import output.
+    - **Persistence:** analysis, filmstrips and frame indexes go in IndexedDB. Projects and settings use
+      localStorage, and Save downloads the `.firefight` file. Browsers drop file access on reload, so recordings
+      come back offline, with their analysis. The relink dialog explains this, matches by content, and
+      reconnects every other offline recording picked at the same time.
+    - **Limits, stated in the app:** the video must be one the browser can play. When it can't (e.g. HEVC with
+      no hardware support), the analysis still runs and a job message says why the picture won't play. Quick
+      render and MP4 copies need the desktop app.
+    - **Tests:** the browser suite (`tests/web/`) picks the fixtures through the real file chooser. It waits for
+      READY, reads the lanes the page stored, and checks the ground truth plus ≥ 95 % label agreement with the
+      desktop pipeline. It also covers the Game track's own audio file playing, Auto rough cut, the downloaded
+      XML, and reload + relink without re-analysis.
+
 ## Blockers (only Hayden can clear these)
 
 - **Windows build on the target machine.** The installer and portable zip are built by GitHub Actions on Windows

@@ -12,3 +12,4 @@ test-results/
 *.log
 .DS_Store
 fixtures/mock-public/
+dist-web/

@@ -35,6 +35,8 @@ if ($Quick) {
   } else {
     Write-Host "UI tests skipped: mock media is built on Linux/CI (bash scripts/make-mock-media.sh)."
   }
+  Step "Browser edition build" { npm run --silent build:web }
+  Step "Browser edition on the fixture recordings (Playwright, real decoding)" { npx playwright test -c playwright.web.config.ts --reporter=line }
 }
 
 $after = HashMedia

@@ -300,6 +300,7 @@ function TagEditor() {
 
 // ------------------------------------------------------------------ Cache
 
+const WEB = import.meta.env.VITE_WEB === "1";
 const gb = (b: number) => `${(b / 2 ** 30).toFixed(1)} GB`;
 
 function Cache() {
@@ -310,29 +311,37 @@ function Cache() {
   useEffect(load, []);
   return (
     <div className="col">
-      <p className="dim">Firefight keeps playable copies, proxies and analysis in its own cache folder. Your recordings are never stored, changed or deleted.</p>
+      <p className="dim">
+        {WEB
+          ? "Firefight keeps each recording's analysis and filmstrip in this browser's storage, so projects reopen instantly. Your recordings themselves are never copied, uploaded or changed."
+          : "Firefight keeps playable copies, proxies and analysis in its own cache folder. Your recordings are never stored, changed or deleted."}
+      </p>
       {st ? (
         <dl className="facts">
           <dt>Cache size</dt>
           <dd className="mono">{gb(st.bytes)}</dd>
           <dt>Recordings cached</dt>
           <dd className="mono">{st.entries}</dd>
-          <dt>Free on that drive</dt>
+          <dt>{WEB ? "Space left for this page" : "Free on that drive"}</dt>
           <dd className="mono">{gb(st.free)}</dd>
-          <dt>Folder</dt>
-          <dd className="mono ellipsis" title={st.dir}>
-            {st.dir}
-          </dd>
+          {WEB ? null : (
+            <>
+              <dt>Folder</dt>
+              <dd className="mono ellipsis" title={st.dir}>
+                {st.dir}
+              </dd>
+            </>
+          )}
         </dl>
       ) : (
         <p className="faint">Reading…</p>
       )}
-      <label className="setting">
+      <label className="setting" hidden={WEB}>
         <span>Cache limit (oldest unused recordings are cleared first)</span>
         <input type="range" min={10} max={500} step={10} value={cap} onChange={(e) => void saveSettings({ cacheCapGb: Number(e.target.value) })} aria-label="Cache limit" />
         <span className="mono val">{cap} GB</span>
       </label>
-      <p className="hint">Proxies pause by themselves when the drive has less than 5 GB free.</p>
+      {WEB ? null : <p className="hint">Proxies pause by themselves when the drive has less than 5 GB free.</p>}
       <div className="row">
         <button
           className="btn danger"
@@ -341,7 +350,9 @@ function Cache() {
               dialog: {
                 kind: "confirm",
                 title: "Clear the cache?",
-                body: "This deletes Firefight's own playable copies, proxies and analysis for recordings that aren't open. Your recordings and projects are not touched. Anything cleared is rebuilt when you open it again.",
+                body: WEB
+                  ? "This deletes the saved analysis and filmstrips for recordings that aren't open. Your recordings and projects are not touched. Anything cleared is rebuilt when you open it again."
+                  : "This deletes Firefight's own playable copies, proxies and analysis for recordings that aren't open. Your recordings and projects are not touched. Anything cleared is rebuilt when you open it again.",
                 ok: "Clear cache",
                 danger: true,
                 run: () =>
@@ -361,7 +372,7 @@ function Cache() {
           <ul className="evidence mono">
             <li>Firefight {info.version}</li>
             <li>{info.ffmpeg}</li>
-            <li>Hardware video encoding (AMD): {info.hasAmf ? "available" : "not available, using the CPU"}</li>
+            {WEB ? null : <li>Hardware video encoding (AMD): {info.hasAmf ? "available" : "not available, using the CPU"}</li>}
             <li>Backups: {info.backupsDir}</li>
           </ul>
         </details>

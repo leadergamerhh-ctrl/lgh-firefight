@@ -19,6 +19,20 @@ admin. Firefight then appears in the Start menu.
 `Firefight.exe`. While the file called `portable` sits next to it, Firefight keeps its cache, backups and settings
 in a `Firefight data` folder beside the exe instead of in AppData.
 
+**Or use it in a browser:** the browser edition at https://claude.ai/artifact/6nYdqSd8rtxN9tBfVDWHtC is the same
+interface working on your own recordings. Press **Add recordings** (or drop files on the window) and pick your OBS
+MP4 or MKV files. The page reads them where they are: nothing is uploaded, copied or changed. It splits OBS's
+separate tracks (Game, Mic, Party), runs the same analysis as the desktop app, and then review, Auto rough cut and
+exports work as normal. What's different in the browser:
+- it's slower than the desktop app: an hour of 1080p60 takes a few minutes to analyse, and longer when OBS's
+  keyframe interval is left on "auto";
+- the video has to be one the browser can play: H.264 always works; HEVC works where the PC has hardware support,
+  and otherwise the analysis still runs but the picture won't play;
+- analysis is kept in the browser's storage, but after a page reload you pick the recordings again (browsers don't
+  remember file access). Picking all of a project's files at once reconnects every one;
+- XML and EDL downloads arrive inside a small .zip, because the page can only hand over common file types;
+- Quick render and MP4 copies need the desktop app.
+
 Needs: Windows 10 or 11 (64-bit). WebView2 is already part of Windows 11. No NVIDIA card is needed: video encoding
 uses AMD AMF when your PC has it (Radeon 780M on the Beelink SER8), and the CPU otherwise. FFmpeg comes bundled.
 
@@ -231,7 +245,12 @@ scripts\test-all.ps1` (Windows). These cover:
 - Rust tests, including a real FFmpeg pipeline on generated recordings and a file-safety audit;
 - ground-truth labelling on synthetic sessions;
 - the Playwright UI tests;
+- the browser edition on the fixture recordings (real decoding in Chromium);
 - a SHA-256 check that no test recording changed.
+
+The browser edition: `npm run build:web` (output in `dist-web/`, published as a claude.ai artifact). Its tests,
+`npx playwright test -c playwright.web.config.ts`, pick the fixture recordings through the file chooser and check
+the browser's own labels against the ground truth and the desktop pipeline.
 
 `npm run tauri build` makes the installer. CI (`.github/workflows/ci.yml`) builds it on Windows, together with the
 portable zip.

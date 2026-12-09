@@ -8,6 +8,7 @@
     "dev:mock": "vite --mode mock",
     "build": "tsc --noEmit -p . && vite build",
     "build:mock": "vite build --mode mock --outDir dist-mock",
+    "build:web": "vite build --mode web --outDir dist-web",
     "typecheck": "tsc --noEmit -p .",
     "lint": "eslint src",
     "format": "prettier --write src",

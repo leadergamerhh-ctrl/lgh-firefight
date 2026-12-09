@@ -314,7 +314,7 @@ export async function save(as = false): Promise<boolean> {
     set({ h: replace(s.h, { ...s.h.present, name }) });
   }
   try {
-    await backend.projectSave(path, serialise(get().h!.present, path));
+    await backend.projectSave(path, serialise(get().h!.present, path), true);
     set({ projectPath: path, dirty: false, savedAt: Date.now() });
     remember(path);
     void backend.recoveryClear();

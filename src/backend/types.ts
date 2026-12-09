@@ -111,7 +111,7 @@ export interface AppSettings {
 }
 
 export interface Backend {
-  readonly kind: "tauri" | "mock";
+  readonly kind: "tauri" | "mock" | "browser";
   appInfo(): Promise<AppInfo>;
   importMedia(paths: string[]): Promise<{ media: MediaView[]; failed: { path: string; message: string }[]; skipped: string[] }>;
   mediaViews(keys: string[]): Promise<(MediaView | null)[]>;
@@ -126,7 +126,8 @@ export interface Backend {
   relink(key: string, path: string): Promise<MediaView>;
   findRelink(key: string, folder: string): Promise<string | null>;
   pathsExist(paths: string[]): Promise<boolean[]>;
-  projectSave(path: string, json: string): Promise<void>;
+  /** `manual`: Hayden pressed Save (the browser edition then hands him the file; autosaves stay quiet). */
+  projectSave(path: string, json: string, manual?: boolean): Promise<void>;
   projectOpen(path: string): Promise<string>;
   recoverySave(json: string): Promise<void>;
   recoveryRead(): Promise<string | null>;
