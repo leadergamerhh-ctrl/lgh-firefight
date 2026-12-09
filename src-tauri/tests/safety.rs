@@ -41,7 +41,8 @@ fn rust_files(d: &Path, out: &mut Vec<PathBuf>) {
 
 /// The file's code without its `#[cfg(test)]` module (tests may make and remove their own temp files).
 fn app_code(p: &Path) -> String {
-    let s = std::fs::read_to_string(p).unwrap();
+    // CRLF → LF so a Windows checkout reads the same as Linux.
+    let s = std::fs::read_to_string(p).unwrap().replace("\r\n", "\n");
     let s = match s.find("#[cfg(test)]\nmod tests") {
         Some(i) => s[..i].to_string(),
         None => s,

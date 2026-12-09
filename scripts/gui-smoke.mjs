@@ -3,7 +3,7 @@
 //   Linux:   xvfb-run -a node scripts/gui-smoke.mjs   (needs tauri-driver and WebKitWebDriver)
 //   Windows: node scripts/gui-smoke.mjs                (needs tauri-driver and msedgedriver on PATH)
 // The native file pickers are replaced by FIREFIGHT_TEST_PICK / FIREFIGHT_TEST_SAVE_DIR (see AppInfo).
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -88,6 +88,14 @@ try {
   const v = await js(`const v = [...document.querySelectorAll('video')].find(x => x.videoWidth > 0 && x.currentTime > 0.5); return v ? { w: v.videoWidth, h: v.videoHeight, t: v.currentTime } : null`);
   if (!v) throw new Error("program video didn't play (no decoded frames)");
   step(`Played in the real webview: ${v.w}×${v.h}, reached ${v.t.toFixed(2)} s`);
+  if (process.platform === "linux") {
+    // Whole app: the Rust core plus the webview's processes (resident memory).
+    const rows = execFileSync("ps", ["-eo", "rss=,comm="]).toString().trim().split("\n").map((l) => l.trim().split(/\s+/));
+    const mine = rows.filter(([, c]) => /^(lgh-firefight|WebKitWebProces|WebKitNetworkPr|WebKitGPUProces)/.test(c ?? ""));
+    const mb = mine.reduce((a, [kb]) => a + Number(kb) / 1024, 0);
+    step(`Memory with the project open: ${Math.round(mb)} MB across ${mine.length} processes (budget 1,536 MB)`);
+    if (mb > 1536) throw new Error("over the 1.5 GB memory budget");
+  }
   await keys("Control", "Shift", "r");
   const autoText = await waitText("auto-text", /Auto rough cut/, 10000);
   await click("auto-go");

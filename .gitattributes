@@ -1,0 +1,12 @@
+# Keep LF everywhere so golden files, the safety audit and scripts behave the same on Windows and Linux.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.bin binary
+*.woff binary
+*.woff2 binary
+# Golden export files are compared byte for byte (EDL/CSV use CRLF on purpose): never convert them.
+src/export/golden/** -text

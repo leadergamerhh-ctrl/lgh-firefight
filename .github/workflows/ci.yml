@@ -25,6 +25,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - name: Free disk space (Firefight's own guard pauses video jobs under 5 GB free)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: System packages (FFmpeg, WebKitGTK for the Tauri crate)
         run: |
           sudo apt-get update

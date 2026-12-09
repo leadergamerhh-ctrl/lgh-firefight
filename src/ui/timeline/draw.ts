@@ -71,21 +71,39 @@ function hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   return hatch;
 }
 
-const sheets = new Map<string, HTMLImageElement>();
+/**
+ * Filmstrip sheets, decoded off the main thread (createImageBitmap) before they are ever drawn, so a sheet scrolling
+ * into view never stalls a frame with a synchronous JPEG decode. At most 400 are kept; evicted bitmaps are freed.
+ */
+const sheets = new Map<string, { bmp: ImageBitmap | null }>();
 let onImage: (() => void) | null = null;
 export const setImageListener = (f: () => void) => (onImage = f);
-function sheet(key: string, n: number): HTMLImageElement | null {
+function sheet(key: string, n: number): ImageBitmap | null {
   const url = backend.cacheUrl(key, sheetFile(n));
-  let im = sheets.get(url);
-  if (!im) {
-    im = new Image();
+  let e = sheets.get(url);
+  if (!e) {
+    const entry: { bmp: ImageBitmap | null } = { bmp: null };
+    e = entry;
+    const im = new Image();
     im.decoding = "async";
-    im.onload = () => onImage?.();
+    im.onload = () =>
+      void createImageBitmap(im)
+        .then((b) => {
+          if (sheets.get(url) === entry) {
+            entry.bmp = b;
+            onImage?.();
+          } else b.close();
+        })
+        .catch(() => {});
     im.src = url;
-    sheets.set(url, im);
-    if (sheets.size > 400) sheets.delete(sheets.keys().next().value!);
+    sheets.set(url, entry);
+    if (sheets.size > 400) {
+      const [k, old] = sheets.entries().next().value!;
+      old.bmp?.close();
+      sheets.delete(k);
+    }
   }
-  return im.complete && im.naturalWidth ? im : null;
+  return e.bmp;
 }
 
 function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

@@ -51,3 +51,12 @@ export function pickTracks(roles: Role[]): { game: number[]; mic: number[]; part
   });
   return out;
 }
+
+/**
+ * Changes track `i` of recording `key` to `role` in the Tracks dialog. Recordings with the same layout (same track
+ * count and names: one OBS setup) change together; others keep their own roles.
+ */
+export function changeRole(roles: Record<string, Role[]>, tracksOf: (key: string) => TrackDesc[], key: string, i: number, role: Role): Record<string, Role[]> {
+  const lk = layoutKey(tracksOf(key));
+  return Object.fromEntries(Object.entries(roles).map(([k, rs]) => [k, k === key || layoutKey(tracksOf(k)) === lk ? rs.map((x, j) => (j === i ? role : x)) : rs]));
+}

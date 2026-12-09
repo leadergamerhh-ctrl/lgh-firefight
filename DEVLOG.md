@@ -83,6 +83,18 @@ Each entry gives what changed and why.
     (`scripts/gui-smoke.mjs`). Unset, nothing changes. They only redirect choices Hayden would otherwise make in a
     dialog; every write still goes through the same guards.
 
+18. **Filmstrip sheets are decoded off the main thread** (`createImageBitmap`) before their first draw. Without
+    this, a sheet scrolling into view could stall one frame for 12–30 ms.
+
+19. **Line endings are pinned** (`.gitattributes`). The repository is LF, and Windows PowerShell scripts are CRLF.
+    The golden export files are kept byte for byte, because the EDL is CRLF on purpose. The first Windows CI run
+    failed because Git converted the golden XML and the safety audit's source reads to CRLF. The audit now also
+    normalises line endings itself.
+
+20. **CI frees runner disk space first.** Firefight's own guard pauses video jobs when the cache drive has under
+    5 GB free. A stock GitHub runner is that full after the toolchains are installed, so on the first CI run the
+    real-app smoke test sat at "waiting". The guard is right; the runner was simply full.
+
 ## Blockers (only Hayden can clear these)
 
 - **Windows build on the target machine.** The installer and portable zip are built by GitHub Actions on Windows

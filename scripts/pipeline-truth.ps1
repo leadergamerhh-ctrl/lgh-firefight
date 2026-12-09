@@ -1,6 +1,8 @@
 # Windows twin of pipeline-truth.sh: runs the real Rust pipeline (analysis only) on every fixture, copies each
 # lanes.bin to fixtures\out\<name>.lanes.bin and checks the recordings are byte-identical afterwards.
-$ErrorActionPreference = "Stop"
+# "Continue": Windows PowerShell 5 turns a native program's stderr (the CLI's progress lines) into errors under
+# "Stop". Failures are caught explicitly with $LASTEXITCODE and throw below.
+$ErrorActionPreference = "Continue"
 Set-Location (Join-Path $PSScriptRoot "..")
 New-Item -ItemType Directory -Force fixtures\out | Out-Null
 $env:FIREFIGHT_HOME = (Join-Path (Get-Location) "fixtures\out\home")

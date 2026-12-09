@@ -1,7 +1,8 @@
 // Long-recording benchmark (§11.6). Imports the 60-minute fixture through the REAL pipeline (firefight-cli: probe,
 // playable, per-track audio, analysis, proxy), then measures seek latency on the proxy in Chromium (the same engine as
 // WebView2), served with byte ranges from 127.0.0.1 like the app's media server.
-//   node scripts/bench-long.mjs [recording]     → prints JSON and writes test-results/bench-long.json
+//   node scripts/bench-long.mjs [recording] [--reuse]   → prints JSON and writes test-results/bench-long.json
+//   --reuse keeps the cache from the last run (timings then show a cache hit; use it to re-run only the seek test).
 // Generate the fixture first: node scripts/make-fixtures.mjs --long --only ff-long-60min
 import { execFileSync, spawn } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -9,10 +10,12 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
-const src = resolve(process.argv[2] ?? "fixtures/media/ff-long-60min.mkv");
+const args = process.argv.slice(2);
+const REUSE = args.includes("--reuse");
+const src = resolve(args.find((a) => !a.startsWith("--")) ?? "fixtures/media/ff-long-60min.mkv");
 if (!existsSync(src)) throw new Error(`${src} is missing: node scripts/make-fixtures.mjs --long --only ff-long-60min`);
 const home = resolve("fixtures/out/bench-home");
-rmSync(home, { recursive: true, force: true });
+if (!REUSE) rmSync(home, { recursive: true, force: true });
 const exe = process.platform === "win32" ? ".exe" : "";
 execFileSync("cargo", ["build", "--manifest-path", "src-tauri/Cargo.toml", "--profile", "bench-cli", "--bin", "firefight-cli"], { stdio: "inherit" });
 const cli = resolve(`src-tauri/target/bench-cli/firefight-cli${exe}`);
@@ -52,13 +55,14 @@ if (existsSync(proxy)) {
   const size = statSync(proxy).size;
   res.proxyGb = +(size / 1e9).toFixed(2);
   const server = createServer((req, rsp) => {
-    if (req.url === "/") return rsp.end(`<video id=v muted preload=auto src="/p.mp4"></video>`);
+    if (req.url === "/") { rsp.writeHead(200, { "Content-Type": "text/html" }); return rsp.end(`<!doctype html><video id=v muted preload=auto src="/p.mp4"></video>`); }
     const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
     const a = m ? +m[1] : 0;
     const b = m && m[2] ? +m[2] : size - 1;
     rsp.writeHead(m ? 206 : 200, { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Content-Length": b - a + 1, ...(m ? { "Content-Range": `bytes ${a}-${b}/${size}` } : {}) });
     createReadStream(proxy, { start: a, end: b }).pipe(rsp);
-  }).listen(0, "127.0.0.1");
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
   const port = server.address().port;
   const { chromium } = await import("playwright");
   const br = await chromium.launch();
@@ -92,6 +96,7 @@ if (existsSync(proxy)) {
 }
 res.originalUnchanged = (await sha()) === before;
 mkdirSync("test-results", { recursive: true });
-writeFileSync("test-results/bench-long.json", JSON.stringify(res, null, 2));
+writeFileSync("test-results/bench-long.json", JSON.stringify({ ...res, reusedCache: REUSE }, null, 2));
+writeFileSync("test-results/bench-long-import.log", log.join("\n"));
 console.log(JSON.stringify(res, null, 2));
 if (!res.originalUnchanged) process.exit(1);

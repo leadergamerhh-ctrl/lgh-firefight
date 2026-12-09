@@ -7,7 +7,7 @@ import { backend } from "../../backend";
 import { ROLE_NAME, ROLES, type Role } from "../../core/types";
 import { closeDialog, mediaOf, reclassifyMedia, setRoles, useApp } from "../../state/store";
 import { Modal } from "./Modal";
-import { layoutKey } from "../../analysis/roles";
+import { changeRole } from "../../analysis/roles";
 
 const GUESS = {
   titles: "Guessed from the track's name in the file",
@@ -156,8 +156,7 @@ export function TracksDialog({ keys }: { keys: string[] }) {
                       onChange={(e) => {
                         // Recordings with the same track layout (count and names) change together: one OBS setup, one answer.
                         const v = e.target.value as Role;
-                        const lk = layoutKey(m.tracks);
-                        setR((r) => Object.fromEntries(Object.entries(r).map(([k, rs]) => [k, k === m.key || layoutKey(mediaOf(k)!.tracks) === lk ? rs.map((x, j) => (j === i ? v : x)) : rs])));
+                        setR((r) => changeRole(r, (k) => mediaOf(k)!.tracks, m.key, i, v));
                       }}
                       data-testid={`role-${i}`}
                     >

@@ -40,26 +40,31 @@ test("Tracks dialog: guesses marked, waveforms, change a role, remembered next t
   await dlg.waitFor();
   await expect(dlg.getByTestId("guess-0").first()).toHaveText("guess");
   await expect.poll(() => dlg.getByTestId("miniwave").count(), { timeout: 30_000 }).toBeGreaterThan(3);
-  // The 4-track recording: party → ignore.
-  const four = await state<number>(page, "p.media.findIndex(m => m.tracks.length === 4)");
-  await dlg.locator(".tracks-media").nth(four).getByTestId("role-3").selectOption("ignore");
-  await expect(dlg.locator(".tracks-media").nth(four).getByTestId("guess-3")).toHaveCount(0);
-  // The other 4-track recording has the same OBS layout, so it follows.
-  const twin = await state<number>(page, `p.media.findIndex((m, i) => i !== ${four} && m.tracks.length === 4)`);
-  await expect(dlg.locator(".tracks-media").nth(twin).getByTestId("role-3")).toHaveValue("ignore");
+  // The titled 4-track MP4 (Mix / Mic / Game / Party): party → ignore.
+  const card = (name: string) => dlg.locator(".tracks-media").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const mp4 = card("ff-h264-4trk.mp4");
+  const mkv = card("ff-h264-4trk.mkv");
+  const mkvBefore = await mkv.getByTestId("role-3").inputValue();
+  await mp4.getByTestId("role-3").selectOption("ignore");
+  await expect(mp4.getByTestId("guess-3")).toHaveCount(0);
+  // The MKV's tracks have no names, so it's a different OBS layout: it keeps its own answer.
+  // (Same-layout recordings changing together is unit-tested in src/analysis/roles.test.ts.)
+  await expect(mkv.getByTestId("role-3")).toHaveValue(mkvBefore);
   await page.getByTestId("tracks-ok").click();
-  expect(await state<string[]>(page, `p.media[${four}].roles`)).toEqual(["mix", "mic", "game", "ignore"]);
-  expect(await state<string>(page, `p.media[${four}].rolesHow`)).toBe("set");
+  const byName = (n: string, f: string) => state<unknown>(page, `(m => ${f})(p.media.find(m => m.name === ${JSON.stringify(n)}))`);
+  expect(await byName("ff-h264-4trk.mp4", "m.roles")).toEqual(["mix", "mic", "game", "ignore"]);
+  expect(await byName("ff-h264-4trk.mp4", "m.rolesHow")).toBe("set");
 
-  // A new project with the same recordings: no dialog, the remembered layout is used.
+  // A new project with the same recordings: no dialog, the remembered layouts are used.
   await page.getByTestId("file-menu").click();
   await page.getByRole("menuitem", { name: /New project/ }).click();
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByTestId("add-recordings").click();
   await expect.poll(() => state<number>(page, "p.media.length")).toBe(3);
   await expect(page.getByTestId("tracks-dialog")).toHaveCount(0);
-  expect(await state<string[]>(page, "p.media.find(m => m.tracks.length === 4).roles")).toEqual(["mix", "mic", "game", "ignore"]);
-  expect(await state<string>(page, "p.media.find(m => m.tracks.length === 4).rolesHow")).toBe("remembered");
+  expect(await byName("ff-h264-4trk.mp4", "m.roles")).toEqual(["mix", "mic", "game", "ignore"]);
+  expect(await byName("ff-h264-4trk.mp4", "m.rolesHow")).toBe("remembered");
+  expect(await byName("ff-h264-4trk.mkv", "m.rolesHow")).toBe("remembered");
 });
 
 test("tags, bins, filters, drag both ways, group by tag, grid, reorder — all from keys or mouse — survive save + reopen", async ({ page }) => {
