@@ -95,6 +95,14 @@ Each entry gives what changed and why.
     5 GB free. A stock GitHub runner is that full after the toolchains are installed, so on the first CI run the
     real-app smoke test sat at "waiting". The guard is right; the runner was simply full.
 
+21. **Tiny clips are drawn in colour batches.** At full zoom-out most clips are under 8 px wide. Their bars, and the
+    overview strip, are now gathered by colour and filled once per colour. This brought the CI runner's zoomed-out
+    p95 from 8.9 ms (over the 8 ms limit) to about 4 ms.
+
+22. **The timeline repaints only when what it draws changes.** It used to repaint on every store change, including
+    messages closing and job progress. The timeline is now memoised and filters store changes. The perf test asserts
+    **zero** repaints in 5 idle seconds, and idle busy time fell from 1.7 % to 0.27 %.
+
 ## Blockers (only Hayden can clear these)
 
 - **Windows build on the target machine.** The installer and portable zip are built by GitHub Actions on Windows

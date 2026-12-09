@@ -1,5 +1,5 @@
 /** The timeline panel: toolbar plus the canvas (scrub, select, razor, drag to reorder, drag edges to trim). */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms, layout, type Clip, type Placed } from "../../edit/model";
 import * as ops from "../../edit/ops";
@@ -33,7 +33,8 @@ const toBin = (t: HTMLElement) => !!t.dataset.drop?.startsWith("bin:");
 /** Mock builds only: every draw's cost in ms, read by the performance test (tests/e2e/perf.spec.ts). */
 const DRAW_MS: number[] | null = import.meta.env.MODE === "mock" ? ((window as unknown as { __ffDrawMs: number[] }).__ffDrawMs = []) : null;
 
-export function Timeline() {
+/** Memoised: it has no props, so a parent re-render (jobs ticking, toasts) never repaints it. */
+export const Timeline = memo(function Timeline() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 800, h: 220 });
@@ -139,7 +140,10 @@ export function Timeline() {
   });
   useEffect(() => {
     setImageListener(kick);
-    const a = useApp.subscribe(kick);
+    // Redraw only when something the timeline draws changed (a toast closing or a dialog opening must not repaint it).
+    const a = useApp.subscribe((n, o) => {
+      if (n.h !== o.h || n.media !== o.media || n.sel !== o.sel || n.inF !== o.inF || n.outF !== o.outF || n.prefs !== o.prefs || n.tool !== o.tool || n.filter !== o.filter || n.zoom !== o.zoom || n.scrollX !== o.scrollX) kick();
+    });
     let lastFrame = usePlay.getState().frame;
     const b = usePlay.subscribe((s) => {
       if (s.frame === lastFrame) return;
@@ -433,7 +437,7 @@ export function Timeline() {
       </div>
     </div>
   );
-}
+});
 
 function RuntimeMeter({ ms, target }: { ms: number; target: number }) {
   const pct = Math.min(1.5, ms / Math.max(1, target));

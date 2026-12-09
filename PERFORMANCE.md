@@ -64,16 +64,19 @@ cost of each redraw. The budget for 60 fps is 16.7 ms per frame, and the test fa
 
 | Doing this | Draw p50 | Draw p95 | Draw max | Frame gap p50 |
 |---|---|---|---|---|
-| Scrubbing along the ruler | 1.8 ms | 5.5 ms | 12.7 ms | 16.7 ms (60 fps) |
-| Playing | 1.2 ms | 1.8 ms | 2.7 ms | 16.7 ms |
-| Scrolling with the wheel | 1.3 ms | 2.1 ms | 2.6 ms | 16.7 ms |
-| **Zoomed out: all 1,200 clips on screen, scrubbing** | 1.9 ms | 5.8 ms | 10.5 ms | 16.7 ms |
+| Scrubbing along the ruler | 1.8 ms | 4.9 ms | 11.4 ms | 16.7 ms (60 fps) |
+| Playing | 1.2 ms | 1.7 ms | 2.1 ms | 16.7 ms |
+| Scrolling with the wheel | 1.6 ms | 1.8 ms | 2.1 ms | 16.7 ms |
+| **Zoomed out: all 1,200 clips on screen, scrubbing** | 1.3 ms | 4.2 ms | 9.6 ms | 16.7 ms |
 
 - **Before the level-of-detail fix** (D8), the fully zoomed-out timeline took **20 ms** per draw at the median, which
   is below 60 fps. Clips narrower than 8 px are now drawn as plain bars, which brought that down to **2 ms**.
 - **Filmstrip thumbnails** are now decoded off the main thread before they are drawn. That removed the occasional
   12–30 ms spike when a new thumbnail sheet scrolled into view. On the slower CI runner, the scrub p95 had been
   9.6 ms before this change.
+- **Tiny clips are batched by colour.** When zoomed right out, the bars for clips under 8 px wide (and the overview
+  strip) are gathered by colour and filled in one go, instead of one fill per clip. On the slower CI runner, the
+  zoomed-out p95 had been 8.9 ms; it is now about 4 ms here.
 - **Frame pacing:** the median gap is a steady 16.7 ms. The p95 gap while scrubbing is 33 ms, meaning an occasional
   single dropped frame. The draw itself is only ~2 ms, so the rest is the program monitor seeking its video every
   playhead move, plus the test driving the mouse over Chrome's debugging protocol.
@@ -82,10 +85,15 @@ cost of each redraw. The budget for 60 fps is 16.7 ms per frame, and the test fa
 
 | | Measured | Budget (§10) |
 |---|---|---|
-| Key press → the timeline has redrawn with the result (p95 over 32 presses: zoom, frame step, edit point, marker, undo) | **21–34 ms** | < 50 ms ✔ |
-| Idle: main-thread busy time over 5 s with nothing moving | **0.5 %** | < 2 % ✔ |
-| JS heap with the 1,200-clip project open | **8 MB** | |
+| Key press → the timeline has redrawn with the result (p95 over 32 presses: zoom, frame step, edit point, marker, undo) | **19 ms** | < 50 ms ✔ |
+| Idle: main-thread busy time over 5 s with nothing moving (measured right after the key presses, while their messages close) | **0.27 %** | < 2 % ✔ |
+| Idle: timeline redraws in those 5 s | **0** | 0 ✔ |
+| JS heap with the 1,200-clip project open | **11 MB** | |
 | Whole app with a project open: Rust core + webview processes, resident memory (real built app, Linux WebKitGTK, software rendering) | **923 MB** | < 1.5 GB ✔ |
+
+- **Idle redraw fix (D8).** The timeline used to repaint whenever anything in the app changed, even a message
+  closing or the Jobs drawer ticking: 4 needless repaints in 5 idle seconds and about 1.7 % busy. It now repaints only
+  when something it actually draws changes. The perf test checks there are **0** idle repaints.
 
 Every real-app smoke run prints the whole-app memory, and fails if it is over 1.5 GB. That figure is for the
 6-minute test project. On Windows the webview is WebView2, which uses memory differently, so check Task Manager on

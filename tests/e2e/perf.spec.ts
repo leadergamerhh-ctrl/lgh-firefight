@@ -118,12 +118,15 @@ test("1,200-clip timeline: draw cost and frame pacing while scrubbing, playing, 
   const metric = async () => Object.fromEntries(((await cdp.send("Performance.getMetrics")) as { metrics: { name: string; value: number }[] }).metrics.map((m) => [m.name, m.value]));
   await page.mouse.move(5, 5);
   await page.waitForTimeout(1000);
+  const d0 = await page.evaluate(() => (window as unknown as { __ffDrawMs: number[] }).__ffDrawMs.length);
   const m0 = await metric();
   await page.waitForTimeout(5000);
   const m1 = await metric();
+  const idleDraws = (await page.evaluate(() => (window as unknown as { __ffDrawMs: number[] }).__ffDrawMs.length)) - d0;
   results.idle = {
     mainThreadBusyPct: +((100 * (m1.TaskDuration! - m0.TaskDuration!)) / (m1.Timestamp! - m0.Timestamp!)).toFixed(2),
     jsHeapMb: +(m1.JSHeapUsedSize! / 1048576).toFixed(1),
+    timelineRedraws: idleDraws,
   };
 
   mkdirSync("test-results", { recursive: true });
@@ -138,4 +141,5 @@ test("1,200-clip timeline: draw cost and frame pacing while scrubbing, playing, 
   }
   expect((results.keyToPixels as { p95: number }).p95, "key press → visual response (95th percentile)").toBeLessThan(50);
   expect((results.idle as { mainThreadBusyPct: number }).mainThreadBusyPct, "idle main-thread busy %").toBeLessThan(2);
+  expect((results.idle as { timelineRedraws: number }).timelineRedraws, "the timeline doesn't redraw while nothing moves").toBe(0);
 });

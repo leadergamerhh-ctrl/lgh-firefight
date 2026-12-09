@@ -205,6 +205,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
     A = 1;
   }
 
+  flushTiny(ctx);
+
   // Drop indicator while moving
   if (st.drag?.kind === "move") {
     const to = st.L[st.drag.to];
@@ -290,6 +292,37 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   drawOverview(ctx, g, st, total);
 }
 
+/**
+ * Clips only a few pixels wide are collected here per colour and filled with one path per colour after the loop:
+ * ~10 fills instead of ~6 per clip, which is what keeps 1,000+ on-screen clips cheap.
+ */
+const tiny = new Map<string, { r: number[]; n: number }>();
+function tinyRect(color: string, x: number, y: number, w: number, h: number) {
+  const k = A === 1 ? color : `${A}|${color}`;
+  let b = tiny.get(k);
+  if (!b) tiny.set(k, (b = { r: [], n: 0 }));
+  // Buffers are reused frame to frame (no per-frame garbage for the collector to clean up while idle).
+  const r = b.r;
+  r[b.n++] = x;
+  r[b.n++] = y;
+  r[b.n++] = w;
+  r[b.n++] = h;
+}
+function flushTiny(ctx: CanvasRenderingContext2D) {
+  for (const [k, b] of tiny) {
+    if (!b.n) continue;
+    const bar = k.indexOf("|");
+    ctx.globalAlpha = bar < 0 ? 1 : Number(k.slice(0, bar));
+    ctx.fillStyle = bar < 0 ? k : k.slice(bar + 1);
+    ctx.beginPath();
+    const r = b.r;
+    for (let i = 0; i < b.n; i += 4) ctx.rect(r[i]!, r[i + 1]!, r[i + 2]!, r[i + 3]!);
+    ctx.fill();
+    b.n = 0;
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip, m: Media | undefined, xa: number, xb: number, R: ReturnType<typeof rows>, hp: CanvasPattern | null) {
   const s = g.scale;
   const info = LABEL_INFO[c.label];
@@ -304,22 +337,12 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
   if (w < 8) {
     const y = R.v1;
     const roles = m?.roles ?? [];
-    ctx.fillStyle = info.color;
-    ctx.fillRect(x, y, w, g.v1);
-    if (sug === "cut") {
-      ctx.fillStyle = "rgba(255,59,74,0.55)";
-      ctx.fillRect(x, y + g.v1 * 0.5, w, g.v1 * 0.5);
-    }
-    if (sel) {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(x, y - 3, w, 3);
-    }
-    ctx.fillStyle = roles.includes("game") || roles.includes("mix") ? "#2a2a38" : "#18181f";
-    ctx.fillRect(x, R.a1, w, g.a);
-    ctx.fillStyle = roles.includes("mic") ? "#1f3a44" : "#18181f";
-    ctx.fillRect(x, R.a2, w, g.a);
-    ctx.fillStyle = roles.includes("party") ? "#2a2a38" : "#18181f";
-    ctx.fillRect(x, R.a3, w, g.a);
+    tinyRect(info.color, x, y, w, g.v1);
+    if (sug === "cut") tinyRect("rgba(255,59,74,0.55)", x, y + g.v1 * 0.5, w, g.v1 * 0.5);
+    if (sel) tinyRect("#ffffff", x, y - 3, w, 3);
+    tinyRect(roles.includes("game") || roles.includes("mix") ? "#2a2a38" : "#18181f", x, R.a1, w, g.a);
+    tinyRect(roles.includes("mic") ? "#1f3a44" : "#18181f", x, R.a2, w, g.a);
+    tinyRect(roles.includes("party") ? "#2a2a38" : "#18181f", x, R.a3, w, g.a);
     return;
   }
 
@@ -560,9 +583,9 @@ function drawOverview(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, tota
   const k = w / total;
   for (const x of st.L) {
     if (x.item.kind !== "clip") continue;
-    ctx.fillStyle = LABEL_INFO[x.item.clip.label].color;
-    ctx.fillRect(x0 + x.start * k, y + 3, Math.max(1, (x.end - x.start) * k - 0.5), g.overview - 6);
+    tinyRect(LABEL_INFO[x.item.clip.label].color, x0 + x.start * k, y + 3, Math.max(1, (x.end - x.start) * k - 0.5), g.overview - 6);
   }
+  flushTiny(ctx);
   // Visible window
   const fps = g.fps[0] / g.fps[1];
   const vs = ((g.scrollX / g.zoom) * fps) * k;
