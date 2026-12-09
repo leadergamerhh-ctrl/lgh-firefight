@@ -16,6 +16,7 @@ function Step($name, [scriptblock]$cmd) {
 $side = "src-tauri\binaries\ffmpeg-x86_64-pc-windows-msvc.exe"
 if (-not (Test-Path $side)) { & powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1 }
 $env:FFMPEG = (Resolve-Path $side).Path
+$env:FFPROBE = (Resolve-Path "src-tauri\binaries\ffprobe-x86_64-pc-windows-msvc.exe").Path
 if (-not (Test-Path "src-tauri\binaries\whisper-cpu-x86_64-pc-windows-msvc.exe")) { & powershell -ExecutionPolicy Bypass -File scripts\build-whisper.ps1 -AllowNoVulkan }
 if (-not (Test-Path "src-tauri\resources\models\ggml-small.en-q5_1.bin")) { & powershell -ExecutionPolicy Bypass -File scripts\fetch-models.ps1 }
 if (-not (Test-Path "fixtures\media\ff-h264-4trk.mp4")) { & powershell -ExecutionPolicy Bypass -File scripts\make-fixtures.ps1 }
@@ -40,6 +41,7 @@ if ($Quick) {
     Write-Host "UI tests skipped: mock media is built on Linux/CI (bash scripts/make-mock-media.sh)."
   }
   Step "Browser edition build" { npm run --silent build:web }
+  npx playwright install chromium | Out-Host  # once per PC; does nothing when it is already there
   Step "Browser edition on the fixture recordings (Playwright, real decoding)" { npx playwright test -c playwright.web.config.ts --reporter=line }
 }
 

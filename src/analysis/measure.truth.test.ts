@@ -10,6 +10,8 @@ import { describe, expect, it } from "vitest";
 import { parseLanes } from "./lanes";
 import { TrackAnalyzer, lanesFrom } from "./measure";
 import { Resampler } from "../webmedia/resample";
+// The pinned sidecars when the test runner names them (scripts/test-all.ps1 on Windows), else FFmpeg on PATH.
+const FFMPEG = process.env.FFMPEG || "ffmpeg";
 
 const DIR = process.env.FF_TRUTH_DIR ?? "fixtures/out";
 const FIXTURES = [
@@ -20,7 +22,7 @@ const FIXTURES = [
 ] as const;
 
 function samples(file: string, track: number): Float32Array {
-  const out = execFileSync("ffmpeg", ["-hide_banner", "-nostats", "-loglevel", "error", "-i", file, "-map", `0:a:${track}`, "-vn", "-ac", "1", "-ar", "8000", "-f", "f32le", "pipe:1"], { maxBuffer: 1 << 30 });
+  const out = execFileSync(FFMPEG, ["-hide_banner", "-nostats", "-loglevel", "error", "-i", file, "-map", `0:a:${track}`, "-vn", "-ac", "1", "-ar", "8000", "-f", "f32le", "pipe:1"], { maxBuffer: 1 << 30 });
   return new Float32Array(out.buffer, out.byteOffset, out.byteLength / 4);
 }
 
@@ -59,7 +61,7 @@ describe("browser resampling keeps the analysis the same", () => {
   it.each(FIXTURES)("%s", (file, name) => {
     const want = parseLanes(new Uint8Array(readFileSync(join(DIR, `${name}.lanes.bin`))).buffer);
     const t = want.tracks[0]!;
-    const out = execFileSync("ffmpeg", ["-hide_banner", "-nostats", "-loglevel", "error", "-i", join("fixtures/media", file), "-map", "0:a:0", "-vn", "-ac", "1", "-f", "f32le", "pipe:1"], { maxBuffer: 1 << 30 });
+    const out = execFileSync(FFMPEG, ["-hide_banner", "-nostats", "-loglevel", "error", "-i", join("fixtures/media", file), "-map", "0:a:0", "-vn", "-ac", "1", "-f", "f32le", "pipe:1"], { maxBuffer: 1 << 30 });
     const x = new Float32Array(out.buffer, out.byteOffset, out.byteLength / 4);
     const r = new Resampler(48000, 8000);
     const a = new TrackAnalyzer();

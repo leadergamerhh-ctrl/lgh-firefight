@@ -15,15 +15,18 @@ import { audioMp4 } from "./mux";
 import { blobSource, type Demuxed } from "./types";
 import { fingerprint, fpsOf } from "../backend/browser";
 import { existsSync, readFileSync, statSync } from "node:fs";
+// The pinned sidecars when the test runner names them (scripts/test-all.ps1 on Windows), else FFmpeg on PATH.
+const FFMPEG = process.env.FFMPEG || "ffmpeg";
+const FFPROBE = process.env.FFPROBE || "ffprobe";
 
 const MEDIA = "fixtures/media";
 let tmp = "";
 beforeAll(() => {
   tmp = mkdtempSync(join(tmpdir(), "ff-webmedia-"));
-  const ff = (...a: string[]) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...a]);
+  const ff = (...a: string[]) => execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...a]);
   ff("-i", join(MEDIA, "ff-h264-4trk.mp4"), "-map", "0", "-c", "copy", "-t", "40", "-movflags", "frag_keyframe+empty_moov+default_base_moof", join(tmp, "frag.mp4"));
   // Streamed Matroska (as if written to a pipe): segment of unknown size.
-  const live = execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", join(MEDIA, "ff-h264-4trk.mkv"), "-map", "0", "-c", "copy", "-t", "40", "-f", "matroska", "pipe:1"], { maxBuffer: 1 << 30 });
+  const live = execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-i", join(MEDIA, "ff-h264-4trk.mkv"), "-map", "0", "-c", "copy", "-t", "40", "-f", "matroska", "pipe:1"], { maxBuffer: 1 << 30 });
   writeFileSync(join(tmp, "live.mkv"), live);
 });
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -35,7 +38,7 @@ interface Pkt {
   key: boolean;
 }
 function packets(file: string, sel: string): Pkt[] {
-  const out = execFileSync("ffprobe", ["-v", "error", "-select_streams", sel, "-show_entries", "packet=pts_time,size,pos,flags", "-of", "csv=p=0", file], { maxBuffer: 1 << 28 }).toString();
+  const out = execFileSync(FFPROBE, ["-v", "error", "-select_streams", sel, "-show_entries", "packet=pts_time,size,pos,flags", "-of", "csv=p=0", file], { maxBuffer: 1 << 28 }).toString();
   return out.trim().split("\n").map((l) => {
     const [pts, size, pos, flags] = l.split(",");
     return { pts: Number(pts) * 1000, size: Number(size), pos: Number(pos), key: (flags ?? "").startsWith("K") };
@@ -48,7 +51,7 @@ async function open(file: string): Promise<Demuxed> {
 }
 
 function pcm(file: string, map: string): Int16Array {
-  const b = execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", file, "-map", map, "-ac", "1", "-f", "s16le", "pipe:1"], { maxBuffer: 1 << 30 });
+  const b = execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-i", file, "-map", map, "-ac", "1", "-f", "s16le", "pipe:1"], { maxBuffer: 1 << 30 });
   return new Int16Array(b.buffer, b.byteOffset, b.byteLength / 2);
 }
 
@@ -67,7 +70,7 @@ describe.each(CASES)("reads %s like FFprobe", (_name, file, tracks, codec) => {
     const d = await open(f);
     expect(d.audio.length).toBe(tracks);
     expect(d.video?.codec.startsWith(codec!)).toBe(true);
-    const probeDur = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString()) * 1000;
+    const probeDur = Number(execFileSync(FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString()) * 1000;
     expect(Math.abs(d.durationMs - probeDur)).toBeLessThan(100);
     // FFprobe gives a Matroska frame's position at its block header (track number, time, flags: 4 bytes here).
     const hdr = f.endsWith(".mkv") ? 4 : 0;
