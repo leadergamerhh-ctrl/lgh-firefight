@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-mock/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/binaries/*
+!src-tauri/binaries/.gitkeep
+build-cache/
+fixtures/out/
+fixtures/media/
+test-results/
+*.log
+.DS_Store

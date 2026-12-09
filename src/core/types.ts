@@ -1,0 +1,103 @@
+/** Shared types for Firefight's core. Times are milliseconds unless a name says frames. */
+export const FRAME_MS = 50;
+
+export type Label = "TALK" | "FIGHT" | "QUIET" | "DOWNTIME" | "DEAD_AIR" | "UNSURE";
+export const LABELS: Label[] = ["TALK", "FIGHT", "QUIET", "DOWNTIME", "DEAD_AIR", "UNSURE"];
+
+export interface LabelInfo {
+  name: string;
+  color: string;
+  glyph: string;
+  /** What the label suggests on its own. */
+  suggest: "keep" | "cut" | "none";
+  plain: string;
+}
+export const LABEL_INFO: Record<Label, LabelInfo> = {
+  TALK: { name: "TALK", color: "#22d3ee", glyph: "✦", suggest: "keep", plain: "Someone is talking" },
+  FIGHT: { name: "FIGHT", color: "#ff5a1f", glyph: "✕", suggest: "keep", plain: "Game action: shot-like sounds, rumbles or loud game audio. Protected." },
+  QUIET: { name: "QUIET PLAY", color: "#a28dff", glyph: "⌖", suggest: "none", plain: "Gameplay with no talking and no action" },
+  DOWNTIME: { name: "DOWNTIME", color: "#64748b", glyph: "◌", suggest: "cut", plain: "Nobody talking, game at its quiet level, still or menu-like picture" },
+  DEAD_AIR: { name: "DEAD AIR", color: "#3f3f46", glyph: "···", suggest: "cut", plain: "Silence on the game track" },
+  UNSURE: { name: "UNSURE", color: "#8b8b99", glyph: "?", suggest: "none", plain: "Firefight can't tell from the audio it has (never cut automatically)" },
+};
+
+export type Role = "game" | "mic" | "party" | "mix" | "ignore";
+export const ROLES: Role[] = ["game", "mic", "party", "mix", "ignore"];
+export const ROLE_NAME: Record<Role, string> = { game: "Game", mic: "Mic", party: "Party", mix: "Mix", ignore: "Ignore" };
+
+export interface TrackLane {
+  index: number;
+  error?: string | null;
+  db: Float32Array;
+  lowDb: Float32Array;
+  base: Float32Array;
+  st: Float32Array;
+  vad: Uint8Array;
+  hits: Uint8Array;
+  boom: Uint8Array;
+  hitTimes: Float64Array;
+}
+
+export interface MotionSample {
+  tMs: number;
+  diff: number;
+  edges: number;
+}
+
+export interface Lanes {
+  durationMs: number;
+  frames: number;
+  tracks: TrackLane[];
+  motion?: { samples: MotionSample[]; spacingMs: number };
+}
+
+export type Sensitivity = "low" | "medium" | "high";
+export const SENSITIVITY_DB: Record<Sensitivity, number> = { low: 12, medium: 9, high: 6 };
+
+export type PresetId = "fps" | "battle-royale" | "chill" | "custom";
+
+/** Analysis and suggestion settings (§6.6). */
+export interface AnalysisSettings {
+  preset: PresetId;
+  sensitivity: Sensitivity;
+  /** A calibrated threshold (dB over the quiet baseline) replaces the sensitivity level when set. */
+  calibratedDb: number | null;
+  /** Shot-like sounds per second that count as action. */
+  hitsPerSec: number;
+  mergeMs: number;
+  minSegmentMs: number;
+  fightLeadMs: number;
+  fightTailMs: number;
+  /** Game silence shorter than this is QUIET PLAY, longer is DEAD AIR. */
+  deadAirAfterMs: number;
+  useMotion: boolean;
+  bleedGuard: boolean;
+  /** Battle royale: quiet play right after a fight, with nobody talking, longer than this is DOWNTIME (0 = off). */
+  quietAfterFightDowntimeMs: number;
+  /** What Auto rough cut does with QUIET PLAY and UNSURE clips. */
+  quietPolicy: "keep" | "leave";
+  unsurePolicy: "keep" | "leave";
+  /** Swipe review: skip clips shorter than 2 s. */
+  skipShortMs: number;
+  /** Runtime meter target. */
+  targetRuntimeMs: number;
+}
+
+export interface Segment {
+  id: string;
+  startMs: number;
+  endMs: number;
+  label: Label;
+  /** ★ REACTION: talk within 6 s after a fight. */
+  reaction: boolean;
+  /** ≈ shot-like sounds (never "kills"). */
+  hits: number;
+  booms: number;
+  /** 0–5 */
+  intensity: number;
+  talkMs: number;
+  confidence: "high" | "medium" | "low";
+  evidence: string[];
+  /** Safe-edge moves applied to this segment's start/end (ms). */
+  edgeMovedMs?: [number, number];
+}

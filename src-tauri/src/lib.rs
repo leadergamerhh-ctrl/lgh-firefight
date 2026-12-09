@@ -1,0 +1,71 @@
+//! Firefight: LGH Studios' rough-cut editor. Local only; never modifies a recording.
+pub mod analysis;
+pub mod commands;
+pub mod export;
+pub mod ffmpeg;
+pub mod media;
+pub mod paths;
+pub mod project;
+
+use std::sync::Arc;
+use tauri::{Emitter, Manager};
+
+pub fn run() {
+    let _ = std::fs::create_dir_all(paths::cache_dir());
+    let crashed = project::begin_session();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            let tools = Arc::new(ffmpeg::Tools::find());
+            let handle = app.handle().clone();
+            let queue = media::jobs::Queue::new(
+                media::pipeline::runner(tools.clone()),
+                Box::new(move |jobs| {
+                    let _ = handle.emit("jobs", jobs);
+                }),
+                Some(paths::jobs_file()),
+            );
+            let server = media::server::start()?;
+            let open_keys = Arc::new(parking_lot::Mutex::new(Vec::new()));
+            commands::start_monitor(queue.clone(), open_keys.clone());
+            app.manage(commands::AppState { tools, queue, server, open_keys, crashed: parking_lot::Mutex::new(crashed) });
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::Destroyed = e {
+                if w.label() == "main" {
+                    project::end_session();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::import_media,
+            commands::media_views,
+            commands::ensure_media,
+            commands::jobs,
+            commands::job_action,
+            commands::set_playing,
+            commands::set_open_keys,
+            commands::cache_stats,
+            commands::cache_clear,
+            commands::relink,
+            commands::find_relink,
+            commands::paths_exist,
+            commands::project_save,
+            commands::project_open,
+            commands::recovery_save,
+            commands::recovery_read,
+            commands::recovery_clear,
+            commands::backups_list,
+            commands::backup_read,
+            commands::settings_get,
+            commands::settings_set,
+            commands::export_write,
+            commands::export_remux,
+            commands::export_render,
+            commands::end_session,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Firefight failed to start");
+}

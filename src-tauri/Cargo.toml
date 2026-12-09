@@ -1,0 +1,59 @@
+[package]
+name = "lgh-firefight"
+version = "1.0.0"
+description = "LGH Studios Firefight: rough-cut editor for FPS gameplay"
+edition = "2021"
+publish = false
+default-run = "lgh-firefight"
+
+[lib]
+name = "firefight"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "lgh-firefight"
+path = "src/main.rs"
+
+# Headless pipeline runner (tests, fixtures for the UI tests, benchmarks). Same code as the app.
+[[bin]]
+name = "firefight-cli"
+path = "src/bin/firefight-cli.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "io-util", "sync", "time"] }
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
+sha2 = "0.10"
+hex = "0.4"
+dirs = "6"
+realfft = "3"
+uuid = { version = "1", features = ["v4"] }
+sysinfo = { version = "0.37", default-features = false, features = ["disk", "system"] }
+parking_lot = "0.12"
+percent-encoding = "2"
+tokio-util = { version = "0.7", features = ["io"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# Fast-to-build optimised profile for the CLI pipeline tests and benchmarks.
+[profile.bench-cli]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
