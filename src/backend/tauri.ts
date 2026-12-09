@@ -1,0 +1,96 @@
+/** The real backend: Tauri commands, events and native dialogs. */
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import type { AppInfo, Backend } from "./types";
+
+const MEDIA_EXTS = ["mkv", "mp4", "mov", "m4v", "flv", "ts", "webm", "avi"];
+
+export function tauriBackend(): Backend {
+  let base = "";
+  const ready = invoke<AppInfo>("app_info").then((i) => {
+    base = i.mediaBase;
+    return i;
+  });
+  const first = { info: ready as Promise<AppInfo> | null };
+  return {
+    kind: "tauri",
+    async appInfo() {
+      // The first call returns the start-up info (including the crash flag); later calls ask again.
+      if (first.info) {
+        const p = first.info;
+        first.info = null;
+        return p;
+      }
+      return invoke<AppInfo>("app_info");
+    },
+    importMedia: (paths) => invoke("import_media", { paths }),
+    mediaViews: (keys) => invoke("media_views", { keys }),
+    ensureMedia: (key, path) => invoke("ensure_media", { key, path }),
+    jobs: () => invoke("jobs"),
+    onJobs(cb) {
+      let un: (() => void) | null = null;
+      let dead = false;
+      void listen<Parameters<typeof cb>[0]>("jobs", (e) => cb(e.payload)).then((u) => (dead ? u() : (un = u)));
+      return () => {
+        dead = true;
+        un?.();
+      };
+    },
+    jobAction: (id, action) => invoke("job_action", { id, action }),
+    setPlaying: (playing) => invoke("set_playing", { playing }),
+    setOpenKeys: (keys) => invoke("set_open_keys", { keys }),
+    cacheStats: () => invoke("cache_stats"),
+    cacheClear: () => invoke("cache_clear"),
+    relink: (key, path) => invoke("relink", { key, path }),
+    findRelink: (key, folder) => invoke("find_relink", { key, folder }),
+    pathsExist: (paths) => invoke("paths_exist", { paths }),
+    projectSave: (path, json) => invoke("project_save", { path, json }),
+    projectOpen: (path) => invoke("project_open", { path }),
+    recoverySave: (json) => invoke("recovery_save", { json }),
+    recoveryRead: () => invoke("recovery_read"),
+    recoveryClear: () => invoke("recovery_clear"),
+    backupsList: (projectPath) => invoke("backups_list", { projectPath }),
+    backupRead: (path) => invoke("backup_read", { path }),
+    settingsGet: () => invoke("settings_get"),
+    settingsSet: (value) => invoke("settings_set", { value }),
+    exportWrite: (path, text) => invoke("export_write", { path, text }),
+    exportRemux: (key) => invoke("export_remux", { key }),
+    exportRender: (params) => invoke("export_render", { params }),
+    endSession: () => invoke("end_session"),
+    cacheUrl: (key, file) => `${base}/c/${key}/${encodeURIComponent(file)}`,
+    sourceUrl: (key) => `${base}/s/${key}`,
+    async pickMedia() {
+      const r = await open({ multiple: true, title: "Add recordings", filters: [{ name: "Recordings", extensions: MEDIA_EXTS }] });
+      return r === null ? null : Array.isArray(r) ? r : [r];
+    },
+    async pickFolder() {
+      const r = await open({ directory: true, title: "Choose a folder" });
+      return typeof r === "string" ? r : null;
+    },
+    async pickProject() {
+      const r = await open({ multiple: false, title: "Open project", filters: [{ name: "Firefight project", extensions: ["firefight"] }] });
+      return typeof r === "string" ? r : null;
+    },
+    async saveAs(o) {
+      const r = await save({ title: o.title, defaultPath: o.defaultPath, filters: [{ name: o.name, extensions: [o.ext] }] });
+      return r ?? null;
+    },
+    setTitle: (t) => getCurrentWindow().setTitle(t),
+    onFileDrop(cb) {
+      let un: (() => void) | null = null;
+      let dead = false;
+      void getCurrentWebview()
+        .onDragDropEvent((e) => {
+          if (e.payload.type === "drop") cb(e.payload.paths);
+        })
+        .then((u) => (dead ? u() : (un = u)));
+      return () => {
+        dead = true;
+        un?.();
+      };
+    },
+  };
+}

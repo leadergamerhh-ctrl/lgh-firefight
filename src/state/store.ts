@@ -1,0 +1,560 @@
+/**
+ * The app store: the project (with undo history), recordings and their processing state, jobs, analysis, dialogs,
+ * toasts and preferences. Edits go through `edit(op, label)`, so every change is one undo step.
+ */
+import { create } from "zustand";
+import { applyPreset } from "../analysis/presets";
+import { guessRoles, layoutKey } from "../analysis/roles";
+import { edgeProblem, safeEdge, type EdgeCtx } from "../analysis/edges";
+import { backend, type AppInfo, type AppSettings, type Job, type MediaView } from "../backend";
+import type { AnalysisSettings, PresetId, Role, Segment } from "../core/types";
+import { commit, redo, replace, start, undo, type History } from "../edit/history";
+import { f2ms, fpsValue, hms, layout, ms2f, type Fps, type Media, type Project } from "../edit/model";
+import { addMediaClips, allClips, relabel, type Problem, type Safety as SafetyFn } from "../edit/ops";
+import { newProject, parseProject, resolveRelative, serialise } from "../edit/projectfile";
+import { classifyIn, sendLanes, lanesLoaded, type Safety } from "./analysis";
+import { mergeKeymap, type Keymap } from "./keys";
+import { usePlay } from "./playhead";
+
+export type Screen = "intro" | "start" | "editor";
+export type Panel = "bin" | "viewer" | "inspector" | "timeline";
+export type Tool = "select" | "razor";
+
+export interface Toast {
+  id: number;
+  text: string;
+  kind: "info" | "good" | "warn" | "bad";
+  actions?: { label: string; run: () => void }[];
+  ttl?: number;
+}
+
+export type Dialog =
+  | { kind: "tracks"; keys: string[] }
+  | { kind: "auto"; text: string }
+  | { kind: "fightCut"; ids: string[]; ripple: boolean }
+  | { kind: "bulk"; bulk: import("../edit/ops").BulkKind; count: number; ms: number }
+  | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" }
+  | { kind: "export" }
+  | { kind: "help" }
+  | { kind: "palette" }
+  | { kind: "calibrate"; key: string }
+  | { kind: "relink"; key: string }
+  | { kind: "restore"; json: string; from: string }
+  | { kind: "rename"; what: "project" | "bin" | "tag" | "marker"; id?: string; value: string }
+  | { kind: "backups" }
+  | { kind: "confirm"; title: string; body: string; ok: string; danger?: boolean; run: () => void };
+
+export interface MediaRt {
+  view: MediaView | null;
+  reading: boolean;
+  error?: string;
+  safety?: Safety;
+  analysing?: boolean;
+  /** Filmstrip: `sheets` JPEG sprite sheets (thumbs_001.jpg…) of cols×rows thumbnails at `times` (ms). */
+  thumbs?: { times: number[]; sheets: number; cols: number; rows: number; w: number; h: number };
+}
+
+export interface Prefs {
+  uiScale: number;
+  reduceMotion: boolean;
+  sfx: boolean;
+  sfxVolume: number;
+  snapping: boolean;
+  swipeHints: boolean;
+}
+
+interface State {
+  screen: Screen;
+  info: AppInfo | null;
+  settings: AppSettings;
+  prefs: Prefs;
+  keymap: Keymap;
+  h: History | null;
+  projectPath: string | null;
+  dirty: boolean;
+  savedAt: number | null;
+  media: Record<string, MediaRt>;
+  jobs: Job[];
+  jobsOpen: boolean;
+  sel: string[];
+  tool: Tool;
+  zoom: number; // px per second
+  scrollX: number;
+  maximised: Panel | null;
+  hoverPanel: Panel | null;
+  inF: number | null;
+  outF: number | null;
+  binTab: string;
+  source: { key: string; inF: number | null; outF: number | null; frame: number } | null;
+  monitor: "program" | "source";
+  swipe: boolean;
+  toasts: Toast[];
+  dialog: Dialog | null;
+  preview: { settings: AnalysisSettings; cutMs: number; cutCount: number } | null;
+}
+
+let toastId = 0;
+const DEFAULT_PREFS: Prefs = { uiScale: 1, reduceMotion: false, sfx: true, sfxVolume: 0.6, snapping: true, swipeHints: true };
+
+export const useApp = create<State>(() => ({
+  screen: "intro",
+  info: null,
+  settings: {},
+  prefs: DEFAULT_PREFS,
+  keymap: mergeKeymap(),
+  h: null,
+  projectPath: null,
+  dirty: false,
+  savedAt: null,
+  media: {},
+  jobs: [],
+  jobsOpen: false,
+  sel: [],
+  tool: "select",
+  zoom: 4,
+  scrollX: 0,
+  maximised: null,
+  hoverPanel: null,
+  inF: null,
+  outF: null,
+  binTab: "recordings",
+  source: null,
+  monitor: "program",
+  swipe: false,
+  toasts: [],
+  dialog: null,
+  preview: null,
+}));
+
+const get = () => useApp.getState();
+const set = (p: Partial<State> | ((s: State) => Partial<State>)) => useApp.setState(p);
+
+export const project = (): Project => get().h!.present;
+export const mediaOf = (key: string): Media | undefined => get().h?.present.media.find((m) => m.key === key);
+
+// ------------------------------------------------------------------ toasts and dialogs
+
+export function toast(text: string, kind: Toast["kind"] = "info", actions?: Toast["actions"], ttl = 5000): number {
+  const id = ++toastId;
+  set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, kind, actions, ttl }] }));
+  if (ttl > 0) window.setTimeout(() => dismissToast(id), ttl);
+  return id;
+}
+export const dismissToast = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+export const openDialog = (d: Dialog) => set({ dialog: d });
+export const closeDialog = () => set({ dialog: null });
+
+// ------------------------------------------------------------------ editing with history
+
+/** Applies an edit as one undo step. */
+export function edit(f: (p: Project) => Project, label: string): boolean {
+  const h = get().h;
+  if (!h) return false;
+  const next = f(h.present);
+  if (next === h.present) return false;
+  set({ h: commit(h, next, label), dirty: true });
+  scheduleAutosave();
+  return true;
+}
+
+/** Changes the project without an undo step (analysis arriving, roles from the Tracks dialog). */
+function quiet(f: (p: Project) => Project) {
+  const h = get().h;
+  if (!h) return;
+  const next = f(h.present);
+  if (next === h.present) return;
+  set({ h: replace(h, next), dirty: true });
+  scheduleAutosave();
+}
+
+export function doUndo() {
+  const h = get().h;
+  if (!h?.past.length) return toast("Nothing to undo.");
+  const label = h.label;
+  set({ h: undo(h), dirty: true });
+  scheduleAutosave();
+  toast(`Undid: ${label}`);
+}
+export function doRedo() {
+  const h = get().h;
+  if (!h?.future.length) return toast("Nothing to redo.");
+  set({ h: redo(h), dirty: true });
+  scheduleAutosave();
+  toast(`Redid: ${get().h!.label}`);
+}
+
+// ------------------------------------------------------------------ safety (safe edges)
+
+export const safety: SafetyFn = (key, srcMs): Problem => {
+  const s = get().media[key]?.safety;
+  if (!s) return null;
+  return edgeProblem(srcMs, ctxOf(s));
+};
+
+const ctxOf = (s: Safety): EdgeCtx => ({ durationMs: s.durationMs, hitTimes: s.hitTimes, voice: s.voicePad, active: s.active });
+
+export function nearestSafe(key: string, srcMs: number): number {
+  const s = get().media[key]?.safety;
+  if (!s) return srcMs;
+  return safeEdge(srcMs, 1, ctxOf(s), 30_000).t;
+}
+
+// ------------------------------------------------------------------ start-up
+
+export async function boot() {
+  const [info, settings] = await Promise.all([backend.appInfo(), backend.settingsGet().catch(() => ({}) as AppSettings)]);
+  const sysReduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const prefs: Prefs = { ...DEFAULT_PREFS, uiScale: settings.uiScale ?? 1, reduceMotion: settings.reduceMotion ?? sysReduce, sfx: settings.sfx ?? true, sfxVolume: settings.sfxVolume ?? 0.6, swipeHints: settings.swipeHints ?? true };
+  set({ info, settings, prefs, keymap: mergeKeymap(settings.keymap) });
+  backend.onJobs(onJobs);
+  void backend.jobs().then(onJobs);
+  if (info.crashed || info.recovery) {
+    const json = await backend.recoveryRead().catch(() => null);
+    if (json && info.crashed) openDialog({ kind: "restore", json, from: "Firefight didn't close properly last time." });
+  }
+}
+
+export async function saveSettings(patch: Partial<AppSettings>) {
+  const settings = { ...get().settings, ...patch };
+  set({ settings });
+  await backend.settingsSet(settings).catch(() => toast("Couldn't save your preferences.", "warn"));
+}
+
+export function setPrefs(patch: Partial<Prefs>) {
+  const prefs = { ...get().prefs, ...patch };
+  set({ prefs });
+  void saveSettings({ uiScale: prefs.uiScale, reduceMotion: prefs.reduceMotion, sfx: prefs.sfx, sfxVolume: prefs.sfxVolume, swipeHints: prefs.swipeHints });
+}
+
+export function setKeymap(km: Keymap) {
+  set({ keymap: km });
+  void saveSettings({ keymap: km });
+}
+
+// ------------------------------------------------------------------ projects
+
+function title() {
+  const s = get();
+  const name = s.h?.present.name ?? "";
+  void backend.setTitle(s.h ? `${s.dirty ? "• " : ""}${name} — Firefight` : "Firefight");
+}
+useApp.subscribe((s, p) => {
+  if (s.dirty !== p.dirty || s.h?.present.name !== p.h?.present.name || !!s.h !== !!p.h) title();
+});
+
+export function startProject(p: Project, path: string | null) {
+  set({ h: start(p), projectPath: path, dirty: false, savedAt: path ? Date.now() : null, screen: "editor", sel: [], media: {}, inF: null, outF: null, source: null, monitor: "program", scrollX: 0 });
+  usePlay.getState().set({ frame: 0, playing: false });
+  void backend.setOpenKeys(p.media.map((m) => m.key));
+  for (const m of p.media) void attachMedia(m, path);
+  fitZoomSoon();
+}
+
+export function newProjectAction() {
+  startProject(newProject(), null);
+}
+
+export async function openProjectAt(path: string) {
+  try {
+    const text = await backend.projectOpen(path);
+    const p = parseProject(text);
+    startProject(p, path);
+    remember(path);
+    toast(`Opened ${p.name}.`, "good");
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), "bad", undefined, 8000);
+  }
+}
+
+export async function openProjectDialog() {
+  const p = await backend.pickProject();
+  if (p) await openProjectAt(p);
+}
+
+function remember(path: string) {
+  const recent = [path, ...(get().settings.recent ?? []).filter((x) => x !== path)].slice(0, 8);
+  void saveSettings({ recent });
+}
+
+export async function save(as = false): Promise<boolean> {
+  const s = get();
+  if (!s.h) return false;
+  let path = s.projectPath;
+  if (!path || as) {
+    path = await backend.saveAs({ title: "Save project", defaultPath: `${s.h.present.name || "Untitled"}.firefight`, ext: "firefight", name: "Firefight project" });
+    if (!path) return false;
+    if (!path.toLowerCase().endsWith(".firefight")) path += ".firefight";
+    const name = path.split(/[\\/]/).pop()!.replace(/\.firefight$/i, "");
+    set({ h: replace(s.h, { ...s.h.present, name }) });
+  }
+  try {
+    await backend.projectSave(path, serialise(get().h!.present, path));
+    set({ projectPath: path, dirty: false, savedAt: Date.now() });
+    remember(path);
+    void backend.recoveryClear();
+    return true;
+  } catch (e) {
+    toast(`Couldn't save: ${e instanceof Error ? e.message : e}`, "bad", undefined, 8000);
+    return false;
+  }
+}
+
+let autosaveTimer: number | null = null;
+/** Autosave 1 s after the last change: to the project file (atomic, with rolling backups) or to recovery. */
+export function scheduleAutosave() {
+  if (autosaveTimer !== null) window.clearTimeout(autosaveTimer);
+  autosaveTimer = window.setTimeout(() => {
+    autosaveTimer = null;
+    void autosaveNow();
+  }, 1000);
+}
+
+export async function autosaveNow() {
+  const s = get();
+  if (!s.h || !s.dirty) return;
+  const json = serialise(s.h.present, s.projectPath);
+  try {
+    if (s.projectPath) await backend.projectSave(s.projectPath, json);
+    else await backend.recoverySave(json);
+    if (get().h?.present === s.h.present) set({ dirty: false, savedAt: Date.now() });
+  } catch {
+    /* a failed autosave is retried on the next change; manual save reports errors */
+  }
+}
+
+export function restoreFrom(json: string) {
+  try {
+    const p = parseProject(json);
+    startProject(p, null);
+    set({ dirty: true });
+    toast("Restored your unsaved work. Save it to keep it.", "good", undefined, 8000);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), "bad");
+  }
+}
+
+// ------------------------------------------------------------------ recordings
+
+export function mediaFromView(v: MediaView, remembered?: Record<string, Role[]>): Media {
+  const fps: Fps = v.probe.video ? [v.probe.video.fpsNum, v.probe.video.fpsDen] : [60, 1];
+  const tracks = v.probe.audio.map((a, i) => ({ index: i, codec: a.codec, channels: a.channels, title: a.title }));
+  const roles = guessRoles(tracks, remembered).roles;
+  return { key: v.key, contentId: v.contentId, path: v.path, name: v.name, durationMs: v.probe.durationMs, fps, width: v.probe.video?.width ?? 1920, height: v.probe.video?.height ?? 1080, container: v.probe.container, videoCodec: v.probe.video?.codec ?? null, tracks, roles, gains: tracks.map(() => 1), addedAt: Date.now() };
+}
+
+export async function importPaths(paths: string[]) {
+  if (!get().h) newProjectAction();
+  if (!paths.length) return;
+  const temp = paths.map((p) => `reading:${p}`);
+  set((s) => ({ media: { ...s.media, ...Object.fromEntries(temp.map((k) => [k, { view: null, reading: true }])) } }));
+  try {
+    const r = await backend.importMedia(paths);
+    set((s) => {
+      const media = { ...s.media };
+      for (const k of temp) delete media[k];
+      for (const v of r.media) media[v.key] = { ...media[v.key], view: v, reading: false };
+      return { media };
+    });
+    const known = new Set(project().media.map((m) => m.key));
+    const added = r.media.filter((v) => !known.has(v.key));
+    if (added.length) {
+      const ms = added.map((v) => mediaFromView(v, get().settings.layouts));
+      edit((p) => ({ ...p, media: [...p.media, ...ms] }), `Added ${ms.length} recording${ms.length === 1 ? "" : "s"}`);
+      void backend.setOpenKeys(project().media.map((m) => m.key));
+      if (ms.some((m) => m.tracks.length > 1)) openDialog({ kind: "tracks", keys: ms.map((m) => m.key) });
+      for (const v of added) void maybeAnalyse(v.key);
+    }
+    if (r.failed.length) toast(r.failed.map((f) => f.message).join(" "), "bad", undefined, 9000);
+    if (r.skipped.length) toast(`Skipped ${r.skipped.length} file${r.skipped.length === 1 ? "" : "s"} that aren't recordings.`, "warn");
+    if (added.length < r.media.length && !added.length) toast("Those recordings are already in this project.");
+  } catch (e) {
+    set((s) => {
+      const media = { ...s.media };
+      for (const k of temp) delete media[k];
+      return { media };
+    });
+    toast(`Couldn't add recordings: ${e instanceof Error ? e.message : e}`, "bad", undefined, 8000);
+  }
+}
+
+export async function importDialog() {
+  const p = await backend.pickMedia();
+  if (p?.length) await importPaths(p);
+}
+
+async function attachMedia(m: Media, projectPath: string | null) {
+  set((s) => ({ media: { ...s.media, [m.key]: { view: null, reading: true } } }));
+  let path = m.path;
+  const [exists] = await backend.pathsExist([path]);
+  if (!exists && m.relPath && projectPath) {
+    const alt = resolveRelative(projectPath, m.relPath);
+    const [ok] = await backend.pathsExist([alt]);
+    if (ok) path = alt;
+  }
+  const v = await backend.ensureMedia(m.key, path).catch(() => null);
+  set((s) => ({ media: { ...s.media, [m.key]: { ...s.media[m.key], view: v ?? { key: m.key, contentId: m.contentId, path: m.path, name: m.name, probe: { container: m.container, durationMs: m.durationMs, size: 0, video: null, audio: [] }, done: { playable: null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null }, offline: true }, reading: false } } }));
+  if (v && v.path !== m.path) quiet((p) => ({ ...p, media: p.media.map((x) => (x.key === m.key ? { ...x, path: v.path } : x)) }));
+  if (v) void maybeAnalyse(m.key);
+}
+
+/** Loads a recording's analysis into the worker (once) and classifies it. */
+export async function maybeAnalyse(key: string, force = false) {
+  const rt = get().media[key];
+  const m = mediaOf(key);
+  if (!rt?.view?.done.analysis || !m) return;
+  if (rt.analysing) return;
+  set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, analysing: true } } }));
+  try {
+    if (!lanesLoaded(key)) {
+      const r = await fetch(backend.cacheUrl(key, "lanes.bin"));
+      if (!r.ok) throw new Error(`analysis file missing (${r.status})`);
+      sendLanes(key, await r.arrayBuffer());
+      if (rt.view.done.filmstrip)
+        void fetch(backend.cacheUrl(key, "thumbs.json"))
+          .then((x) => x.json())
+          .then((t: MediaRt["thumbs"]) => set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, thumbs: t } } })))
+          .catch(() => {});
+    }
+    const p = project();
+    const { segments, safety: sf } = await classifyIn(key, m.roles, p.settings, fpsValue(m.fps));
+    set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, safety: sf, analysing: false } } }));
+    applySegments(key, segments, force);
+  } catch (e) {
+    set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, analysing: false, error: String(e) } } }));
+    toast(`Couldn't load the analysis for ${m.name}.`, "bad");
+  }
+}
+
+function applySegments(key: string, segs: Segment[], asStep: boolean) {
+  const p = project();
+  const onTimeline = allClips(p).some((c) => c.mediaKey === key) || p.cutPile.some((e) => e.clip.mediaKey === key);
+  const f = (q: Project) => (onTimeline ? relabel(q, key, segs) : addMediaClips({ ...q, segments: { ...q.segments, [key]: segs } }, key));
+  if (asStep) edit(f, "Re-labelled clips");
+  else quiet(f);
+  if (!onTimeline) fitZoomSoon();
+}
+
+/** Re-runs classification for every recording (settings or roles changed) as one undo step. */
+export async function reclassifyAll(label = "Changed analysis settings") {
+  const p = project();
+  const results = await Promise.all(p.media.filter((m) => get().media[m.key]?.view?.done.analysis && lanesLoaded(m.key)).map(async (m) => ({ m, r: await classifyIn(m.key, m.roles, p.settings, fpsValue(m.fps)) })));
+  set((s) => {
+    const media = { ...s.media };
+    for (const { m, r } of results) media[m.key] = { ...media[m.key]!, safety: r.safety };
+    return { media };
+  });
+  edit((q) => results.reduce((acc, { m, r }) => relabel(acc, m.key, r.segments), q), label);
+}
+
+export async function setSettings(patch: Partial<AnalysisSettings>, presetSwitch = false) {
+  const cur = project().settings;
+  const next: AnalysisSettings = presetSwitch ? { ...cur, ...patch } : { ...cur, ...patch, preset: "preset" in patch ? patch.preset! : "custom" };
+  quiet((p) => ({ ...p, settings: next }));
+  await reclassifyAll();
+}
+
+export async function choosePreset(id: PresetId) {
+  quiet((p) => ({ ...p, settings: applyPreset(p.settings, id) }));
+  await reclassifyAll(`Preset: ${id}`);
+}
+
+/** Live preview for the settings dialog: what would be suggested as cuts with these settings. */
+export async function previewSettings(s: AnalysisSettings) {
+  const p = project();
+  let cutMs = 0;
+  let cutCount = 0;
+  for (const m of p.media) {
+    if (!lanesLoaded(m.key)) continue;
+    const r = await classifyIn(m.key, m.roles, s, fpsValue(m.fps), true);
+    for (const x of r.segments)
+      if (x.label === "DOWNTIME" || x.label === "DEAD_AIR") {
+        cutMs += x.endMs - x.startMs;
+        cutCount++;
+      }
+  }
+  set({ preview: { settings: s, cutMs, cutCount } });
+}
+
+export function setRoles(key: string, roles: Role[], rememberLayout: boolean) {
+  const m = mediaOf(key);
+  if (!m) return;
+  quiet((p) => ({ ...p, media: p.media.map((x) => (x.key === key ? { ...x, roles } : x)) }));
+  if (rememberLayout) void saveSettings({ layouts: { ...(get().settings.layouts ?? {}), [layoutKey(m.tracks)]: roles } });
+}
+
+export async function reclassifyMedia(key: string) {
+  const m = mediaOf(key);
+  if (!m || !lanesLoaded(key)) return;
+  const r = await classifyIn(key, m.roles, project().settings, fpsValue(m.fps));
+  set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, safety: r.safety } } }));
+  edit((p) => relabel(p, key, r.segments), "Changed track roles");
+}
+
+// ------------------------------------------------------------------ jobs
+
+function onJobs(jobs: Job[]) {
+  const prev = get().jobs;
+  set({ jobs });
+  const finished = jobs.filter((j) => j.status.state === "done" && prev.find((p) => p.id === j.id)?.status.state !== "done");
+  const failed = jobs.filter((j) => j.status.state === "failed" && prev.find((p) => p.id === j.id)?.status.state !== "failed");
+  const keys = [...new Set(finished.map((j) => j.key).filter((k) => k in get().media))];
+  if (keys.length)
+    void backend.mediaViews(keys).then((vs) => {
+      set((s) => {
+        const media = { ...s.media };
+        vs.forEach((v, i) => {
+          if (v) media[keys[i]!] = { ...media[keys[i]!]!, view: v };
+        });
+        return { media };
+      });
+      for (const k of keys) void maybeAnalyse(k);
+    });
+  for (const j of finished) {
+    if (j.kind === "remux" && j.result) {
+      quiet((p) => ({ ...p, media: p.media.map((m) => (m.key === j.key ? { ...m, mp4Copy: j.result } : m)) }));
+      toast(`MP4 copy ready: ${j.result}`, "good", undefined, 8000);
+    }
+    if (j.kind === "render" && j.result) toast(`Rendered ${j.result}`, "good", undefined, 8000);
+  }
+  for (const j of failed) toast(`${j.label}: ${"detail" in j.status ? j.status.detail : "failed"}`, "bad", [{ label: "Show jobs", run: () => set({ jobsOpen: true }) }], 9000);
+}
+
+// ------------------------------------------------------------------ view helpers
+
+export function fitZoom() {
+  const p = get().h?.present;
+  if (!p) return;
+  const L = layout(p);
+  const total = L.length ? L[L.length - 1]!.end : 0;
+  const w = (document.querySelector("[data-timeline]")?.clientWidth ?? 1200) - 120;
+  const secs = Math.max(10, total / fpsValue(p.seq.fps));
+  set({ zoom: Math.max(0.02, Math.min(400, w / secs)), scrollX: 0 });
+}
+function fitZoomSoon() {
+  window.setTimeout(fitZoom, 50);
+}
+
+export const seqMs = (frame: number) => f2ms(frame, project().seq.fps);
+export const seqFrame = (ms: number) => ms2f(ms, project().seq.fps);
+export { hms };
+
+/** Plain chip text for a recording's processing state. */
+export function chips(key: string): { text: string; tone: "busy" | "ok" | "bad" | "dim"; pct?: number }[] {
+  const s = get();
+  const rt = s.media[key];
+  if (!rt) return [];
+  if (rt.reading || !rt.view) return [{ text: "READING", tone: "busy" }];
+  if (rt.view.offline) return [{ text: "OFFLINE", tone: "bad" }];
+  const out: ReturnType<typeof chips> = [];
+  const job = (k: Job["kind"]) => s.jobs.find((j) => j.key === key && j.kind === k && ["running", "queued", "held", "paused"].includes(j.status.state));
+  const d = rt.view.done;
+  if (d.playable || d.proxy) out.push({ text: "PLAYABLE", tone: "ok" });
+  const pj = job("proxy");
+  if (pj) out.push({ text: pj.status.state === "held" ? "PROXY · waiting" : pj.status.state === "paused" ? "PROXY · paused" : `PROXY ${Math.round(pj.progress * 100)}%`, tone: "busy", pct: pj.progress });
+  const aj = job("analysis") ?? job("audio");
+  if (aj) out.push({ text: `ANALYSING ${Math.round((aj.kind === "audio" ? aj.progress * 0.2 : 0.2 + aj.progress * 0.8) * 100)}%`, tone: "busy", pct: aj.progress });
+  const failed = s.jobs.find((j) => j.key === key && j.status.state === "failed");
+  if (failed) out.push({ text: "PROBLEM", tone: "bad" });
+  if (d.analysis && (d.proxy || !rt.view.probe.video) && !pj && !aj) out.push({ text: "READY", tone: "ok" });
+  return out;
+}

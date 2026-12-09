@@ -1,0 +1,100 @@
+/** Intro → start screen → editor. Owns start-up, the global keyboard, motion and UI scale, file drops and autosave. */
+import { useCallback, useEffect, useState } from "react";
+import { backend } from "../backend";
+import { comboOf, matchAction } from "../state/keys";
+import { autosaveNow, boot, importPaths, useApp } from "../state/store";
+import { SwipeReview } from "../swipe/SwipeReview";
+import { repeatable, run } from "./commands";
+import { Dialogs } from "./dialogs/Dialogs";
+import { Editor } from "./Editor";
+import { Intro } from "./Intro";
+import { Start } from "./Start";
+import { Toasts } from "./Toasts";
+
+const typing = (t: EventTarget | null) => {
+  const el = t as HTMLElement | null;
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+  if (el.tagName === "INPUT") {
+    const type = (el as HTMLInputElement).type;
+    return !["checkbox", "radio", "range", "button", "color"].includes(type);
+  }
+  return false;
+};
+
+export function App() {
+  const screen = useApp((s) => s.screen);
+  const swipe = useApp((s) => s.swipe);
+  const prefs = useApp((s) => s.prefs);
+  const [booted, setBooted] = useState(false);
+
+  useEffect(() => {
+    void boot()
+      .catch((e) => console.error(e))
+      .finally(() => setBooted(true));
+  }, []);
+
+  // Motion and scale on the root, so CSS follows them everywhere.
+  useEffect(() => {
+    const r = document.documentElement;
+    r.dataset.motion = prefs.reduceMotion ? "reduce" : "full";
+    r.style.setProperty("--scale", String(prefs.uiScale));
+  }, [prefs.reduceMotion, prefs.uiScale]);
+
+  // Global keyboard: one dispatcher, rebindable keymap. Swipe review and dialogs handle their own keys.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const s = useApp.getState();
+      if (s.screen !== "editor" || s.swipe || s.dialog) return;
+      if (typing(e.target) && e.key !== "Escape") return;
+      if (e.key === "Escape") {
+        if (s.maximised) useApp.setState({ maximised: null });
+        else if (s.jobsOpen) useApp.setState({ jobsOpen: false });
+        else if (s.tool === "razor") useApp.setState({ tool: "select" });
+        else useApp.setState({ sel: [] });
+        return;
+      }
+      const a = matchAction(s.keymap, comboOf(e));
+      if (!a) return;
+      e.preventDefault();
+      if (e.repeat && !repeatable(a)) return;
+      run(a);
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
+
+  // Recordings dropped on the window.
+  useEffect(
+    () =>
+      backend.onFileDrop((paths) => {
+        if (useApp.getState().screen !== "editor") useApp.setState({ screen: "editor" });
+        void importPaths(paths);
+      }),
+    [],
+  );
+
+  // Last-chance save when the window closes.
+  useEffect(() => {
+    const h = () => void autosaveNow();
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, []);
+
+  const introDone = useCallback(() => {
+    if (useApp.getState().screen === "intro") useApp.setState({ screen: "start" });
+  }, []);
+  useEffect(() => {
+    if (booted && screen === "intro" && useApp.getState().settings.introSeen) introDone();
+  }, [booted, screen, introDone]);
+
+  return (
+    <>
+      {screen === "intro" ? <Intro done={booted ? introDone : () => {}} /> : screen === "start" ? <Start /> : <Editor />}
+      {swipe && screen === "editor" ? <SwipeReview /> : null}
+      <Dialogs />
+      <Toasts />
+    </>
+  );
+}

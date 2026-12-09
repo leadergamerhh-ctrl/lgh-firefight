@@ -1,0 +1,130 @@
+/** The editor: top bar, the four panels (resizable, ` maximises the one under the mouse), jobs drawer. */
+import { useEffect, useRef, useState } from "react";
+import { usePlay } from "../state/playhead";
+import { openDialog, save, useApp } from "../state/store";
+import { Bin } from "./Bin";
+import { run } from "./commands";
+import { Inspector } from "./Inspector";
+import { JobsDrawer } from "./Jobs";
+import { Logo } from "./Logo";
+import { Timeline } from "./timeline/Timeline";
+import { Viewer } from "./Viewer";
+
+const SIZES_KEY = "ff-panels";
+const load = (): { bin: number; insp: number; tl: number } => {
+  try {
+    return { bin: 280, insp: 330, tl: 300, ...JSON.parse(localStorage.getItem(SIZES_KEY) ?? "{}") };
+  } catch {
+    return { bin: 280, insp: 330, tl: 300 };
+  }
+};
+
+export function Editor() {
+  const max = useApp((s) => s.maximised);
+  const [sz, setSz] = useState(load);
+  const drag = useRef<{ which: "bin" | "insp" | "tl"; x: number; y: number; v: number } | null>(null);
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIZES_KEY, JSON.stringify(sz));
+    } catch {
+      /* private mode */
+    }
+  }, [sz]);
+  const startDrag = (which: "bin" | "insp" | "tl") => (e: React.PointerEvent) => {
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    drag.current = { which, x: e.clientX, y: e.clientY, v: sz[which] };
+  };
+  const onDrag = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const v = d.which === "bin" ? d.v + (e.clientX - d.x) : d.which === "insp" ? d.v - (e.clientX - d.x) : d.v - (e.clientY - d.y);
+    const lim = d.which === "tl" ? [180, window.innerHeight - 260] : [200, Math.max(220, window.innerWidth / 2 - 200)];
+    setSz((s) => ({ ...s, [d.which]: Math.round(Math.max(lim[0]!, Math.min(lim[1]!, v))) }));
+  };
+  const endDrag = () => (drag.current = null);
+  return (
+    <div className="app">
+      <TopBar />
+      <div
+        className={`workspace ${max ? `max-${max}` : ""}`}
+        style={{ ["--bin-w" as string]: `${sz.bin}px`, ["--insp-w" as string]: `${sz.insp}px`, ["--tl-h" as string]: `${sz.tl}px` }}
+        onPointerMove={onDrag}
+        onPointerUp={endDrag}
+        data-testid="workspace"
+      >
+        <Bin />
+        <div className="splitter v split-a" onPointerDown={startDrag("bin")} role="separator" aria-orientation="vertical" aria-label="Resize bin" />
+        <Viewer />
+        <div className="splitter v split-b" onPointerDown={startDrag("insp")} role="separator" aria-orientation="vertical" aria-label="Resize inspector" />
+        <Inspector />
+        <div className="splitter h split-c" onPointerDown={startDrag("tl")} role="separator" aria-orientation="horizontal" aria-label="Resize timeline" />
+        <Timeline />
+      </div>
+      <JobsDrawer />
+    </div>
+  );
+}
+
+function TopBar() {
+  const name = useApp((s) => s.h?.present.name ?? "");
+  const dirty = useApp((s) => s.dirty);
+  const savedAt = useApp((s) => s.savedAt);
+  const path = useApp((s) => s.projectPath);
+  const canUndo = useApp((s) => !!s.h?.past.length);
+  const canRedo = useApp((s) => !!s.h?.future.length);
+  const undoLabel = useApp((s) => s.h?.label);
+  const jobs = useApp((s) => s.jobs);
+  const reel = usePlay((s) => s.fightReel);
+  const live = jobs.filter((j) => ["running", "queued", "held", "paused"].includes(j.status.state));
+  const failed = jobs.filter((j) => j.status.state === "failed").length;
+  const running = jobs.find((j) => j.status.state === "running");
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <Logo size={22} spin={!!running} />
+        <span>Firefight</span>
+      </div>
+      <button className="proj-name" onClick={() => openDialog({ kind: "rename", what: "project", value: name })} title={path ?? "Not saved yet"} data-testid="project-name">
+        {name || "Untitled"}
+      </button>
+      <span className={`save-state ${dirty ? "dirty" : ""}`} data-testid="save-state" title={path ?? "Not saved yet: autosave keeps a recovery copy"}>
+        {dirty ? "● Saving…" : path ? `Saved${savedAt ? ` ${new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}` : "Not saved yet"}
+      </span>
+      <span className="sep" />
+      <button className="btn small ghost" onClick={() => run("undo")} disabled={!canUndo} title={canUndo ? `Undo: ${undoLabel} (Ctrl+Z)` : "Undo (Ctrl+Z)"} aria-label="Undo">
+        ↶
+      </button>
+      <button className="btn small ghost" onClick={() => run("redo")} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+        ↷
+      </button>
+      <span className="sep" />
+      <button className="btn small" onClick={() => run("swipe")} title="Swipe review (R)" data-testid="open-swipe">
+        ⇆ Swipe review
+      </button>
+      <button className="btn small" onClick={() => run("autoRoughCut")} title="Auto rough cut (Ctrl+Shift+R)">
+        ⚡ Auto rough cut
+      </button>
+      {reel ? <span className="chip busy">FIGHT REEL</span> : null}
+      <span className="grow" />
+      <button className={`btn small ${live.length ? "on" : ""}`} onClick={() => useApp.setState((s) => ({ jobsOpen: !s.jobsOpen }))} title="Background jobs" data-testid="jobs-button">
+        {running ? <span className="spinner tiny" aria-hidden /> : "☰"} Jobs{live.length ? ` · ${live.length}` : ""}
+        {failed ? <span className="chip bad">{failed}</span> : null}
+      </button>
+      <button className="btn small" onClick={() => void save()} title="Save (Ctrl+S)">
+        Save
+      </button>
+      <button className="btn small primary" onClick={() => run("export")} title="Export (Ctrl+E)" data-testid="open-export">
+        Export
+      </button>
+      <button className="btn small ghost icon-btn" onClick={() => openDialog({ kind: "palette" })} title="Commands (Ctrl+P)" aria-label="Commands">
+        ⌘
+      </button>
+      <button className="btn small ghost icon-btn" onClick={() => openDialog({ kind: "settings" })} title="Settings" aria-label="Settings">
+        ⚙
+      </button>
+      <button className="btn small ghost icon-btn" onClick={() => run("help")} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+        ?
+      </button>
+    </header>
+  );
+}

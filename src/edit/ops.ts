@@ -50,7 +50,9 @@ export function addMediaClips(p: Project, key: string): Project {
   if (!m || !segs?.length) return p;
   if (clips(p).some((c) => c.mediaKey === key) || p.cutPile.some((e) => e.clip.mediaKey === key)) return p;
   const add: Item[] = segs.map((s) => ({ kind: "clip" as const, clip: clipFromSegment(m, s) })).filter((i) => i.clip.outF > i.clip.inF);
-  return log(withItems(p, [...p.seq.items, ...add]), `Added ${m.name} to the timeline (${add.length} clips)`);
+  // The sequence takes the frame rate of the first recording put on it.
+  const base = p.seq.items.length ? p : { ...p, seq: { ...p.seq, fps: m.fps } };
+  return log(withItems(base, [...base.seq.items, ...add]), `Added ${m.name} to the timeline (${add.length} clips)`);
 }
 
 /**
@@ -180,13 +182,22 @@ export function remove(p: Project, ids: string[], o: RemoveOpts): { p: Project; 
   return { p: log({ ...withItems(p, items), cutPile: [...p.cutPile, ...pile] }, what), blocked };
 }
 
-/** Puts a Cut-pile clip back where it was (or at `frame`), inserting (rippling later clips right). */
+/**
+ * Puts a Cut-pile clip back where it was (or at `frame`). A lifted clip drops back into its own gap; otherwise it
+ * is inserted at the nearest edit point (later clips ripple right). Restoring never splits another clip.
+ */
 export function restore(p: Project, clipId: string, frame?: number): Project {
   const e = p.cutPile.find((x) => x.clip.id === clipId);
   if (!e) return p;
   const at = frame ?? e.at;
   const clip: Clip = { ...e.clip, auto: false, touched: true, rejected: true };
-  return log({ ...insertAt(p, clip, at, "insert"), cutPile: p.cutPile.filter((x) => x.clip.id !== clipId) }, `Restored a clip from the Cut pile`);
+  const len = clipLen(clip, mediaOf(p, clip.mediaKey), p.seq.fps);
+  const L = layout(p);
+  const gap = L.find((x) => x.item.kind === "gap" && x.start <= at && x.end >= at + len);
+  const within = L.find((x) => x.start < at && x.end > at && x.item.kind === "clip");
+  const where = gap ? at : within ? within.start : at;
+  const q = insertAt(p, clip, where, gap ? "overwrite" : "insert");
+  return log({ ...q, cutPile: p.cutPile.filter((x) => x.clip.id !== clipId) }, `Restored a clip from the Cut pile`);
 }
 
 /** "," insert / "." overwrite a clip at a sequence frame. */
@@ -423,4 +434,40 @@ export function closeGaps(p: Project): Project {
 
 export function addMarker(p: Project, frame: number, name = "Marker", note = "", color = "#f5c451"): Project {
   return { ...p, seq: { ...p.seq, markers: [...p.seq.markers, { id: uid("m"), frame, name, note, color }].sort((a, b) => a.frame - b.frame) } };
+}
+
+/** Drag-and-drop reorder: moves a clip to before the item at `toIndex` (ripple: the sequence closes up behind it). */
+export function moveTo(p: Project, id: string, toIndex: number): Project {
+  const items = [...p.seq.items];
+  const i = items.findIndex((x) => x.kind === "clip" && x.clip.id === id);
+  if (i < 0) return p;
+  const [it] = items.splice(i, 1);
+  const j = Math.max(0, Math.min(items.length, toIndex > i ? toIndex - 1 : toIndex));
+  if (j === i) return p;
+  items.splice(j, 0, { kind: "clip", clip: { ...(it as Extract<Item, { kind: "clip" }>).clip, touched: true } });
+  return log(withItems(p, items), "Moved a clip");
+}
+
+/**
+ * Dragging a clip edge (ripple trim): sets its source in or out frame, within the recording, keeping at least one
+ * frame. Later clips ripple. Flags an unsafe edge the same way the razor does.
+ */
+export function trimEdge(p: Project, id: string, side: "in" | "out", srcF: number, safety?: Safety): { p: Project; problem: Problem } {
+  const c = findClip(p, id);
+  const m = c && mediaOf(p, c.mediaKey);
+  if (!c || !m) return { p, problem: null };
+  const maxF = ms2f(m.durationMs, m.fps);
+  const f = side === "in" ? Math.max(0, Math.min(c.outF - 1, Math.round(srcF))) : Math.min(maxF, Math.max(c.inF + 1, Math.round(srcF)));
+  if ((side === "in" ? c.inF : c.outF) === f) return { p, problem: null };
+  const problem = safety ? safety(c.mediaKey, f2ms(f, m.fps)) : null;
+  const patch: Partial<Clip> = side === "in" ? { inF: f } : { outF: f };
+  const q = mapClips(p, new Set([id]), (x) => ({ ...x, ...patch, touched: true, unsafe: problem ? { side, reason: problem } : x.unsafe?.side === side ? null : x.unsafe }));
+  return { p: log(q, `Trimmed a clip ${side === "in" ? "start" : "end"}`), problem };
+}
+
+/** Puts clips (from a bin) at the end of the sequence as new clips. */
+export function appendClips(p: Project, cs: Clip[]): Project {
+  if (!cs.length) return p;
+  const add: Item[] = cs.map((c) => ({ kind: "clip", clip: { ...c, id: uid("c"), touched: true } }));
+  return log(withItems(p, [...p.seq.items, ...add]), `Sent ${cs.length} clip${cs.length === 1 ? "" : "s"} to the timeline`);
 }

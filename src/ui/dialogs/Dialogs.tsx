@@ -1,0 +1,480 @@
+/** Renders whichever dialog is open. Each one is small; the big ones live in their own files. */
+import { useMemo, useState } from "react";
+import { calibrate } from "../../analysis/calibrate";
+import { backend, type Backup } from "../../backend";
+import { LABEL_INFO } from "../../core/types";
+import { f2ms, hms } from "../../edit/model";
+import * as ops from "../../edit/ops";
+import { ACTIONS, prettyKey, type Action } from "../../state/keys";
+import { closeDialog, edit, mediaOf, openDialog, project, restoreFrom, setSettings, toast, useApp } from "../../state/store";
+import { doRemove, run, runAuto, runBulk } from "../commands";
+import { ExportDialog } from "./Export";
+import { Modal } from "./Modal";
+import { SettingsDialog } from "./Settings";
+import { TracksDialog } from "./Tracks";
+
+export function Dialogs() {
+  const d = useApp((s) => s.dialog);
+  if (!d) return null;
+  switch (d.kind) {
+    case "tracks":
+      return <TracksDialog keys={d.keys} />;
+    case "settings":
+      return <SettingsDialog tab={d.tab === "analysis" || d.tab === "keys" || d.tab === "app" || d.tab === "cache" ? d.tab : undefined} />;
+    case "export":
+      return <ExportDialog />;
+    case "auto":
+      return (
+        <Modal
+          title="Auto rough cut"
+          onClose={closeDialog}
+          testId="auto-dialog"
+          footer={
+            <>
+              <button className="btn" onClick={closeDialog}>
+                Not now
+              </button>
+              <button
+                className="btn primary"
+                data-autofocus
+                onClick={() => {
+                  closeDialog();
+                  runAuto();
+                }}
+                data-testid="auto-go"
+              >
+                Do it
+              </button>
+            </>
+          }
+        >
+          <p className="lead" data-testid="auto-text">
+            {d.text}
+          </p>
+          <p className="hint">It's one step: Ctrl+Z puts everything back. Every decision it makes gets an AUTO chip so you can review them (Ctrl+Tab).</p>
+        </Modal>
+      );
+    case "bulk":
+      return (
+        <Modal
+          title={ops.BULK[d.bulk].name}
+          onClose={closeDialog}
+          testId="bulk-dialog"
+          footer={
+            <>
+              <button className="btn" onClick={closeDialog}>
+                Cancel
+              </button>
+              <button
+                className={`btn ${ops.BULK[d.bulk].act === "cut" ? "danger" : "primary"}`}
+                data-autofocus
+                onClick={() => {
+                  closeDialog();
+                  runBulk(d.bulk);
+                }}
+                data-testid="bulk-go"
+              >
+                {ops.BULK[d.bulk].act === "cut" ? `Cut ${d.count}` : `Keep ${d.count}`}
+              </button>
+            </>
+          }
+        >
+          <p className="lead">
+            {ops.BULK[d.bulk].act === "cut" ? "Cut" : "Keep"} {d.count} clip{d.count === 1 ? "" : "s"} ({hms(d.ms)})?
+          </p>
+          <p className="hint">{ops.BULK[d.bulk].act === "cut" ? "They go to the Cut pile and the timeline closes up. One undo step. " : ""}Fights, talk, reactions and clips you've decided on are never touched.</p>
+        </Modal>
+      );
+    case "fightCut":
+      return <FightCut ids={d.ids} ripple={d.ripple} />;
+    case "help":
+      return <Help />;
+    case "palette":
+      return <Palette />;
+    case "calibrate":
+      return <Calibrate mediaKey={d.key} />;
+    case "relink":
+      return <Relink mediaKey={d.key} />;
+    case "restore":
+      return (
+        <Modal
+          title="Restore your work?"
+          onClose={closeDialog}
+          testId="restore-dialog"
+          footer={
+            <>
+              <button className="btn" onClick={closeDialog}>
+                No, start fresh
+              </button>
+              <button
+                className="btn primary"
+                data-autofocus
+                onClick={() => {
+                  closeDialog();
+                  restoreFrom(d.json);
+                }}
+                data-testid="restore-go"
+              >
+                Restore
+              </button>
+            </>
+          }
+        >
+          <p className="lead">{d.from}</p>
+          <p className="dim">Firefight kept your last changes. Restore them now? (Your saved project file hasn't been touched either way.)</p>
+        </Modal>
+      );
+    case "backups":
+      return <Backups />;
+    case "rename":
+      return <Rename what={d.what} id={d.id} value={d.value} />;
+    case "confirm":
+      return (
+        <Modal
+          title={d.title}
+          onClose={closeDialog}
+          footer={
+            <>
+              {d.ok !== "Close" ? (
+                <button className="btn" onClick={closeDialog}>
+                  Cancel
+                </button>
+              ) : null}
+              <button
+                className={`btn ${d.danger ? "danger" : "primary"}`}
+                data-autofocus
+                onClick={() => {
+                  closeDialog();
+                  d.run();
+                }}
+              >
+                {d.ok}
+              </button>
+            </>
+          }
+        >
+          <p style={{ whiteSpace: "pre-wrap" }}>{d.body}</p>
+        </Modal>
+      );
+  }
+}
+
+function FightCut({ ids, ripple }: { ids: string[]; ripple: boolean }) {
+  const [dontAsk, setDontAsk] = useState(false);
+  const p = project();
+  const fights = ids.filter((id) => ops.findClip(p, id)?.label === "FIGHT").length;
+  return (
+    <Modal
+      title="Cut a fight?"
+      onClose={closeDialog}
+      testId="fight-dialog"
+      footer={
+        <>
+          <label className="row" style={{ marginRight: "auto" }}>
+            <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} data-testid="dont-ask" /> Don't ask again for this project
+          </label>
+          <button className="btn primary" data-autofocus onClick={closeDialog}>
+            Keep it
+          </button>
+          <button
+            className="btn danger"
+            onClick={() => {
+              closeDialog();
+              if (dontAsk) edit((q) => ({ ...q, dontAskFightRipple: true, log: [...q.log, { at: Date.now(), what: "Turned off the fight confirm for this project" }] }), "Stop asking about fights");
+              doRemove(ids, ripple, true);
+            }}
+            data-testid="fight-go"
+          >
+            Cut {fights === 1 ? "the fight" : `${fights} fights`}
+          </button>
+        </>
+      }
+    >
+      <p className="lead">
+        {fights === 1 ? "This clip is a fight." : `${fights} of these clips are fights.`} Fights are protected: Firefight never cuts them on its own.
+      </p>
+      <p className="dim">You can still cut it. It goes to the Cut pile (restore it any time) and it's written in the project log.</p>
+    </Modal>
+  );
+}
+
+function Help() {
+  const km = useApp((s) => s.keymap);
+  const groups = [...new Set(Object.values(ACTIONS).map((a) => a.group))];
+  return (
+    <Modal title="Keyboard shortcuts" onClose={closeDialog} wide testId="help-dialog">
+      <div className="keys-cols">
+        {groups.map((g) => (
+          <div key={g}>
+            <h3 className="sub">{g}</h3>
+            {(Object.keys(ACTIONS) as Action[])
+              .filter((a) => ACTIONS[a].group === g)
+              .map((a) => (
+                <div key={a} className="key-row">
+                  <span className="grow">{ACTIONS[a].name}</span>
+                  <span>
+                    {km[a].map((k) => (
+                      <kbd key={k}>{prettyKey(k)}</kbd>
+                    ))}
+                  </span>
+                </div>
+              ))}
+          </div>
+        ))}
+      </div>
+      <p className="hint">
+        Change any of these in Settings → Keyboard. <kbd>`</kbd> maximises the panel under the mouse.
+      </p>
+    </Modal>
+  );
+}
+
+function Palette() {
+  const [q, setQ] = useState("");
+  const [i, setI] = useState(0);
+  const km = useApp((s) => s.keymap);
+  const extra: { name: string; run: () => void; key?: string }[] = [
+    { name: "Settings…", run: () => openDialog({ kind: "settings" }) },
+    { name: "Backups…", run: () => openDialog({ kind: "backups" }) },
+    { name: "Show jobs", run: () => useApp.setState({ jobsOpen: true }) },
+    { name: "Save as…", run: () => void import("../../state/store").then((m) => m.save(true)) },
+  ];
+  const list = useMemo(() => {
+    const all = [...(Object.keys(ACTIONS) as Action[]).map((a) => ({ name: ACTIONS[a].name, run: () => run(a), key: km[a][0] })), ...extra];
+    const qq = q.toLowerCase();
+    return all.filter((x) => !qq || x.name.toLowerCase().includes(qq)).slice(0, 12);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, km]);
+  const pick = (k: number) => {
+    const x = list[k];
+    if (!x) return;
+    closeDialog();
+    window.setTimeout(x.run, 0);
+  };
+  return (
+    <Modal title="Command" onClose={closeDialog} testId="palette">
+      <input
+        type="search"
+        placeholder="Type a command…"
+        value={q}
+        data-autofocus
+        style={{ width: "100%" }}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setI(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setI((x) => Math.min(list.length - 1, x + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setI((x) => Math.max(0, x - 1));
+          } else if (e.key === "Enter") pick(i);
+        }}
+        aria-label="Command"
+      />
+      <div className="palette-list" role="listbox">
+        {list.map((x, k) => (
+          <button key={x.name} role="option" aria-selected={k === i} className={`menu-item ${k === i ? "on" : ""}`} onClick={() => pick(k)} onPointerEnter={() => setI(k)}>
+            <span>{x.name}</span>
+            {x.key ? <kbd>{prettyKey(x.key)}</kbd> : null}
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+function Calibrate({ mediaKey }: { mediaKey: string }) {
+  const p = project();
+  const m = mediaOf(mediaKey);
+  const sf = useApp((s) => s.media[mediaKey]?.safety);
+  const clips = ops.allClips(p).filter((c) => c.mediaKey === mediaKey);
+  const fights = clips.filter((c) => c.label === "FIGHT");
+  const quiets = clips.filter((c) => c.label === "QUIET" || c.label === "DOWNTIME");
+  const [f, setF] = useState(fights[0]?.id ?? "");
+  const [qq, setQ] = useState(quiets[0]?.id ?? "");
+  if (!m) return null;
+  const span = (id: string) => {
+    const c = clips.find((x) => x.id === id);
+    if (!c) return null;
+    const a = f2ms(c.inF, m.fps);
+    const b = f2ms(c.outF, m.fps);
+    // Use the middle 5–15 s of the clip.
+    const len = Math.min(15000, Math.max(5000, b - a));
+    const mid = (a + b) / 2;
+    return { startMs: Math.max(0, mid - len / 2), endMs: mid + len / 2 };
+  };
+  const fs = span(f);
+  const qs = span(qq);
+  const r = sf?.gameSt && sf.gameBase && sf.gameBleed && fs && qs ? calibrate({ st: sf.gameSt, base: sf.gameBase, bleed: sf.gameBleed }, fs, qs) : null;
+  const opt = (c: (typeof clips)[number]) => (
+    <option key={c.id} value={c.id}>
+      {LABEL_INFO[c.label].name} at {hms(f2ms(c.inF, m.fps))} ({hms(f2ms(c.outF - c.inF, m.fps))})
+    </option>
+  );
+  return (
+    <Modal
+      title="Calibrate"
+      onClose={closeDialog}
+      testId="calibrate-dialog"
+      footer={
+        <>
+          <button className="btn" onClick={closeDialog}>
+            Cancel
+          </button>
+          <button
+            className="btn primary"
+            disabled={!r?.ok}
+            onClick={() => {
+              if (!r?.ok) return;
+              closeDialog();
+              void setSettings({ calibratedDb: r.thresholdDb }).then(() => toast(`Calibrated: ${r.message}`, "good", undefined, 8000));
+            }}
+          >
+            Use this
+          </button>
+        </>
+      }
+    >
+      <p className="dim">Pick a real fight and a stretch of quiet play from {m.name}. Firefight measures both and sets the fight threshold halfway between them.</p>
+      <label className="setting">
+        <span>A real fight</span>
+        <select value={f} onChange={(e) => setF(e.target.value)}>
+          {fights.map(opt)}
+        </select>
+      </label>
+      <label className="setting">
+        <span>Quiet play</span>
+        <select value={qq} onChange={(e) => setQ(e.target.value)}>
+          {quiets.map(opt)}
+        </select>
+      </label>
+      {!fights.length || !quiets.length ? <div className="warnbox">This recording needs at least one fight and one quiet stretch to calibrate.</div> : null}
+      {r ? r.ok ? <div className="okbox">{r.message}</div> : <div className="warnbox">{r.reason}</div> : null}
+      {!sf?.gameSt ? <div className="warnbox">This recording has no Game track, so there's nothing to calibrate.</div> : null}
+    </Modal>
+  );
+}
+
+function Relink({ mediaKey }: { mediaKey: string }) {
+  const m = mediaOf(mediaKey);
+  const [busy, setBusy] = useState(false);
+  if (!m) return null;
+  const pick = async () => {
+    const files = await backend.pickMedia();
+    const f = files?.[0];
+    if (!f) return;
+    await relink(f);
+  };
+  const relink = async (path: string) => {
+    setBusy(true);
+    try {
+      const v = await backend.relink(mediaKey, path);
+      edit((p) => ({ ...p, media: p.media.map((x) => (x.key === mediaKey ? { ...x, path: v.path } : x)) }), "Relink recording");
+      useApp.setState((s) => ({ media: { ...s.media, [mediaKey]: { ...s.media[mediaKey]!, view: v } } }));
+      toast(`Found it: ${v.name}`, "good");
+      closeDialog();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "bad", undefined, 8000);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const search = async () => {
+    const folder = await backend.pickFolder();
+    if (!folder) return;
+    setBusy(true);
+    const found = await backend.findRelink(mediaKey, folder).catch(() => null);
+    setBusy(false);
+    if (found) await relink(found);
+    else toast("Couldn't find that recording in the folder (it checks the content, not just the name).", "warn", undefined, 8000);
+  };
+  return (
+    <Modal
+      title="Recording is offline"
+      onClose={closeDialog}
+      testId="relink-dialog"
+      footer={
+        <>
+          <button className="btn" onClick={closeDialog}>
+            Later
+          </button>
+          <button className="btn" onClick={() => void search()} disabled={busy}>
+            Search a folder…
+          </button>
+          <button className="btn primary" onClick={() => void pick()} disabled={busy}>
+            Find the file…
+          </button>
+        </>
+      }
+    >
+      <p className="lead">Firefight can't find {m.name}.</p>
+      <p className="dim">
+        It was at <span className="mono">{m.path}</span>. If you moved or renamed it, point Firefight at it. It checks the file's content so the wrong recording can't be linked by mistake. Your edits are safe meanwhile.
+      </p>
+    </Modal>
+  );
+}
+
+function Backups() {
+  const path = useApp((s) => s.projectPath);
+  const [list, setList] = useState<Backup[] | null>(null);
+  useMemo(() => void backend.backupsList(path).then(setList).catch(() => setList([])), [path]);
+  return (
+    <Modal title="Backups" onClose={closeDialog} testId="backups-dialog">
+      <p className="dim">Firefight keeps the last 20 versions of each project (about one a minute while you work). Opening one never changes your project file until you save.</p>
+      {!list ? <p className="faint">Reading…</p> : !list.length ? <p className="faint">No backups yet.</p> : null}
+      <div className="col" style={{ gap: 4 }}>
+        {list?.map((b) => (
+          <div key={b.path} className="clip-row">
+            <span className="grow">{new Date(b.savedMs).toLocaleString()}</span>
+            <span className="faint mono">{Math.round(b.size / 1024)} KB</span>
+            <button
+              className="btn small"
+              onClick={() =>
+                void backend.backupRead(b.path).then((json) => {
+                  closeDialog();
+                  restoreFrom(json);
+                })
+              }
+            >
+              Open
+            </button>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+function Rename({ what, id, value }: { what: "project" | "bin" | "tag" | "marker"; id?: string; value: string }) {
+  const [v, setV] = useState(value);
+  const ok = () => {
+    const name = v.trim();
+    if (!name) return;
+    closeDialog();
+    if (what === "project") edit((p) => ({ ...p, name }), "Rename project");
+    else if (what === "bin") edit((p) => ({ ...p, bins: p.bins.map((b) => (b.id === id ? { ...b, name } : b)) }), "Rename bin");
+    else if (what === "marker") edit((p) => ({ ...p, seq: { ...p.seq, markers: p.seq.markers.map((m) => (m.id === id ? { ...m, name } : m)) } }), "Rename marker");
+  };
+  return (
+    <Modal
+      title={`Rename ${what}`}
+      onClose={closeDialog}
+      footer={
+        <>
+          <button className="btn" onClick={closeDialog}>
+            Cancel
+          </button>
+          <button className="btn primary" onClick={ok}>
+            Rename
+          </button>
+        </>
+      }
+    >
+      <input type="text" value={v} data-autofocus style={{ width: "100%" }} maxLength={80} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ok()} aria-label="Name" />
+    </Modal>
+  );
+}

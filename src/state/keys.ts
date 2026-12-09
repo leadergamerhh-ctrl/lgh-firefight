@@ -1,0 +1,123 @@
+/**
+ * The keymap (§6): Premiere-style defaults, rebindable, with conflict detection and Reset. A binding is a string like
+ * "Ctrl+Shift+Z", "Alt+ArrowLeft", "Space", "`". Matching uses KeyboardEvent.key (layout-aware), with Shift folded in.
+ */
+export type Action =
+  | "play" | "reverse" | "pause" | "forward" | "frameBack" | "frameFwd" | "frameBack10" | "frameFwd10" | "prevEdit" | "nextEdit"
+  | "markIn" | "markOut" | "clearInOut" | "addEdit" | "toolSelect" | "toolRazor" | "rippleTrimStart" | "rippleTrimEnd"
+  | "lift" | "rippleDelete" | "moveLeft" | "moveRight" | "nudgeLeft" | "nudgeRight" | "selectAll" | "deselectAll"
+  | "zoomIn" | "zoomOut" | "zoomFit" | "marker" | "undo" | "redo" | "save" | "palette"
+  | "nextSuggestion" | "prevSuggestion" | "nextAuto" | "accept" | "reject" | "keepLock" | "trimAction" | "fightReel" | "swipe"
+  | "tag1" | "tag2" | "tag3" | "tag4" | "tag5" | "tag6" | "tag7" | "tag8" | "insert" | "overwrite" | "snapping" | "maximise" | "help"
+  | "newBin" | "rename" | "import" | "export" | "autoRoughCut";
+
+export interface ActionInfo {
+  name: string;
+  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "App";
+  keys: string[];
+}
+
+export const ACTIONS: Record<Action, ActionInfo> = {
+  play: { name: "Play / pause", group: "Playback", keys: ["Space"] },
+  reverse: { name: "Play backwards (J, faster each press)", group: "Playback", keys: ["J"] },
+  pause: { name: "Stop (K)", group: "Playback", keys: ["K"] },
+  forward: { name: "Play forwards (L, faster each press)", group: "Playback", keys: ["L"] },
+  frameBack: { name: "Back one frame", group: "Playback", keys: ["ArrowLeft"] },
+  frameFwd: { name: "Forward one frame", group: "Playback", keys: ["ArrowRight"] },
+  frameBack10: { name: "Back 10 frames", group: "Playback", keys: ["Shift+ArrowLeft"] },
+  frameFwd10: { name: "Forward 10 frames", group: "Playback", keys: ["Shift+ArrowRight"] },
+  prevEdit: { name: "Previous edit point", group: "Playback", keys: ["ArrowUp"] },
+  nextEdit: { name: "Next edit point", group: "Playback", keys: ["ArrowDown"] },
+  markIn: { name: "Mark in", group: "Editing", keys: ["I"] },
+  markOut: { name: "Mark out", group: "Editing", keys: ["O"] },
+  clearInOut: { name: "Clear in and out", group: "Editing", keys: ["X"] },
+  addEdit: { name: "Add edit (split at playhead)", group: "Editing", keys: ["Ctrl+K"] },
+  toolSelect: { name: "Selection tool", group: "Editing", keys: ["V"] },
+  toolRazor: { name: "Razor tool", group: "Editing", keys: ["C"] },
+  rippleTrimStart: { name: "Ripple trim start to playhead", group: "Editing", keys: ["Q"] },
+  rippleTrimEnd: { name: "Ripple trim end to playhead", group: "Editing", keys: ["W"] },
+  lift: { name: "Lift (leave a gap)", group: "Editing", keys: ["Delete"] },
+  rippleDelete: { name: "Ripple delete", group: "Editing", keys: ["Shift+Delete"] },
+  moveLeft: { name: "Move clip left", group: "Editing", keys: ["Alt+ArrowLeft"] },
+  moveRight: { name: "Move clip right", group: "Editing", keys: ["Alt+ArrowRight"] },
+  nudgeLeft: { name: "Nudge clip one frame left", group: "Editing", keys: ["Alt+,"] },
+  nudgeRight: { name: "Nudge clip one frame right", group: "Editing", keys: ["Alt+."] },
+  insert: { name: "Insert source clip at playhead", group: "Editing", keys: [","] },
+  overwrite: { name: "Overwrite source clip at playhead", group: "Editing", keys: ["."] },
+  selectAll: { name: "Select all", group: "Timeline", keys: ["Ctrl+A"] },
+  deselectAll: { name: "Deselect all", group: "Timeline", keys: ["Ctrl+Shift+A"] },
+  zoomIn: { name: "Zoom in", group: "Timeline", keys: ["="] },
+  zoomOut: { name: "Zoom out", group: "Timeline", keys: ["-"] },
+  zoomFit: { name: "Zoom to fit", group: "Timeline", keys: ["\\"] },
+  marker: { name: "Add marker", group: "Timeline", keys: ["M"] },
+  snapping: { name: "Snapping on/off", group: "Timeline", keys: ["S"] },
+  nextSuggestion: { name: "Next suggestion", group: "Review", keys: ["Tab"] },
+  prevSuggestion: { name: "Previous suggestion", group: "Review", keys: ["Shift+Tab"] },
+  nextAuto: { name: "Next AUTO decision", group: "Review", keys: ["Ctrl+Tab"] },
+  accept: { name: "Accept suggestion", group: "Review", keys: ["Enter"] },
+  reject: { name: "Reject suggestion", group: "Review", keys: ["Backspace"] },
+  keepLock: { name: "Keep and lock", group: "Review", keys: ["Ctrl+L"] },
+  trimAction: { name: "Trim to the action", group: "Review", keys: ["T"] },
+  fightReel: { name: "Fight reel (play only fights)", group: "Review", keys: ["F"] },
+  swipe: { name: "Swipe review", group: "Review", keys: ["R"] },
+  autoRoughCut: { name: "Auto rough cut…", group: "Review", keys: ["Ctrl+Shift+R"] },
+  tag1: { name: "Tag 1", group: "Tags", keys: ["1"] },
+  tag2: { name: "Tag 2", group: "Tags", keys: ["2"] },
+  tag3: { name: "Tag 3", group: "Tags", keys: ["3"] },
+  tag4: { name: "Tag 4", group: "Tags", keys: ["4"] },
+  tag5: { name: "Tag 5", group: "Tags", keys: ["5"] },
+  tag6: { name: "Tag 6", group: "Tags", keys: ["6"] },
+  tag7: { name: "Tag 7", group: "Tags", keys: ["7"] },
+  tag8: { name: "Tag 8", group: "Tags", keys: ["8"] },
+  undo: { name: "Undo", group: "App", keys: ["Ctrl+Z"] },
+  redo: { name: "Redo", group: "App", keys: ["Ctrl+Shift+Z", "Ctrl+Y"] },
+  save: { name: "Save", group: "App", keys: ["Ctrl+S"] },
+  palette: { name: "Command palette", group: "App", keys: ["Ctrl+P"] },
+  maximise: { name: "Maximise the panel under the mouse", group: "App", keys: ["`"] },
+  help: { name: "Keyboard shortcuts", group: "App", keys: ["?"] },
+  newBin: { name: "New bin", group: "App", keys: ["Ctrl+B"] },
+  rename: { name: "Rename", group: "App", keys: ["F2"] },
+  import: { name: "Add recordings…", group: "App", keys: ["Ctrl+I"] },
+  export: { name: "Export…", group: "App", keys: ["Ctrl+E"] },
+};
+
+export type Keymap = Record<Action, string[]>;
+
+export const defaultKeymap = (): Keymap => Object.fromEntries(Object.entries(ACTIONS).map(([a, i]) => [a, [...i.keys]])) as Keymap;
+
+const KEY_NAMES: Record<string, string> = { " ": "Space", Spacebar: "Space", Esc: "Escape", Del: "Delete", Left: "ArrowLeft", Right: "ArrowRight", Up: "ArrowUp", Down: "ArrowDown" };
+
+/** The binding string for a keyboard event ("Ctrl+Shift+Z"). Shift is implied by characters like "?". */
+export function comboOf(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "code">): string {
+  let k = KEY_NAMES[e.key] ?? e.key;
+  // Alt+, / Alt+. on some layouts produce other characters: fall back to the physical key.
+  if (e.altKey && e.code === "Comma") k = ",";
+  if (e.altKey && e.code === "Period") k = ".";
+  if (e.code === "Backquote") k = "`";
+  if (k.length === 1) k = k.toUpperCase();
+  const printable = k.length === 1 && !/[A-Z0-9]/.test(k);
+  const parts: string[] = [];
+  if (e.ctrlKey || e.metaKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey && !printable) parts.push("Shift");
+  parts.push(k);
+  return parts.join("+");
+}
+
+export function matchAction(km: Keymap, combo: string): Action | null {
+  for (const [a, ks] of Object.entries(km)) if (ks.includes(combo)) return a as Action;
+  return null;
+}
+
+/** Other actions already using `combo`. */
+export function conflicts(km: Keymap, combo: string, except?: Action): Action[] {
+  return (Object.entries(km) as [Action, string[]][]).filter(([a, ks]) => a !== except && ks.includes(combo)).map(([a]) => a);
+}
+
+export function mergeKeymap(saved?: Record<string, string[]>): Keymap {
+  const km = defaultKeymap();
+  if (saved) for (const [a, ks] of Object.entries(saved)) if (a in km && Array.isArray(ks)) km[a as Action] = ks.filter((k) => typeof k === "string");
+  return km;
+}
+
+export const prettyKey = (k: string) => k.replace("ArrowLeft", "←").replace("ArrowRight", "→").replace("ArrowUp", "↑").replace("ArrowDown", "↓").replace("Delete", "Del").replace("Backspace", "⌫").replace("Escape", "Esc");

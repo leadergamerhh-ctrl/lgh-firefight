@@ -1,0 +1,529 @@
+/**
+ * Draws the whole timeline on one canvas: ruler with markers and in/out, V1 clips (label colour, filmstrip,
+ * chips for AUTO / locked / ★ / later, red hatching on suggested cuts, ⚠ on unsafe edges, tag dots), the linked
+ * audio lanes (A1 Game loudness with shot ticks, A2 Mic voice, A3 Party), the playhead and the overview strip.
+ * Only the visible clips are drawn, so a 1,000-clip timeline stays at 60 fps.
+ */
+import { FRAME_MS, LABEL_INFO } from "../../core/types";
+import { f2ms, timecode, type Clip, type Media, type Placed, type Project } from "../../edit/model";
+import { suggestion } from "../../edit/ops";
+import type { MediaRt } from "../../state/store";
+import { backend } from "../../backend";
+import { FX_MS, type Fx } from "../fx";
+import { firstVisible, frameOf, rows, rulerStep, xOf, type Geo } from "./geometry";
+
+export interface DrawState {
+  p: Project;
+  L: Placed[];
+  media: Record<string, MediaRt>;
+  sel: Set<string>;
+  frame: number;
+  inF: number | null;
+  outF: number | null;
+  hoverId: string | null;
+  drag: { kind: "move"; id: string; x: number; to: number } | { kind: "trim"; id: string; side: "in" | "out"; delta: number } | null;
+  fx: Fx[];
+  now: number;
+  reduceMotion: boolean;
+  tool: "select" | "razor";
+  mouseX: number | null;
+}
+
+const C = {
+  bg: "#0e0e13",
+  lane: "#14141b",
+  laneAlt: "#121219",
+  line: "#2a2a35",
+  text: "#ecebf2",
+  dim: "#9a98a8",
+  faint: "#6c6a7c",
+  orange: "#ff5a1f",
+  gold: "#f5c451",
+  violet: "#a28dff",
+  cyan: "#22d3ee",
+  red: "#ff3b4a",
+};
+
+let hatch: CanvasPattern | null = null;
+function hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  if (hatch) return hatch;
+  const c = document.createElement("canvas");
+  c.width = c.height = 10;
+  const x = c.getContext("2d");
+  if (!x) return null;
+  x.strokeStyle = "rgba(255,59,74,0.55)";
+  x.lineWidth = 2.5;
+  x.beginPath();
+  x.moveTo(-2, 12);
+  x.lineTo(12, -2);
+  x.moveTo(8, 12);
+  x.lineTo(12, 8);
+  x.moveTo(-2, 2);
+  x.lineTo(2, -2);
+  x.stroke();
+  hatch = ctx.createPattern(c, "repeat");
+  return hatch;
+}
+
+const sheets = new Map<string, HTMLImageElement>();
+let onImage: (() => void) | null = null;
+export const setImageListener = (f: () => void) => (onImage = f);
+function sheet(key: string, n: number): HTMLImageElement | null {
+  const url = backend.cacheUrl(key, `thumbs_${String(n + 1).padStart(3, "0")}.jpg`);
+  let im = sheets.get(url);
+  if (!im) {
+    im = new Image();
+    im.decoding = "async";
+    im.onload = () => onImage?.();
+    im.src = url;
+    sheets.set(url, im);
+    if (sheets.size > 400) sheets.delete(sheets.keys().next().value!);
+  }
+  return im.complete && im.naturalWidth ? im : null;
+}
+
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+
+function chip(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, fg: string, bg: string, s: number): number {
+  ctx.font = `700 ${Math.round(9 * s)}px "JetBrains Mono", monospace`;
+  const w = ctx.measureText(text).width + 8 * s;
+  rr(ctx, x, y, w, 13 * s, 3);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.fillStyle = fg;
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 4 * s, y + 6.8 * s);
+  return w;
+}
+
+/** Where each clip is drawn this frame (start frame, possibly mid-ripple). */
+function animatedStart(st: DrawState, x: Placed): number {
+  if (st.reduceMotion || x.item.kind !== "clip") return x.start;
+  for (const f of st.fx) {
+    if (f.kind !== "ripple") continue;
+    const t = (st.now - f.at) / FX_MS.ripple;
+    if (t >= 1) continue;
+    const from = f.from.get(x.item.clip.id);
+    if (from === undefined || from === x.start) continue;
+    return from + (x.start - from) * ease(t);
+  }
+  return x.start;
+}
+
+export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
+  const s = g.scale;
+  const R = rows(g);
+  const W = g.width;
+  ctx.clearRect(0, 0, W, g.height);
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, W, g.height);
+
+  // Lanes
+  ctx.fillStyle = C.lane;
+  ctx.fillRect(g.head, R.v1, W - g.head, g.v1);
+  ctx.fillStyle = C.laneAlt;
+  for (const y of [R.a1, R.a2, R.a3]) ctx.fillRect(g.head, y, W - g.head, g.a);
+
+  const total = st.L.length ? st.L[st.L.length - 1]!.end : 0;
+  const f0 = frameOf(g, g.head);
+  const f1 = frameOf(g, W) + 1;
+
+  // In/out range
+  if (st.inF !== null || st.outF !== null) {
+    const a = xOf(g, st.inF ?? 0);
+    const b = xOf(g, st.outF ?? total);
+    ctx.fillStyle = "rgba(162,141,255,0.10)";
+    ctx.fillRect(Math.max(g.head, a), R.v1 - 4, Math.max(0, b - Math.max(g.head, a)), R.bottom - R.v1 + 2);
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(g.head, 0, W - g.head, g.height);
+  ctx.clip();
+
+  const mediaBy = new Map(st.p.media.map((m) => [m.key, m]));
+  const start = Math.max(0, firstVisible(st.L, f0) - 2);
+  const hp = hatchPattern(ctx);
+  for (let i = start; i < st.L.length; i++) {
+    const x = st.L[i]!;
+    if (x.start > f1 + 2000) break;
+    if (x.item.kind !== "clip") continue;
+    const c = x.item.clip;
+    const m = mediaBy.get(c.mediaKey);
+    const sf = animatedStart(st, x);
+    let len = x.end - x.start;
+    if (st.drag?.kind === "trim" && st.drag.id === c.id) {
+      if (st.drag.side === "out") len = Math.max(1, len + st.drag.delta);
+      else len = Math.max(1, len - st.drag.delta);
+    }
+    let xa = xOf(g, sf);
+    let xb = xOf(g, sf + len);
+    if (st.drag?.kind === "move" && st.drag.id === c.id) {
+      xa += st.drag.x;
+      xb += st.drag.x;
+    }
+    if (xb < g.head - 2 || xa > W + 2) continue;
+    drawClip(ctx, g, st, c, m, xa, xb, R, hp);
+  }
+
+  // Drop indicator while moving
+  if (st.drag?.kind === "move") {
+    const to = st.L[st.drag.to];
+    const fx0 = to ? to.start : total;
+    const dx = xOf(g, fx0);
+    ctx.fillStyle = C.cyan;
+    ctx.fillRect(dx - 1.5, R.v1 - 4, 3, R.bottom - R.v1 + 4);
+  }
+
+  // Micro-feedback: slice flash and gold pulses
+  for (const f of st.fx) {
+    const t = (st.now - f.at) / (f.kind === "slice" ? FX_MS.slice : f.kind === "pulse" ? FX_MS.pulse : FX_MS.ripple);
+    if (t >= 1) continue;
+    if (f.kind === "slice") {
+      const x = xOf(g, f.frame);
+      ctx.fillStyle = `rgba(255,241,214,${1 - t})`;
+      ctx.shadowColor = C.orange;
+      ctx.shadowBlur = 16 * (1 - t);
+      ctx.fillRect(x - 1.5, R.v1 - 6, 3, R.bottom - R.v1 + 8);
+      ctx.shadowBlur = 0;
+    } else if (f.kind === "pulse" && !st.reduceMotion) {
+      for (const id of f.ids) {
+        const x = st.L.find((y) => y.item.kind === "clip" && y.item.clip.id === id);
+        if (!x) continue;
+        const a = xOf(g, x.start);
+        const b = xOf(g, x.end);
+        const grow = 10 * ease(t);
+        ctx.strokeStyle = `rgba(245,196,81,${0.9 * (1 - t)})`;
+        ctx.lineWidth = 2;
+        rr(ctx, a - grow, R.v1 - grow, b - a + 2 * grow, g.v1 + 2 * grow, 6);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Markers on the ruler + a faint line down the lanes
+  for (const mk of st.p.seq.markers) {
+    const x = xOf(g, mk.frame);
+    if (x < g.head || x > W) continue;
+    ctx.fillStyle = mk.color;
+    ctx.beginPath();
+    ctx.moveTo(x - 5 * s, 4);
+    ctx.lineTo(x + 5 * s, 4);
+    ctx.lineTo(x + 5 * s, 11 * s);
+    ctx.lineTo(x, 16 * s);
+    ctx.lineTo(x - 5 * s, 11 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(245,196,81,0.25)";
+    ctx.fillRect(x, R.v1, 1, R.bottom - R.v1);
+  }
+  ctx.restore();
+
+  drawRuler(ctx, g, st, total);
+  drawHeads(ctx, g, R);
+
+  // Razor ghost line
+  if (st.tool === "razor" && st.mouseX !== null && st.mouseX > g.head) {
+    ctx.strokeStyle = "rgba(255,241,214,0.8)";
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(st.mouseX + 0.5, R.v1);
+    ctx.lineTo(st.mouseX + 0.5, R.bottom);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Playhead
+  const px = xOf(g, st.frame);
+  if (px >= g.head - 1 && px <= W + 1) {
+    ctx.fillStyle = C.orange;
+    ctx.fillRect(Math.round(px) - 1, 0, 2, R.bottom);
+    ctx.beginPath();
+    ctx.moveTo(px - 7 * s, 0);
+    ctx.lineTo(px + 7 * s, 0);
+    ctx.lineTo(px + 7 * s, 9 * s);
+    ctx.lineTo(px, 16 * s);
+    ctx.lineTo(px - 7 * s, 9 * s);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  drawOverview(ctx, g, st, total);
+}
+
+function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip, m: Media | undefined, xa: number, xb: number, R: ReturnType<typeof rows>, hp: CanvasPattern | null) {
+  const s = g.scale;
+  const info = LABEL_INFO[c.label];
+  const w = Math.max(1, xb - xa - 1);
+  const x = xa + 0.5;
+  const sel = st.sel.has(c.id);
+  const sug = suggestion(c);
+  const rt = st.media[c.mediaKey];
+
+  // V1 body
+  const y = R.v1;
+  const h = g.v1;
+  rr(ctx, x, y, w, h, 4);
+  ctx.fillStyle = "#1b1b24";
+  ctx.fill();
+  ctx.save();
+  rr(ctx, x, y, w, h, 4);
+  ctx.clip();
+  // Filmstrip
+  const th = rt?.thumbs;
+  const stripY = y + 18 * s;
+  const stripH = h - 18 * s;
+  if (th && m && w > 24 && th.times.length) {
+    const tw = (stripH * th.w) / th.h;
+    const inMs = f2ms(c.inF, m.fps);
+    const outMs = f2ms(c.outF, m.fps);
+    for (let tx = Math.max(x, g.head - tw); tx < x + w && tx < g.width; tx += tw) {
+      const t = inMs + ((tx - xa) / (xb - xa)) * (outMs - inMs);
+      let lo = 0;
+      let hi = th.times.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (th.times[mid]! <= t) lo = mid;
+        else hi = mid - 1;
+      }
+      const per = th.cols * th.rows;
+      const im = sheet(c.mediaKey, Math.floor(lo / per));
+      if (!im) continue;
+      const cell = lo % per;
+      ctx.globalAlpha = 0.78;
+      ctx.drawImage(im, (cell % th.cols) * th.w, Math.floor(cell / th.cols) * th.h, th.w, th.h, tx, stripY, tw, stripH);
+      ctx.globalAlpha = 1;
+    }
+  }
+  // Label band + tint
+  ctx.fillStyle = info.color + "33";
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = info.color;
+  ctx.fillRect(x, y, w, 3 * s);
+  ctx.fillStyle = "rgba(11,11,15,0.72)";
+  ctx.fillRect(x, y + 3 * s, w, 15 * s);
+  if (sug === "cut" && hp) {
+    ctx.fillStyle = hp;
+    ctx.fillRect(x, y, w, h);
+  }
+  if (c.rejected) {
+    ctx.fillStyle = "rgba(11,11,15,0.25)";
+    ctx.fillRect(x, y, w, h);
+  }
+  // Text + chips
+  if (w > 30) {
+    ctx.fillStyle = C.text;
+    ctx.font = `700 ${Math.round(11 * s)}px "Big Shoulders Display", Inter, sans-serif`;
+    ctx.textBaseline = "middle";
+    let cx = x + 5 * s;
+    const head = `${info.glyph} ${info.name}${c.reaction ? " ★" : ""}`;
+    ctx.fillText(head, cx, y + 11 * s);
+    cx += ctx.measureText(head).width + 6 * s;
+    if (c.auto && cx + 40 * s < x + w) cx += chip(ctx, cx, y + 4.5 * s, "AUTO", "#e4dcff", "rgba(162,141,255,0.35)", s) + 3;
+    if (c.locked && cx + 40 * s < x + w) cx += chip(ctx, cx, y + 4.5 * s, "KEPT", "#b7f7cb", "rgba(74,222,128,0.25)", s) + 3;
+    if (c.later && cx + 40 * s < x + w) chip(ctx, cx, y + 4.5 * s, "LATER", "#ffe6a8", "rgba(245,196,81,0.22)", s);
+    if (c.starred) {
+      ctx.fillStyle = C.gold;
+      ctx.font = `${Math.round(14 * s)}px Inter, sans-serif`;
+      ctx.fillText("★", x + w - 16 * s, y + 11 * s);
+    }
+  }
+  // Tag dots along the bottom
+  if (c.tags.length && w > 16) {
+    let tx = x + 5 * s;
+    for (const t of c.tags) {
+      const def = st.p.tags.find((d) => d.id === t);
+      if (!def) continue;
+      ctx.fillStyle = def.color;
+      ctx.beginPath();
+      ctx.arc(tx + 3 * s, y + h - 6 * s, 3 * s, 0, Math.PI * 2);
+      ctx.fill();
+      tx += 9 * s;
+      if (tx > x + w - 8) break;
+    }
+  }
+  ctx.restore();
+  // Outline / selection / hover
+  rr(ctx, x, y, w, h, 4);
+  ctx.lineWidth = sel ? 2 : 1;
+  ctx.strokeStyle = sel ? "#ffffff" : st.hoverId === c.id ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.6)";
+  ctx.stroke();
+  // Unsafe edge
+  if (c.unsafe) {
+    const ex = c.unsafe.side === "in" ? x + 1 : x + w - 3;
+    ctx.fillStyle = C.red;
+    ctx.fillRect(ex, y, 2, h);
+    ctx.fillStyle = C.gold;
+    ctx.font = `${Math.round(12 * s)}px Inter, sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.fillText("⚠", c.unsafe.side === "in" ? x + 4 : x + w - 16 * s, y + h / 2 + 4 * s);
+  }
+
+  // Audio lanes (linked to V1)
+  const sf = rt?.safety;
+  const lane = (yy: number, has: boolean) => {
+    rr(ctx, x, yy, w, g.a, 3);
+    ctx.fillStyle = has ? "#191923" : "#15151b";
+    ctx.fill();
+    ctx.strokeStyle = sel ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.5)";
+    ctx.lineWidth = sel ? 1.5 : 1;
+    ctx.stroke();
+  };
+  const roles = m?.roles ?? [];
+  const hasGame = roles.includes("game") || roles.includes("mix");
+  const hasMic = roles.includes("mic");
+  const hasParty = roles.includes("party");
+  lane(R.a1, hasGame);
+  lane(R.a2, hasMic);
+  lane(R.a3, hasParty);
+  if (!m || w < 3) return;
+  const inMs = f2ms(c.inF, m.fps);
+  const outMs = f2ms(c.outF, m.fps);
+  const x0 = Math.max(x, g.head);
+  const x1 = Math.min(x + w, g.width);
+  const msPerPx = (outMs - inMs) / (xb - xa);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, R.a1, w, R.bottom - R.a1);
+  ctx.clip();
+  if (sf?.gameSt && sf.gameBase) {
+    ctx.fillStyle = "rgba(255,90,31,0.75)";
+    const mid = R.a1 + g.a - 3;
+    for (let px = x0; px < x1; px += 2) {
+      const a = Math.floor((inMs + (px - xa) * msPerPx) / FRAME_MS);
+      const b = Math.max(a + 1, Math.floor((inMs + (px + 2 - xa) * msPerPx) / FRAME_MS));
+      let v = -120;
+      for (let k = a; k < b && k < sf.gameSt.length; k++) v = Math.max(v, sf.gameSt[k]! - sf.gameBase[k]!);
+      const hh = Math.max(1, Math.min(g.a - 6, ((v + 6) / 30) * (g.a - 6)));
+      ctx.fillRect(px, mid - hh, 1.5, hh);
+    }
+    // ≈ shot-like sounds as gold ticks
+    ctx.fillStyle = C.gold;
+    const ht = sf.hitTimes;
+    let lo = 0;
+    let hi = ht.length;
+    while (lo < hi) {
+      const mid2 = (lo + hi) >> 1;
+      if (ht[mid2]! < inMs) lo = mid2 + 1;
+      else hi = mid2;
+    }
+    for (let k = lo; k < ht.length && ht[k]! < outMs; k++) {
+      const px = xa + (ht[k]! - inMs) / msPerPx;
+      if (px >= x0 && px <= x1) ctx.fillRect(px, R.a1 + 2, 1, 5 * s);
+    }
+  }
+  if (sf?.voicePad && hasMic) {
+    ctx.fillStyle = "rgba(34,211,238,0.7)";
+    for (let px = x0; px < x1; px += 2) {
+      const k = Math.floor((inMs + (px - xa) * msPerPx) / FRAME_MS);
+      if (sf.voicePad[k]) ctx.fillRect(px, R.a2 + 6, 2, g.a - 12);
+    }
+  }
+  if (w > 60) {
+    ctx.font = `600 ${Math.round(9 * s)}px "JetBrains Mono", monospace`;
+    ctx.fillStyle = C.faint;
+    ctx.textBaseline = "middle";
+    if (!hasGame) ctx.fillText("no game track", x0 + 4, R.a1 + g.a / 2);
+    if (!hasMic) ctx.fillText("no mic track", x0 + 4, R.a2 + g.a / 2);
+    ctx.fillText(hasParty ? "party" : "no party track", x0 + 4, R.a3 + g.a / 2);
+  }
+  ctx.restore();
+}
+
+function drawRuler(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: number) {
+  const s = g.scale;
+  ctx.fillStyle = "#101016";
+  ctx.fillRect(g.head, 0, g.width - g.head, g.ruler);
+  ctx.fillStyle = C.line;
+  ctx.fillRect(g.head, g.ruler - 1, g.width - g.head, 1);
+  const step = rulerStep(g.zoom);
+  const t0 = Math.max(0, (g.scrollX / g.zoom) | 0);
+  const first = Math.floor(t0 / step) * step;
+  ctx.font = `500 ${Math.round(10 * s)}px "JetBrains Mono", monospace`;
+  ctx.textBaseline = "middle";
+  for (let t = first; ; t += step) {
+    const x = g.head + t * g.zoom - g.scrollX;
+    if (x > g.width) break;
+    if (x < g.head) continue;
+    ctx.fillStyle = "#3a3a48";
+    ctx.fillRect(x, g.ruler - 9, 1, 8);
+    for (let k = 1; k < 4; k++) ctx.fillRect(x + (k * step * g.zoom) / 4, g.ruler - 4, 1, 3);
+    ctx.fillStyle = C.dim;
+    const f = Math.round(t * (g.fps[0] / g.fps[1]));
+    const tc = timecode(f, g.fps);
+    ctx.fillText(step < 1 ? tc.slice(3) : tc.slice(0, 8), x + 4, 11 * s);
+  }
+  // End of sequence
+  const ex = xOf(g, total);
+  if (ex > g.head && ex < g.width) {
+    ctx.fillStyle = "rgba(255,255,255,0.15)";
+    ctx.fillRect(ex, 0, 1, g.ruler);
+  }
+  void st;
+}
+
+function drawHeads(ctx: CanvasRenderingContext2D, g: Geo, R: ReturnType<typeof rows>) {
+  const s = g.scale;
+  ctx.fillStyle = "#111117";
+  ctx.fillRect(0, 0, g.head, g.height);
+  ctx.fillStyle = C.line;
+  ctx.fillRect(g.head - 1, 0, 1, g.height);
+  const head = (y: number, h: number, id: string, name: string, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(8, y + 4, 3, h - 8);
+    ctx.fillStyle = C.text;
+    ctx.font = `700 ${Math.round(12 * s)}px "Big Shoulders Display", Inter, sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.fillText(id, 18, y + h / 2 - (name ? 6 * s : 0));
+    if (name) {
+      ctx.fillStyle = C.dim;
+      ctx.font = `600 ${Math.round(9 * s)}px "JetBrains Mono", monospace`;
+      ctx.fillText(name, 18, y + h / 2 + 7 * s);
+    }
+  };
+  head(R.v1, g.v1, "V1", "PICTURE", C.violet);
+  head(R.a1, g.a, "A1", "GAME", C.orange);
+  head(R.a2, g.a, "A2", "MIC", C.cyan);
+  head(R.a3, g.a, "A3", "PARTY", "#f472b6");
+}
+
+function drawOverview(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: number) {
+  const y = g.height - g.overview;
+  const x0 = g.head;
+  const w = g.width - g.head - 4;
+  ctx.fillStyle = "#0b0b0f";
+  ctx.fillRect(x0, y, w, g.overview);
+  if (!total) return;
+  const k = w / total;
+  for (const x of st.L) {
+    if (x.item.kind !== "clip") continue;
+    ctx.fillStyle = LABEL_INFO[x.item.clip.label].color;
+    ctx.fillRect(x0 + x.start * k, y + 3, Math.max(1, (x.end - x.start) * k - 0.5), g.overview - 6);
+  }
+  // Visible window
+  const fps = g.fps[0] / g.fps[1];
+  const vs = ((g.scrollX / g.zoom) * fps) * k;
+  const vw = (((g.width - g.head) / g.zoom) * fps) * k;
+  ctx.strokeStyle = "rgba(255,255,255,0.8)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x0 + vs + 0.5, y + 0.5, Math.max(4, Math.min(w, vw)), g.overview - 1);
+  ctx.fillStyle = C.orange;
+  ctx.fillRect(x0 + st.frame * k, y, 1.5, g.overview);
+}
+
+/** Overview strip hit-test → frame to centre on. */
+export function overviewFrame(g: Geo, x: number, total: number): number {
+  const w = g.width - g.head - 4;
+  return Math.max(0, Math.min(total, ((x - g.head) / w) * total));
+}

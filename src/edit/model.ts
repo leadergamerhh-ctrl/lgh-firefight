@@ -31,6 +31,8 @@ export interface Media {
   videoCodec: string | null;
   tracks: MediaTrack[];
   roles: Role[];
+  /** A lossless MP4 copy made for Premiere (MKV originals), written next to the original. */
+  mp4Copy?: string | null;
   /** Track preview gains per track (0–1.5). */
   gains: number[];
   addedAt: number;

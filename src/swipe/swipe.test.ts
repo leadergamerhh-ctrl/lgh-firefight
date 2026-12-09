@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { commit, start, undo } from "../edit/history";
+import { allClips, findClip } from "../edit/ops";
+import { projectWith, seg } from "../edit/testkit";
+import { addTotal, buildDeck, emptyTotals, FIGHT_BOUNCE_MS, suggestedDir, swipe } from "./deck";
+import { PadReader } from "./gamepad";
+import { dragView, MAX_TILT, release } from "./gestures";
+import { COOLDOWN_MS, WheelSwipe } from "./trackpad";
+
+const session = () =>
+  projectWith([
+    seg(0, 10_000, "TALK"),
+    seg(10_000, 40_000, "FIGHT", { hits: 30 }),
+    seg(40_000, 70_000, "DOWNTIME"),
+    seg(70_000, 71_000, "DEAD_AIR"),
+    seg(71_000, 90_000, "QUIET"),
+    seg(90_000, 120_000, "DEAD_AIR"),
+  ]);
+
+describe("swipe deck", () => {
+  it("builds decks in timeline order by filter, and skips short clips when asked", () => {
+    const p = session();
+    const labels = (ids: string[]) => ids.map((id) => findClip(p, id)!.label);
+    expect(labels(buildDeck(p, "all", 0))).toEqual(["TALK", "FIGHT", "DOWNTIME", "DEAD_AIR", "QUIET", "DEAD_AIR"]);
+    expect(labels(buildDeck(p, "suggested", 0))).toEqual(["TALK", "FIGHT", "DOWNTIME", "DEAD_AIR", "DEAD_AIR"]);
+    expect(labels(buildDeck(p, "fights", 0))).toEqual(["FIGHT"]);
+    expect(labels(buildDeck(p, "cuttable", 0))).toEqual(["DOWNTIME", "DEAD_AIR", "DEAD_AIR"]);
+    expect(labels(buildDeck(p, "cuttable", 2000))).toEqual(["DOWNTIME", "DEAD_AIR"]);
+  });
+
+  it("→ keeps and locks, ↑ stars and keeps, ↓ marks for later", () => {
+    const p = session();
+    const id = allClips(p)[2]!.id;
+    const r = swipe(p, id, "right", null, 0);
+    expect(r.kind === "done" && findClip(r.p, id)).toMatchObject({ locked: true, touched: true });
+    const u = swipe(p, id, "up", null, 0);
+    expect(u.kind === "done" && findClip(u.p, id)).toMatchObject({ starred: true, locked: true });
+    const d = swipe(p, id, "down", null, 0);
+    expect(d.kind === "done" && findClip(d.p, id)).toMatchObject({ later: true });
+  });
+
+  it("← cuts with a ripple into the Cut pile", () => {
+    const p = session();
+    const id = allClips(p)[2]!.id;
+    const r = swipe(p, id, "left", null, 0);
+    expect(r.kind).toBe("done");
+    if (r.kind !== "done") return;
+    expect(findClip(r.p, id)).toBeUndefined();
+    expect(r.p.cutPile.map((e) => e.clip.id)).toEqual([id]);
+    expect(r.p.seq.items.some((i) => i.kind === "gap")).toBe(false);
+  });
+
+  it("a fight bounces on the first ←, and is cut by a second ← within 3 s (logged)", () => {
+    const p = session();
+    const id = allClips(p).find((c) => c.label === "FIGHT")!.id;
+    expect(swipe(p, id, "left", null, 1000).kind).toBe("bounce");
+    // Too late: bounces again.
+    expect(swipe(p, id, "left", 1000, 1000 + FIGHT_BOUNCE_MS + 1).kind).toBe("bounce");
+    const r = swipe(p, id, "left", 1000, 2500);
+    expect(r.kind).toBe("done");
+    if (r.kind !== "done") return;
+    expect(findClip(r.p, id)).toBeUndefined();
+    expect(r.p.log.at(-1)!.what).toMatch(/fight.*confirmed by Hayden/);
+  });
+
+  it("each swipe is exactly one undo step", () => {
+    const p = session();
+    let h = start(p);
+    for (const c of allClips(p).filter((x) => x.label !== "FIGHT")) {
+      const r = swipe(h.present, c.id, "left", null, 0);
+      if (r.kind === "done") h = commit(h, r.p, "swipe");
+    }
+    expect(h.past.length).toBe(5);
+    let u = h;
+    for (let i = 0; i < 5; i++) u = undo(u);
+    expect(u.present).toBe(p);
+    // One undo brings back exactly one clip.
+    expect(allClips(undo(h).present).length).toBe(allClips(h.present).length + 1);
+  });
+
+  it("Enter follows the suggestion; totals add up", () => {
+    const p = session();
+    const [talk, , down] = allClips(p);
+    expect(suggestedDir(talk!)).toBe("right");
+    expect(suggestedDir(down!)).toBe("left");
+    let t = emptyTotals();
+    t = addTotal(t, "right", 1000);
+    t = addTotal(t, "left", 30_000);
+    t = addTotal(t, "up", 1000);
+    t = addTotal(t, "down", 1000);
+    expect(t).toEqual({ kept: 2, cut: 1, cutMs: 30_000, starred: 1, later: 1 });
+  });
+});
+
+describe("gestures", () => {
+  it("commits past 30 % of the card, tilts at most 12°, springs back otherwise", () => {
+    expect(release(150, 0, 600, 400)).toBeNull();
+    expect(release(181, 0, 600, 400)).toBe("right");
+    expect(release(-200, 10, 600, 400)).toBe("left");
+    expect(release(0, -130, 600, 400)).toBe("up");
+    expect(release(5, 125, 600, 400)).toBe("down");
+    expect(Math.abs(dragView(2000, 0, 600, 400).rot)).toBe(MAX_TILT);
+    expect(dragView(90, 0, 600, 400).amount).toBeCloseTo(0.5);
+  });
+});
+
+describe("trackpad", () => {
+  it("fires once per gesture and ignores momentum for 400 ms", () => {
+    const w = new WheelSwipe();
+    let fired = 0;
+    let t = 0;
+    for (let i = 0; i < 30; i++) {
+      t += 16;
+      if (w.feed(25, 0, t)) fired++;
+    }
+    expect(fired).toBe(1);
+    t += COOLDOWN_MS + 200;
+    expect(w.feed(-200, 0, t)).toBe("left");
+  });
+});
+
+describe("gamepad", () => {
+  const pad = (pressed: number[], axes = [0, 0]) => ({ buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i), touched: false, value: 0 })), axes });
+  it("is edge-triggered: holding a button never repeats", () => {
+    const r = new PadReader();
+    expect(r.read([pad([15])])).toEqual(["right"]);
+    expect(r.read([pad([15])])).toEqual([]);
+    expect(r.read([pad([])])).toEqual([]);
+    expect(r.read([pad([15])])).toEqual(["right"]);
+    expect(r.read([pad([], [-0.9, 0.1])])).toEqual(["left"]);
+    expect(r.read([pad([1])])).toEqual(["undo"]);
+  });
+});

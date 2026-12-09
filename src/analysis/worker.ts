@@ -1,0 +1,62 @@
+/// <reference lib="webworker" />
+/**
+ * The classifier runs here, off the interface thread. Lanes are sent once per recording and kept, so a settings
+ * change only re-runs the (fast) classification.
+ */
+import type { AnalysisSettings, Lanes, Role, Segment } from "../core/types";
+import { classify } from "./classify";
+import { parseLanes } from "./lanes";
+
+export type WorkerIn =
+  | { type: "lanes"; key: string; buf: ArrayBuffer }
+  | { type: "classify"; id: number; key: string; roles: Role[]; settings: AnalysisSettings; fps: number; preview?: boolean }
+  | { type: "drop"; key: string };
+
+export type WorkerOut =
+  | { type: "classified"; id: number; key: string; segments: Segment[]; safety: { hitTimes: Float64Array; voicePad: Uint8Array; active: Uint8Array; gameSt: Float32Array | null; gameBase: Float32Array | null; gameBleed: Uint8Array | null; durationMs: number }; ms: number }
+  | { type: "preview"; id: number; key: string; segments: Segment[] }
+  | { type: "error"; id: number; key: string; message: string };
+
+const lanes = new Map<string, Lanes>();
+const ctx = self as unknown as DedicatedWorkerGlobalScope;
+
+ctx.onmessage = (e: MessageEvent<WorkerIn>) => {
+  const m = e.data;
+  if (m.type === "lanes") {
+    try {
+      lanes.set(m.key, parseLanes(m.buf));
+    } catch (err) {
+      ctx.postMessage({ type: "error", id: -1, key: m.key, message: String(err) } satisfies WorkerOut);
+    }
+    return;
+  }
+  if (m.type === "drop") {
+    lanes.delete(m.key);
+    return;
+  }
+  const l = lanes.get(m.key);
+  if (!l) {
+    ctx.postMessage({ type: "error", id: m.id, key: m.key, message: "Analysis isn't loaded for this recording yet." } satisfies WorkerOut);
+    return;
+  }
+  const t0 = performance.now();
+  try {
+    const r = classify(l, m.roles, m.settings, m.fps);
+    if (m.preview) {
+      ctx.postMessage({ type: "preview", id: m.id, key: m.key, segments: r.segments } satisfies WorkerOut);
+      return;
+    }
+    const f = r.frames;
+    const out: WorkerOut = {
+      type: "classified",
+      id: m.id,
+      key: m.key,
+      segments: r.segments,
+      safety: { hitTimes: new Float64Array(f.hitTimes), voicePad: f.voicePad, active: f.active, gameSt: f.game ? new Float32Array(f.game.st) : null, gameBase: f.game ? new Float32Array(f.game.base) : null, gameBleed: f.game ? new Uint8Array(f.game.bleed) : null, durationMs: l.durationMs },
+      ms: performance.now() - t0,
+    };
+    ctx.postMessage(out, [out.safety.voicePad.buffer, out.safety.active.buffer, out.safety.hitTimes.buffer, ...(out.safety.gameSt ? [out.safety.gameSt.buffer, out.safety.gameBase!.buffer, out.safety.gameBleed!.buffer] : [])]);
+  } catch (err) {
+    ctx.postMessage({ type: "error", id: m.id, key: m.key, message: String(err) } satisfies WorkerOut);
+  }
+};

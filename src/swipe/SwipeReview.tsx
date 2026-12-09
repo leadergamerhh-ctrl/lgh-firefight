@@ -1,0 +1,494 @@
+/**
+ * Swipe review (§6.7): one clip at a time, full screen. → keep, ← cut, ↑ star, ↓ later — by keys, mouse/touch drag,
+ * trackpad swipe or gamepad. Every swipe is exactly one undo step (Backspace / Ctrl+Z). Fights bounce back once.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LABEL_INFO } from "../core/types";
+import { hms, layout, type Clip } from "../edit/model";
+import * as ops from "../edit/ops";
+import { doUndo, edit, mediaOf, project, toast, useApp } from "../state/store";
+import { scrollIntoView, toggleTag, trimToAction } from "../ui/commands";
+import * as engine from "../ui/playback/engine";
+import { Card } from "./Card";
+import { addTotal, buildDeck, clipMs, emptyTotals, FIGHT_BOUNCE_MS, FILTERS, suggestedDir, swipe, type Dir, type Filter, type Totals } from "./deck";
+import { pollGamepads } from "./gamepad";
+import { dragView, exitTo, release, type DragView } from "./gestures";
+import { Pool } from "./preload";
+import { play as sfx } from "./sfx";
+import { WheelSwipe } from "./trackpad";
+
+const RATES = [1, 1.5, 2];
+const SKIP_KEY = "ff-swipe-skip";
+
+interface UndoEntry {
+  index: number;
+  totals: Totals;
+  /** History depth after this action, so undo only steps back over our own change. */
+  depth: number;
+}
+interface Ghost {
+  id: number;
+  dir: Dir;
+  snap: HTMLCanvasElement | null;
+  clip: Clip;
+  at: number;
+}
+
+export function SwipeReview() {
+  const h = useApp((s) => s.h)!;
+  const prefs = useApp((s) => s.prefs);
+  const rtAll = useApp((s) => s.media);
+  const p = h.present;
+  const [filter, setFilter] = useState<Filter>("suggested");
+  const [skipShort, setSkipShort] = useState(() => {
+    try {
+      return localStorage.getItem(SKIP_KEY) === "1" || p.settings.skipShortMs > 0;
+    } catch {
+      return p.settings.skipShortMs > 0;
+    }
+  });
+  const [deck, setDeck] = useState<string[]>(() => buildDeck(p, "suggested", skipShort ? 2000 : 0));
+  const [index, setIndex] = useState(0);
+  const [totals, setTotals] = useState<Totals>(emptyTotals);
+  const [drag, setDrag] = useState<DragView | null>(null);
+  const [bounce, setBounce] = useState<{ id: string; at: number } | null>(null);
+  const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  const [playing, setPlaying] = useState(true);
+  const [rate, setRate] = useState(1);
+  const [progress, setProgress] = useState(0);
+  const undoStack = useRef<UndoEntry[]>([]);
+  const pool = useMemo(() => new Pool(), []);
+  const cardBox = useRef<HTMLDivElement>(null);
+  const wheel = useMemo(() => new WheelSwipe(), []);
+  const dragStart = useRef<{ x: number; y: number; id: number } | null>(null);
+  const ghostId = useRef(0);
+
+  // Rebuild the deck when the filter changes.
+  const rebuild = useCallback(
+    (f: Filter, skip: boolean) => {
+      setDeck(buildDeck(project(), f, skip ? 2000 : 0));
+      setIndex(0);
+      undoStack.current = [];
+    },
+    [],
+  );
+
+  const ids = deck.slice(index, index + 3);
+  const clips = ids.map((id) => ops.findClip(p, id) ?? null);
+  const current = clips[0] ?? null;
+  const players = pool.assign(clips, (k) => mediaOf(k), (k) => rtAll[k]);
+  const player = current ? players.get(current.id) : undefined;
+
+  // Clip vanished from the timeline (cut elsewhere): move on.
+  useEffect(() => {
+    if (index < deck.length && !current) setIndex((i) => i + 1);
+  }, [index, deck.length, current]);
+
+  // Play the current card; park the others.
+  useEffect(() => {
+    for (const pl of pool.players) if (pl !== player) pl.pause();
+    if (!player) return;
+    player.setRate(rate);
+    if (playing) player.play();
+    else player.pause();
+    let raf = 0;
+    const tick = () => {
+      setProgress(Math.max(0, Math.min(1, (player.time() - player.inSec) / Math.max(0.01, player.outSec - player.inSec))));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [player, playing, rate, current?.id, pool]);
+
+  useEffect(() => () => pool.dispose(), [pool]);
+  useEffect(() => {
+    for (const pl of pool.players) pl.setVolume(1);
+  }, [pool]);
+
+  const close = useCallback(() => {
+    pool.pauseAll();
+    useApp.setState({ swipe: false });
+    if (!current) return;
+    const at = layout(project()).find((x) => x.item.kind === "clip" && x.item.clip.id === current.id);
+    if (!at) return;
+    useApp.setState({ sel: [current.id] });
+    void engine.seek(at.start);
+    scrollIntoView(at.start);
+  }, [current, pool]);
+
+  const snapshot = (): HTMLCanvasElement | null => {
+    const v = player?.video;
+    if (!v || !v.videoWidth) return null;
+    const c = document.createElement("canvas");
+    c.width = 480;
+    c.height = Math.round((480 * v.videoHeight) / v.videoWidth);
+    try {
+      c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
+      return c;
+    } catch {
+      return null;
+    }
+  };
+
+  const doSwipe = useCallback(
+    (dir: Dir) => {
+      if (!current) return;
+      const now = performance.now();
+      const q = project();
+      const r = swipe(q, current.id, dir, bounce?.id === current.id ? bounce.at : null, now);
+      if (r.kind === "missing") return setIndex((i) => i + 1);
+      if (r.kind === "bounce") {
+        setBounce({ id: current.id, at: now });
+        setDrag(null);
+        if (prefs.sfx) sfx("bounce", prefs.sfxVolume);
+        return;
+      }
+      const ms = clipMs(q, current);
+      const before = totals;
+      edit(() => r.p, `Swipe: ${r.what.toLowerCase()}`);
+      undoStack.current.push({ index, totals: before, depth: useApp.getState().h!.past.length });
+      setTotals(addTotal(before, dir, ms));
+      setBounce(null);
+      setDrag(null);
+      const g: Ghost = { id: ++ghostId.current, dir, snap: snapshot(), clip: current, at: now };
+      setGhosts((x) => [...x.slice(-2), g]);
+      window.setTimeout(() => setGhosts((x) => x.filter((y) => y.id !== g.id)), prefs.reduceMotion ? 140 : 240);
+      if (prefs.sfx) sfx(dir === "left" ? "chop" : dir === "up" ? "chime" : dir === "down" ? "later" : "whoosh", prefs.sfxVolume);
+      setIndex((i) => i + 1);
+      setPlaying(true);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [current, bounce, totals, index, prefs],
+  );
+
+  const undo = useCallback(() => {
+    const e = undoStack.current.pop();
+    if (!e) return toast("Nothing to undo in this review.");
+    if (useApp.getState().h!.past.length !== e.depth) {
+      undoStack.current = [];
+      return toast("The timeline changed outside Swipe review, so use Ctrl+Z there.", "warn");
+    }
+    doUndo();
+    setIndex(e.index);
+    setTotals(e.totals);
+    setBounce(null);
+  }, []);
+
+  /** Non-swipe edits on the current card (tags, trim) are undo steps too; they don't move the deck. */
+  const sideEdit = (f: () => void) => {
+    const d0 = useApp.getState().h!.past.length;
+    f();
+    const d1 = useApp.getState().h!.past.length;
+    if (d1 > d0) undoStack.current.push({ index, totals, depth: d1 });
+  };
+
+  const seekRel = (s: number) => player && player.seek(player.time() + s);
+
+  // Keyboard
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (useApp.getState().dialog) return;
+      if ((e.target as HTMLElement)?.tagName === "SELECT") return;
+      if (e.repeat) {
+        e.preventDefault();
+        return;
+      }
+      const ctrl = e.ctrlKey || e.metaKey;
+      let handled = true;
+      if (e.key === "Escape") close();
+      else if ((e.key === "z" || e.key === "Z") && ctrl) undo();
+      else if (e.key === "Backspace") undo();
+      else if (e.key === "ArrowRight" && e.shiftKey) setRate((r) => RATES[Math.min(RATES.length - 1, RATES.indexOf(r) + 1)]!);
+      else if (e.key === "ArrowLeft" && e.shiftKey) setRate((r) => RATES[Math.max(0, RATES.indexOf(r) - 1)]!);
+      else if (e.key === "ArrowRight") doSwipe("right");
+      else if (e.key === "ArrowLeft") doSwipe("left");
+      else if (e.key === "ArrowUp") doSwipe("up");
+      else if (e.key === "ArrowDown") doSwipe("down");
+      else if (e.key === " ") setPlaying((x) => !x);
+      else if (e.key === "j" || e.key === "J") seekRel(-2);
+      else if (e.key === "l" || e.key === "L") seekRel(2);
+      else if (e.key === "Enter" && current) doSwipe(suggestedDir(current));
+      else if ((e.key === "t" || e.key === "T") && current) sideEdit(() => trimToAction([current.id]));
+      else if (/^[1-8]$/.test(e.key) && current) {
+        const t = project().tags[Number(e.key) - 1];
+        if (t) sideEdit(() => toggleTag(t.id, [current.id]));
+      } else handled = false;
+      if (handled) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  });
+
+  // Gamepad
+  useEffect(
+    () =>
+      pollGamepads((a) => {
+        if (a === "right" || a === "left" || a === "up" || a === "down") doSwipe(a);
+        else if (a === "play") setPlaying((x) => !x);
+        else if (a === "undo") undo();
+        else if (a === "back2") seekRel(-2);
+        else if (a === "fwd2") seekRel(2);
+        else if (a === "trim" && current) sideEdit(() => trimToAction([current.id]));
+        else if (a === "close") close();
+      }),
+  );
+
+  // Pointer drag
+  const box = () => cardBox.current?.getBoundingClientRect() ?? { width: 600, height: 400 };
+  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStart.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragStart.current;
+    if (!d) return;
+    const b = box();
+    setDrag(dragView(e.clientX - d.x, e.clientY - d.y, b.width, b.height));
+  };
+  const onUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragStart.current;
+    dragStart.current = null;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    const b = box();
+    const dir = release(dx, dy, b.width, b.height);
+    if (dir) doSwipe(dir);
+    else {
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) setPlaying((x) => !x);
+      setDrag(null);
+    }
+  };
+  const onWheel = (e: React.WheelEvent) => {
+    const dir = wheel.feed(e.deltaX, e.deltaY, performance.now(), false);
+    if (dir) doSwipe(dir);
+  };
+
+  const done = index >= deck.length;
+  const reviewed = Math.min(index, deck.length);
+  const runtime = ops.runtimeMs(p);
+  const target = p.settings.targetRuntimeMs;
+  const showBounce = bounce && current && bounce.id === current.id && performance.now() - bounce.at < FIGHT_BOUNCE_MS;
+
+  return (
+    <div className={`swipe ${prefs.reduceMotion ? "reduce" : ""}`} role="dialog" aria-modal="true" aria-label="Swipe review" data-testid="swipe" onWheel={onWheel}>
+      <header className="swipe-top">
+        <b className="display">SWIPE REVIEW</b>
+        <span className="mono" data-testid="swipe-progress">
+          {deck.length ? `${Math.min(reviewed + 1, deck.length)} / ${deck.length}` : "0 / 0"}
+        </span>
+        <div className="swipe-bar" aria-hidden>
+          <span style={{ width: `${deck.length ? (reviewed / deck.length) * 100 : 0}%` }} />
+        </div>
+        <span className="tot keep" title="Kept">
+          ✓ {totals.kept}
+        </span>
+        <span className="tot cut" title="Cut" data-testid="swipe-cut">
+          ✕ {totals.cut} <span className="faint">({hms(totals.cutMs)})</span>
+        </span>
+        <span className="tot star" title="Starred">
+          ★ {totals.starred}
+        </span>
+        <span className="tot later" title="Later">
+          ⏱ {totals.later}
+        </span>
+        <span className={`tot ${runtime > target ? "over" : ""}`} title="Runtime of the timeline vs your target">
+          {hms(runtime)} / {hms(target)}
+        </span>
+        <span className="grow" />
+        <select
+          value={filter}
+          onChange={(e) => {
+            const f = e.target.value as Filter;
+            setFilter(f);
+            rebuild(f, skipShort);
+          }}
+          aria-label="Which clips"
+          data-testid="swipe-filter"
+        >
+          {FILTERS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.name}
+            </option>
+          ))}
+        </select>
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={skipShort}
+            onChange={(e) => {
+              setSkipShort(e.target.checked);
+              try {
+                localStorage.setItem(SKIP_KEY, e.target.checked ? "1" : "0");
+              } catch {
+                /* private mode */
+              }
+              rebuild(filter, e.target.checked);
+            }}
+          />
+          Skip clips &lt; 2 s
+        </label>
+        <button className="btn small" onClick={close} data-testid="swipe-close">
+          Done <kbd>Esc</kbd>
+        </button>
+      </header>
+
+      <main className="swipe-stage">
+        {!deck.length ? (
+          <div className="swipe-end">
+            <h2 className="display">Nothing to review here</h2>
+            <p className="dim">No clips match “{FILTERS.find((f) => f.id === filter)?.name}”. Try another filter.</p>
+            <button className="btn" onClick={() => rebuild("all", skipShort)}>
+              Review everything
+            </button>
+          </div>
+        ) : done ? (
+          <Summary totals={totals} runtime={runtime} target={target} later={ops.allClips(p).filter((c) => c.later).length} onLater={() => {
+            setFilter("later");
+            rebuild("later", false);
+          }} onClose={close} onUndo={undo} />
+        ) : (
+          <div className="card-box" ref={cardBox}>
+            {clips[1] ? <Card key={`n-${clips[1].id}`} p={p} clip={clips[1]} media={mediaOf(clips[1].mediaKey)} player={players.get(clips[1].id)} role="next" /> : null}
+            {current ? (
+              <Card
+                key={`c-${current.id}`}
+                p={p}
+                clip={current}
+                media={mediaOf(current.mediaKey)}
+                player={player}
+                role="current"
+                drag={drag}
+                bounce={!!showBounce}
+                playing={playing}
+                progress={progress}
+                rate={rate}
+                onPointerDown={onDown}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+              />
+            ) : null}
+            {ghosts.map((g) => (
+              <GhostCard key={g.id} g={g} reduce={prefs.reduceMotion} />
+            ))}
+            {showBounce ? (
+              <div className="bounce-msg" role="alert" data-testid="fight-bounce">
+                This is a fight. Swipe left again to cut it.
+              </div>
+            ) : null}
+          </div>
+        )}
+      </main>
+
+      {prefs.swipeHints && !done && deck.length ? (
+        <footer className="swipe-hints">
+          <span>
+            <kbd>←</kbd> cut
+          </span>
+          <span>
+            <kbd>→</kbd> keep
+          </span>
+          <span>
+            <kbd>↑</kbd> star
+          </span>
+          <span>
+            <kbd>↓</kbd> later
+          </span>
+          <span>
+            <kbd>Space</kbd> play
+          </span>
+          <span>
+            <kbd>J</kbd>/<kbd>L</kbd> ±2 s
+          </span>
+          <span>
+            <kbd>Shift</kbd>+<kbd>←→</kbd> speed
+          </span>
+          <span>
+            <kbd>1</kbd>–<kbd>8</kbd> tags
+          </span>
+          <span>
+            <kbd>T</kbd> trim
+          </span>
+          <span>
+            <kbd>Enter</kbd> do the suggestion
+          </span>
+          <span>
+            <kbd>⌫</kbd> undo
+          </span>
+        </footer>
+      ) : null}
+    </div>
+  );
+}
+
+function GhostCard({ g, reduce }: { g: Ghost; reduce: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (g.snap && holder.current && !holder.current.firstChild) holder.current.appendChild(g.snap);
+    const b = el.getBoundingClientRect();
+    const t = exitTo(g.dir, b.width, b.height);
+    requestAnimationFrame(() => {
+      el.style.transition = reduce ? "opacity 120ms linear" : "transform 220ms cubic-bezier(.3,.7,.4,1), opacity 220ms ease-in";
+      el.style.opacity = "0";
+      if (!reduce) el.style.transform = `translate(${t.x}px, ${t.y}px) rotate(${t.rot}deg)`;
+    });
+  }, [g, reduce]);
+  const info = LABEL_INFO[g.clip.label];
+  return (
+    <div className="card ghost" ref={ref} style={{ ["--label" as string]: info.color }} aria-hidden>
+      <div className="card-media" ref={holder} />
+      <div className={`stamp ${g.dir === "right" ? "keep" : g.dir === "left" ? "cut" : g.dir === "up" ? "star" : "later"}`} style={{ opacity: 1 }}>
+        {g.dir === "right" ? "KEEP" : g.dir === "left" ? "CUT" : g.dir === "up" ? "★ STAR" : "LATER"}
+      </div>
+    </div>
+  );
+}
+
+function Summary({ totals, runtime, target, later, onLater, onClose, onUndo }: { totals: Totals; runtime: number; target: number; later: number; onLater: () => void; onClose: () => void; onUndo: () => void }) {
+  return (
+    <div className="swipe-end" data-testid="swipe-summary">
+      <h2 className="display">Review done</h2>
+      <div className="summary-grid">
+        <div>
+          <b>{totals.kept}</b>
+          <span>kept</span>
+        </div>
+        <div>
+          <b>{totals.cut}</b>
+          <span>cut · {hms(totals.cutMs)}</span>
+        </div>
+        <div>
+          <b>{totals.starred}</b>
+          <span>starred</span>
+        </div>
+        <div>
+          <b>{totals.later}</b>
+          <span>for later</span>
+        </div>
+      </div>
+      <p className={runtime > target ? "warn-text" : "dim"}>
+        The timeline runs {hms(runtime)} ({runtime > target ? `${hms(runtime - target)} over` : `${hms(target - runtime)} under`} your {hms(target)} target).
+      </p>
+      <div className="row">
+        {later ? (
+          <button className="btn" onClick={onLater}>
+            Review the {later} “later” clip{later === 1 ? "" : "s"}
+          </button>
+        ) : null}
+        <button className="btn ghost" onClick={onUndo}>
+          Undo last
+        </button>
+        <button className="btn primary" onClick={onClose} data-autofocus>
+          Back to the timeline
+        </button>
+      </div>
+    </div>
+  );
+}

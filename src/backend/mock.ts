@@ -1,0 +1,232 @@
+/**
+ * In-browser backend for the Playwright UI tests (`npm run build:mock`). Recordings come from `mock-media/`
+ * (cache folders made by the real Rust pipeline, see scripts/make-mock-media.sh); jobs run on timers so the status
+ * chips walk READING → PLAYABLE → PROXY % → ANALYSING % → READY; saved files and exports stay in memory and are
+ * exposed on window.__ff for the tests. Same-origin only: it makes no outside requests either.
+ */
+import type { AppSettings, Backend, Job, MediaView } from "./types";
+
+interface Fixture {
+  view: MediaView;
+}
+
+declare global {
+  interface Window {
+    __ff?: { files: Record<string, string>; exports: Record<string, string>; jobsSpeed: number; pick?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[] };
+  }
+}
+
+export function mockBackend(): Backend {
+  const g = (window.__ff ??= { files: {}, exports: {}, jobsSpeed: 1, settings: {}, deleted: [] });
+  try {
+    g.settings = { ...JSON.parse(localStorage.getItem("ff-mock-settings") ?? "{}"), ...g.settings };
+  } catch {
+    /* private mode */
+  }
+  let fixtures: Record<string, Fixture> | null = null;
+  const load = async () => {
+    if (fixtures) return fixtures;
+    const r = await fetch("mock-media/index.json");
+    const list = (await r.json()) as MediaView[];
+    fixtures = Object.fromEntries(list.map((v) => [v.path, { view: v }]));
+    return fixtures;
+  };
+  const views = new Map<string, MediaView>();
+  const jobs: Job[] = [];
+  const subs = new Set<(j: Job[]) => void>();
+  const emit = () => subs.forEach((f) => f(jobs.map((j) => ({ ...j }))));
+  let timer: number | null = null;
+  const tick = () => {
+    const running = jobs.filter((j) => j.status.state === "running");
+    const queued = jobs.filter((j) => j.status.state === "queued");
+    for (const q of queued) if (running.length < 2 && (q.kind !== "analysis" || !jobs.some((a) => a.key === q.key && a.kind === "audio" && a.status.state !== "done"))) {
+      q.status = { state: "running" };
+      running.push(q);
+    }
+    for (const j of running) {
+      j.progress = Math.min(1, j.progress + 0.25 * g.jobsSpeed);
+      j.speed = 12.5;
+      j.etaS = Math.round((1 - j.progress) * 4);
+      if (j.progress >= 1) {
+        j.status = { state: "done" };
+        j.etaS = null;
+        const v = views.get(j.key);
+        const full = Object.values(fixtures ?? {}).find((f) => f.view.key === j.key)?.view;
+        if (v && full) {
+          if (j.kind === "playable") v.done.playable = full.done.playable;
+          if (j.kind === "audio") v.done.audio = full.done.audio;
+          if (j.kind === "analysis") {
+            v.done.analysis = true;
+            v.done.filmstrip = full.done.filmstrip;
+          }
+          if (j.kind === "proxy") v.done.proxy = full.done.proxy;
+        }
+        if (j.kind === "remux") j.result = (views.get(j.key)?.path ?? "").replace(/\.mkv$/i, ".mp4");
+        if (j.kind === "render") j.result = j.label;
+      }
+    }
+    emit();
+    if (!jobs.some((j) => j.status.state === "running" || j.status.state === "queued")) {
+      if (timer !== null) window.clearInterval(timer);
+      timer = null;
+    }
+  };
+  const push = (kind: Job["kind"], key: string, label: string) => {
+    if (jobs.some((j) => j.kind === kind && j.key === key && ["queued", "running"].includes(j.status.state))) return "";
+    const id = `job${jobs.length + 1}`;
+    jobs.push({ id, kind, key, label, status: { state: "queued" }, progress: 0, mediaMs: 60000, speed: null, etaS: null, note: null, result: null });
+    timer ??= window.setInterval(tick, 300);
+    emit();
+    return id;
+  };
+  const enqueue = (v: MediaView, full: MediaView) => {
+    if (!v.done.playable && full.done.playable && full.done.playable !== "source") push("playable", v.key, v.name);
+    if (!v.done.audio.length && full.done.audio.length) push("audio", v.key, v.name);
+    if (!v.done.analysis) push("analysis", v.key, v.name);
+    if (!v.done.proxy && full.done.proxy) push("proxy", v.key, v.name);
+  };
+  const saveSettings = () => {
+    try {
+      localStorage.setItem("ff-mock-settings", JSON.stringify(g.settings));
+    } catch {
+      /* ignore */
+    }
+  };
+  return {
+    kind: "mock",
+    async appInfo() {
+      return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows" };
+    },
+    async importMedia(paths) {
+      const fx = await load();
+      const media: MediaView[] = [];
+      const failed: { path: string; message: string }[] = [];
+      for (const p of paths) {
+        const f = fx[p];
+        if (!f) {
+          failed.push({ path: p, message: `Couldn't read ${p}` });
+          continue;
+        }
+        const existing = views.get(f.view.key);
+        const v: MediaView = existing ?? { ...f.view, done: { playable: f.view.done.playable === "source" ? "source" : null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null } };
+        views.set(v.key, v);
+        enqueue(v, f.view);
+        media.push({ ...v, done: { ...v.done } });
+      }
+      return { media, failed, skipped: [] };
+    },
+    async mediaViews(keys) {
+      return keys.map((k) => {
+        const v = views.get(k);
+        return v ? { ...v, done: { ...v.done } } : null;
+      });
+    },
+    async ensureMedia(key, path) {
+      const fx = await load();
+      const f = Object.values(fx).find((x) => x.view.key === key) ?? fx[path];
+      if (!f) return null;
+      if (!views.has(f.view.key)) views.set(f.view.key, { ...f.view, done: { ...f.view.done } });
+      return { ...views.get(f.view.key)! };
+    },
+    async jobs() {
+      return jobs.map((j) => ({ ...j }));
+    },
+    onJobs(cb) {
+      subs.add(cb);
+      return () => subs.delete(cb);
+    },
+    async jobAction(id, action) {
+      const j = jobs.find((x) => x.id === id);
+      if (!j) return;
+      if (action === "pause") j.status = { state: "paused" };
+      if (action === "resume") j.status = { state: "queued" };
+      if (action === "cancel") j.status = { state: "cancelled" };
+      if (action === "retry") j.status = { state: "queued" };
+      timer ??= window.setInterval(tick, 300);
+      emit();
+    },
+    async setPlaying() {},
+    async setOpenKeys() {},
+    async cacheStats() {
+      return { bytes: 1.2e9, entries: views.size, free: 220e9, capBytes: (g.settings.cacheCapGb ?? 50) * 2 ** 30, dir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\cache" };
+    },
+    async cacheClear() {
+      return 0;
+    },
+    async relink(key, path) {
+      const v = views.get(key)!;
+      v.path = path;
+      v.offline = false;
+      return { ...v };
+    },
+    async findRelink() {
+      return null;
+    },
+    async pathsExist(paths) {
+      const fx = await load();
+      return paths.map((p) => !!fx[p] || !!g.files[p]);
+    },
+    async projectSave(path, json) {
+      if (!path.toLowerCase().endsWith(".firefight")) throw new Error("Projects are saved as .firefight files.");
+      g.files[path] = json;
+    },
+    async projectOpen(path) {
+      const f = g.files[path];
+      if (f === undefined) throw new Error(`Couldn't open ${path}`);
+      return f;
+    },
+    async recoverySave(json) {
+      g.files["__recovery"] = json;
+    },
+    async recoveryRead() {
+      return g.files["__recovery"] ?? null;
+    },
+    async recoveryClear() {
+      delete g.files["__recovery"];
+    },
+    async backupsList() {
+      return [];
+    },
+    async backupRead(path) {
+      return g.files[path] ?? "";
+    },
+    async settingsGet() {
+      return { ...g.settings };
+    },
+    async settingsSet(s) {
+      g.settings = { ...s };
+      saveSettings();
+    },
+    async exportWrite(path, text) {
+      g.exports[path] = text;
+    },
+    async exportRemux(key) {
+      return push("remux", key, `MP4 copy of ${views.get(key)?.name ?? key}`);
+    },
+    async exportRender(p) {
+      return push("render", "render", p.out);
+    },
+    async endSession() {},
+    cacheUrl: (key, file) => `mock-media/${key}/${file}`,
+    sourceUrl: (key) => `mock-media/${key}/source.mp4`,
+    async pickMedia() {
+      const fx = await load();
+      return g.pick ?? Object.keys(fx);
+    },
+    async pickFolder() {
+      return "E:\\VIDEO DIRECTOR\\Recordings";
+    },
+    async pickProject() {
+      return Object.keys(g.files).find((f) => f.endsWith(".firefight")) ?? null;
+    },
+    async saveAs(o) {
+      return g.savePath !== undefined ? g.savePath : `E:\\VIDEO DIRECTOR\\Exports\\${o.defaultPath ?? "Firefight"}`;
+    },
+    async setTitle(t) {
+      document.title = t;
+    },
+    onFileDrop() {
+      return () => {};
+    },
+  };
+}
