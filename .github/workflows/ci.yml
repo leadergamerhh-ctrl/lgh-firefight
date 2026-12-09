@@ -84,6 +84,8 @@ jobs:
         with:
           path: |
             build-cache/whisper.cpp-v1.9.6
+            build-cache/spirv-headers-vulkan-sdk-1.4.309.0
+            build-cache/spirv-headers-install
             src-tauri/resources/models
           key: callout-win-v1-${{ hashFiles('scripts/build-whisper.ps1', 'scripts/fetch-models.ps1') }}
       - name: Vulkan SDK (to build the graphics-chip speech engine; pinned LunarG release)

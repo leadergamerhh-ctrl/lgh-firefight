@@ -33,8 +33,30 @@ function Build([string]$name, [string[]]$extra) {
   Write-Host "whisper-$name ready"
 }
 Build "cpu" @()
+# ggml-vulkan needs SPIRV-Headers' CMake package. Newer Vulkan SDKs ship it; older ones (and the pinned CI SDK) don't,
+# so install the matching pinned headers into build-cache (header only, nothing is shipped from it).
+$SpvTag = "vulkan-sdk-1.4.309.0"
+$SpvCommit = "09913f088a1197aba4aefd300a876b2ebbaa3391"
+function SpirvHeaders {
+  $have = Get-ChildItem -Path $env:VULKAN_SDK -Recurse -Filter "SPIRV-HeadersConfig.cmake" -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($have) { return $env:VULKAN_SDK }
+  $s = Join-Path $root "build-cache\spirv-headers-$SpvTag"
+  $inst = Join-Path $root "build-cache\spirv-headers-install"
+  if (-not (Test-Path (Join-Path $s "CMakeLists.txt"))) {
+    git clone --depth 1 --branch $SpvTag https://github.com/KhronosGroup/SPIRV-Headers $s
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't download SPIRV-Headers $SpvTag" }
+  }
+  $h = (git -C $s rev-parse HEAD).Trim()
+  if ($h -ne $SpvCommit) { throw "SPIRV-Headers $SpvTag is at $h, expected $SpvCommit. Not building." }
+  cmake -S $s -B (Join-Path $s "build") -DSPIRV_HEADERS_ENABLE_TESTS=OFF -DSPIRV_HEADERS_ENABLE_INSTALL=ON "-DCMAKE_INSTALL_PREFIX=$inst"
+  if ($LASTEXITCODE -ne 0) { throw "SPIRV-Headers configure failed" }
+  cmake --install (Join-Path $s "build")
+  if ($LASTEXITCODE -ne 0) { throw "SPIRV-Headers install failed" }
+  return $inst
+}
 if ($env:VULKAN_SDK) {
-  Build "vk" @("-DGGML_VULKAN=ON")
+  $spv = SpirvHeaders
+  Build "vk" @("-DGGML_VULKAN=ON", "-DCMAKE_PREFIX_PATH=$spv")
 } elseif ($AllowNoVulkan) {
   Write-Warning "No Vulkan SDK: the graphics-chip engine is the CPU one. Install the LunarG Vulkan SDK for the fast build."
   Copy-Item (Join-Path $bin "whisper-cpu-$Triple.exe") (Join-Path $bin "whisper-vk-$Triple.exe") -Force
