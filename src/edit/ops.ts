@@ -5,7 +5,7 @@
  */
 import type { Label, Segment } from "../core/types";
 import { LABEL_INFO } from "../core/types";
-import { clipLen, f2ms, layout, ms2f, uid, type Clip, type CutEntry, type Item, type Media, type Project } from "./model";
+import { clipLen, f2ms, layout, ms2f, uid, type Clip, type CutEntry, type Item, type Media, type Project, type TagDef } from "./model";
 
 export type Problem = "shot" | "word" | null;
 /** Is a cut at this source time on this recording safe? (from the analysis frames) */
@@ -180,6 +180,25 @@ export function remove(p: Project, ids: string[], o: RemoveOpts): { p: Project; 
   const fights = pile.filter((e) => isFight(e.clip)).length;
   const what = `${o.ripple ? "Ripple-deleted" : "Lifted"} ${pile.length} clip${pile.length === 1 ? "" : "s"}${o.auto ? " (AUTO)" : ""}${fights ? ` including ${fights} fight${fights === 1 ? "" : "s"} (confirmed by Hayden)` : ""}`;
   return { p: log({ ...withItems(p, items), cutPile: [...p.cutPile, ...pile] }, what), blocked };
+}
+
+/** The clips that would go if the marked range [inF, outF) were removed (after splitting at both marks). */
+export function rangePlan(p: Project, inF: number, outF: number): { q: Project; ids: string[]; fights: number } {
+  let q = razor(p, inF).p;
+  q = razor(q, outF).p;
+  const inside = layout(q).filter((x) => x.item.kind === "clip" && x.start >= inF && x.end <= outF).map((x) => (x.item as Extract<Item, { kind: "clip" }>).clip);
+  return { q, ids: inside.map((c) => c.id), fights: inside.filter(isFight).length };
+}
+
+/** Shift+Delete with in/out marked: splits at both marks and removes everything between them, as one step. */
+export function removeRange(p: Project, inF: number, outF: number, o: RemoveOpts): { p: Project; blocked: string[]; removed: number } {
+  if (outF <= inF) return { p, blocked: [], removed: 0 };
+  const { q, ids } = rangePlan(p, inF, outF);
+  if (!ids.length) return { p, blocked: [], removed: 0 };
+  const r = remove(q, ids, o);
+  // All or nothing: a range that holds a fight Hayden hasn't confirmed is left exactly as it was.
+  if (r.p === q || r.blocked.length) return { p, blocked: r.blocked, removed: 0 };
+  return { ...r, removed: ids.length - r.blocked.length };
 }
 
 /**
@@ -470,4 +489,64 @@ export function appendClips(p: Project, cs: Clip[]): Project {
   if (!cs.length) return p;
   const add: Item[] = cs.map((c) => ({ kind: "clip", clip: { ...c, id: uid("c"), touched: true } }));
   return log(withItems(p, [...p.seq.items, ...add]), `Sent ${cs.length} clip${cs.length === 1 ? "" : "s"} to the timeline`);
+}
+
+/** Files clips into a bin (references, not copies). The Selects bin takes them by giving them the ★ Select tag. */
+export function addToBin(p: Project, binId: string, ids: string[]): Project {
+  const bin = p.bins.find((b) => b.id === binId);
+  if (!bin || !ids.length) return p;
+  if (bin.kind === "selects") {
+    const want = new Set(ids);
+    const q = mapClips(p, want, (c) => (c.tags.includes(1) ? c : { ...c, tags: [...c.tags, 1] }));
+    return q === p ? p : log(q, `Added ${ids.length} clip${ids.length === 1 ? "" : "s"} to Selects`);
+  }
+  if (bin.kind !== "custom") return p;
+  const add = ids.filter((id) => !bin.items.includes(id));
+  if (!add.length) return p;
+  return log({ ...p, bins: p.bins.map((b) => (b.id === binId ? { ...b, items: [...b.items, ...add] } : b)) }, `Added ${add.length} clip${add.length === 1 ? "" : "s"} to ${bin.name}`);
+}
+
+/** Moves one of Hayden's bins to a new place in the tab order (built-in bins stay first). */
+export function moveBin(p: Project, id: string, beforeId: string | null): Project {
+  const b = p.bins.find((x) => x.id === id);
+  if (!b || b.kind !== "custom" || id === beforeId) return p;
+  const rest = p.bins.filter((x) => x.id !== id);
+  let at = beforeId ? rest.findIndex((x) => x.id === beforeId) : rest.length;
+  if (at < 0) at = rest.length;
+  const firstCustom = rest.findIndex((x) => x.kind === "custom");
+  if (firstCustom >= 0) at = Math.max(at, firstCustom);
+  else at = rest.length;
+  const bins = [...rest.slice(0, at), b, ...rest.slice(at)];
+  if (bins.every((x, i) => x.id === p.bins[i]!.id)) return p;
+  return log({ ...p, bins }, `Moved bin ${b.name}`);
+}
+
+/** Drops clips onto the timeline at the edit point nearest `frame` (insert: later clips ripple right). One step. */
+export function insertClipsAt(p: Project, cs: Clip[], frame: number): Project {
+  if (!cs.length) return p;
+  const L = layout(p);
+  const points = [0, ...L.map((x) => x.end)];
+  const at = points.reduce((b, f) => (Math.abs(f - frame) < Math.abs(b - frame) ? f : b), 0);
+  let q = p;
+  let f = at;
+  for (const c of cs) {
+    const clip: Clip = { ...c, id: uid("c"), touched: true, auto: false };
+    q = insertAt(q, clip, f, "insert");
+    f += clipLen(clip, mediaOf(q, clip.mediaKey), q.seq.fps);
+  }
+  return log(q, `Dropped ${cs.length} clip${cs.length === 1 ? "" : "s"} onto the timeline`);
+}
+
+export const HOOK_TAG = 6;
+export const ENDING_TAG = 7;
+
+/**
+ * "Group by tag" in story order: Hook first, then the other tags in their list order, then untagged clips, Ending
+ * last. Each clip sits in one group only (Hook beats Ending beats its first other tag), keeping its order within.
+ */
+export function storyGroups<C extends Pick<Clip, "tags">>(tags: TagDef[], cs: C[]): { tag: TagDef | null; items: C[] }[] {
+  const ids = tags.map((t) => t.id);
+  const home = (c: C): number | null => (c.tags.includes(HOOK_TAG) && ids.includes(HOOK_TAG) ? HOOK_TAG : c.tags.includes(ENDING_TAG) && ids.includes(ENDING_TAG) ? ENDING_TAG : (ids.find((id) => c.tags.includes(id)) ?? null));
+  const order: (number | null)[] = [...(ids.includes(HOOK_TAG) ? [HOOK_TAG] : []), ...ids.filter((id) => id !== HOOK_TAG && id !== ENDING_TAG), null, ...(ids.includes(ENDING_TAG) ? [ENDING_TAG] : [])];
+  return order.map((id) => ({ tag: id === null ? null : tags.find((t) => t.id === id)!, items: cs.filter((c) => home(c) === id) })).filter((g) => g.items.length);
 }

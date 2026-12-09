@@ -82,10 +82,22 @@ export interface RenderSegment {
   audio: number[];
 }
 
+export interface RecentInfo {
+  name: string;
+  at: number;
+  runtimeMs: number;
+  clips: number;
+  fights: number;
+  /** Up to five filmstrip frames from the cut (cache sprite cells). */
+  strip: { key: string; sheet: number; cell: number; cols: number; rows: number }[];
+}
+
 export interface AppSettings {
   keymap?: Record<string, string[]>;
   layouts?: Record<string, Role[]>;
   recent?: string[];
+  /** What the start screen shows on each recent project's card (saved with the project, never read from footage). */
+  recentInfo?: Record<string, RecentInfo>;
   uiScale?: number;
   reduceMotion?: boolean | null;
   sfx?: boolean;

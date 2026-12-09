@@ -277,14 +277,57 @@
 .recent {
   margin-top: 16px;
 }
-.recent-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 8px;
+.recent-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  max-height: 46vh;
+  overflow: auto;
+  padding: 2px;
 }
-.recent-row:hover {
-  background: var(--raised);
+.recent-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  transition: border-color var(--t-fast), transform var(--t-fast) var(--ease), box-shadow var(--t-fast);
+}
+.recent-card:hover {
+  border-color: #3a3a48;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+.recent-card:focus-within {
+  border-color: var(--violet);
+}
+.recent-card .strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  width: 100%;
+  margin-bottom: 6px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.recent-card .strip .thumb {
+  border-radius: 0;
+  box-shadow: none;
+}
+.recent-card .recent-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+.recent-card:hover .recent-x,
+.recent-card .recent-x:focus-visible {
+  opacity: 1;
+}
+.recent-card .chip.bad {
+  position: absolute;
+  top: 8px;
+  left: 8px;
 }
 .recent-open {
   flex: 1;
@@ -299,7 +342,7 @@
   cursor: pointer;
   text-align: left;
 }
-.recent-row.missing {
+.recent-card.missing {
   opacity: 0.55;
 }
 .start-foot {
@@ -1293,4 +1336,114 @@
   .tl-zoom {
     width: 70px;
   }
+}
+
+/* ---------- §7 filter, grid view, in-app drag and drop ---------- */
+.filters.compact {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--panel);
+}
+.filters.compact input[type="search"] {
+  width: 180px;
+}
+.bin-tools {
+  gap: 8px;
+  padding: 6px 0;
+}
+.clip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 4px 0;
+}
+.clip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--r);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-size: calc(12px * var(--scale));
+  transition: border-color var(--t-fast), transform var(--t-fast) var(--ease);
+}
+.clip-card:hover {
+  border-color: #3a3a48;
+  transform: translateY(-1px);
+}
+.clip-card.on {
+  border-color: var(--violet);
+  background: rgba(162, 141, 255, 0.12);
+}
+.clip-card:focus-visible,
+.clip-row:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+}
+.thumb {
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  background-color: #0e0e13;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 -3px 0 var(--c, var(--line));
+}
+.thumb.empty {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.03) 6px 12px);
+}
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: var(--r);
+  background: var(--raised);
+  border: 1px solid var(--violet);
+  color: var(--text);
+  font: 600 calc(12px * var(--scale)) var(--ui);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+body.dragging,
+body.dragging * {
+  cursor: grabbing !important;
+}
+.drop-on {
+  outline: 2px dashed var(--violet) !important;
+  outline-offset: -2px;
+  background-color: rgba(162, 141, 255, 0.1) !important;
+}
+.miniwave {
+  width: 150px;
+  height: 22px;
+  display: block;
+  fill: var(--cyan);
+  opacity: 0.85;
+}
+.miniwave.empty {
+  background: repeating-linear-gradient(90deg, var(--line) 0 2px, transparent 2px 4px);
+  height: 2px;
+  margin: 10px 0;
+  opacity: 0.6;
+}
+.chip.guess {
+  margin-left: 6px;
+  color: var(--dim);
+  border-style: dashed;
+  cursor: help;
+}
+.file-menu {
+  position: relative;
+}
+.file-menu .menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 240px;
+  z-index: 50;
 }

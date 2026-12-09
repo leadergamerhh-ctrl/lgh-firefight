@@ -4,10 +4,13 @@ import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms, layout, type Clip, type Placed } from "../../edit/model";
 import * as ops from "../../edit/ops";
 import { usePlay } from "../../state/playhead";
-import { edit, fitZoom, openDialog, project, safety, toast, useApp } from "../../state/store";
+import { doUndo, edit, fitZoom, openDialog, project, safety, toast, useApp } from "../../state/store";
 import { keepLock, moveToSafe, removeClips, run, setStar, toggleTag, trimToAction, zoomBy } from "../commands";
 import { onFx, type Fx } from "../fx";
 import * as engine from "../playback/engine";
+import { filterActive, matches } from "../../edit/filter";
+import * as dnd from "../dnd";
+import { FilterBar } from "../FilterBar";
 import { draw, overviewFrame, setImageListener, type DrawState } from "./draw";
 import { frameOf, geo, rows, snapFrame, xOf, type Geo } from "./geometry";
 
@@ -24,10 +27,14 @@ interface Menu {
   clip: Clip;
 }
 
+const toBin = (t: HTMLElement) => !!t.dataset.drop?.startsWith("bin:");
+
 export function Timeline() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 800, h: 220 });
+  const [showFilter, setShowFilter] = useState(false);
+  const filterOn = useApp((s) => filterActive(s.filter));
   const [menu, setMenu] = useState<Menu | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; clip: Clip; ms: number } | null>(null);
   const h = useApp((s) => s.h);
@@ -51,6 +58,22 @@ export function Timeline() {
     ro.observe(el);
     setSize({ w: el.clientWidth, h: el.clientHeight });
     return () => ro.disconnect();
+  }, []);
+
+  // Clips dropped from a bin: inserted at the nearest edit point (one undo step).
+  const dropAt = useRef<(d: dnd.DropDetail) => void>(() => {});
+  dropAt.current = (d) => {
+    if (d.payload.kind !== "clips" || d.payload.fromTimeline || !g || !canvas.current) return;
+    const x = d.clientX - canvas.current.getBoundingClientRect().left;
+    const cs = d.payload.clips;
+    if (edit((q) => ops.insertClipsAt(q, cs, frameOf(g, Math.max(g.head, x))), "Drop clips on the timeline")) toast(`Put ${cs.length} clip${cs.length === 1 ? "" : "s"} on the timeline.`, "good", [{ label: "Undo", run: doUndo }], 4000);
+  };
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const f = (e: Event) => dropAt.current((e as CustomEvent<dnd.DropDetail>).detail);
+    el.addEventListener("ff-drop", f);
+    return () => el.removeEventListener("ff-drop", f);
   }, []);
 
   // The render loop: draws only when something changed (or an animation is running).
@@ -86,6 +109,7 @@ export function Timeline() {
       reduceMotion: s.prefs.reduceMotion,
       tool: s.tool,
       mouseX: S.mouseX,
+      keep: filterActive(s.filter) ? (c) => matches(c, s.filter) : null,
     };
     draw(ctx, g, ds);
     S.dirty = S.fx.length > 0;
@@ -243,6 +267,8 @@ export function Timeline() {
     else if (d.kind === "move") {
       d.x = x;
       d.to = dropIndex(x);
+      // Dragged off the timeline onto a bin: light it up (dropping files the clip there).
+      dnd.hover(y < 0 || y > size.h || x < 0 || x > size.w ? e.clientX : null, e.clientY, toBin);
     } else if (d.kind === "trim") {
       const target = snap(frameOf(g, x));
       d.delta = d.side === "out" ? target - d.placed.end : target - d.placed.start;
@@ -256,7 +282,12 @@ export function Timeline() {
     S.drag = null;
     usePlay.getState().set({ scrubbing: false });
     if (!d) return;
-    if (d.kind === "move") {
+    if (d.kind === "move" && dnd.dropTargetAt(e.clientX, e.clientY)?.dataset.drop?.startsWith("bin:")) {
+      const ids = useApp.getState().sel.includes(d.id) ? useApp.getState().sel : [d.id];
+      const cs = ids.map((id) => ops.findClip(p, id)).filter((c): c is Clip => !!c);
+      dnd.drop({ kind: "clips", clips: cs, fromTimeline: true }, e.clientX, e.clientY, toBin);
+    } else if (d.kind === "move") {
+      dnd.hover(null);
       const before = new Map(L.filter((q) => q.item.kind === "clip").map((q) => [(q.item as { clip: Clip }).clip.id, q.start]));
       if (edit((q) => ops.moveTo(q, d.id, d.to), "Move clip")) st.current.fx.push({ kind: "ripple", at: performance.now(), from: before });
     } else if (d.kind === "trim" && d.delta !== 0) {
@@ -335,6 +366,9 @@ export function Timeline() {
         <button className={`btn small ${fightReel ? "on" : ""}`} onClick={() => run("fightReel")} title="Fight reel: play only fights (F)" aria-pressed={fightReel}>
           ✕ Fight reel
         </button>
+        <button className={`btn small ${showFilter || filterOn ? "on" : ""}`} onClick={() => setShowFilter(!showFilter)} title="Filter: dim clips that don't match a label, tag or note" aria-pressed={showFilter} data-testid="timeline-filter-toggle">
+          ⚲ Filter{filterOn ? " ●" : ""}
+        </button>
         <span className="sep" />
         <span className="tl-sug" data-testid="suggested-cuts" title="Clips the analysis suggests cutting (hatched red)">
           Suggested cuts: <b>{sug.clips.length}</b> · {hms(sug.ms)}
@@ -352,11 +386,12 @@ export function Timeline() {
           Fit
         </button>
       </div>
-      <div className="tl-canvas" ref={wrap} data-timeline>
+      {showFilter ? <FilterBar compact /> : null}
+      <div className="tl-canvas" ref={wrap} data-timeline data-drop="timeline">
         {!L.length ? (
           <div className="empty tl-empty">
-            <h3>Nothing on the timeline yet</h3>
-            <p>Add a recording and Firefight lays it out here, already split into fights, talk, quiet play and downtime. Nothing gets cut until you say so.</p>
+            <h3>Drop a recording here, or press Ctrl+I. Firefight will find the fights.</h3>
+            <p>It lays the recording out already split into fights, talk, quiet play and downtime. Nothing gets cut until you say so.</p>
             <div className="row">
               <button className="btn primary" onClick={() => run("import")}>
                 Add recordings… <kbd>Ctrl+I</kbd>

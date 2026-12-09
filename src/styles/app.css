@@ -582,3 +582,13 @@ details summary {
     box-shadow: 0 0 0 14px rgba(245, 196, 81, 0);
   }
 }
+
+/* Bin tabs wrap inside the panel so every bin stays visible and droppable. */
+.panel-bin {
+  overflow: hidden;
+}
+.panel-bin .tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+  row-gap: 2px;
+}

@@ -9,6 +9,7 @@ import { f2ms, timecode, type Clip, type Media, type Placed, type Project } from
 import { suggestion } from "../../edit/ops";
 import type { MediaRt } from "../../state/store";
 import { backend } from "../../backend";
+import { sheetFile } from "../thumbs";
 import { FX_MS, type Fx } from "../fx";
 import { firstVisible, frameOf, rows, rulerStep, xOf, type Geo } from "./geometry";
 
@@ -27,7 +28,12 @@ export interface DrawState {
   reduceMotion: boolean;
   tool: "select" | "razor";
   mouseX: number | null;
+  /** §7 filter: clips this returns false for are dimmed. */
+  keep?: ((c: Clip) => boolean) | null;
 }
+
+/** Opacity for the clip being drawn (dimmed when the filter doesn't match it). */
+let A = 1;
 
 const C = {
   bg: "#0e0e13",
@@ -69,7 +75,7 @@ const sheets = new Map<string, HTMLImageElement>();
 let onImage: (() => void) | null = null;
 export const setImageListener = (f: () => void) => (onImage = f);
 function sheet(key: string, n: number): HTMLImageElement | null {
-  const url = backend.cacheUrl(key, `thumbs_${String(n + 1).padStart(3, "0")}.jpg`);
+  const url = backend.cacheUrl(key, sheetFile(n));
   let im = sheets.get(url);
   if (!im) {
     im = new Image();
@@ -174,7 +180,11 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
       xb += st.drag.x;
     }
     if (xb < g.head - 2 || xa > W + 2) continue;
+    A = st.keep && !st.keep(c) ? 0.22 : 1;
+    ctx.globalAlpha = A;
     drawClip(ctx, g, st, c, m, xa, xb, R, hp);
+    ctx.globalAlpha = 1;
+    A = 1;
   }
 
   // Drop indicator while moving
@@ -301,9 +311,9 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
       const im = sheet(c.mediaKey, Math.floor(lo / per));
       if (!im) continue;
       const cell = lo % per;
-      ctx.globalAlpha = 0.78;
+      ctx.globalAlpha = 0.78 * A;
       ctx.drawImage(im, (cell % th.cols) * th.w, Math.floor(cell / th.cols) * th.h, th.w, th.h, tx, stripY, tw, stripH);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = A;
     }
   }
   // Label band + tint

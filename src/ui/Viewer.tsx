@@ -4,6 +4,7 @@ import { LABEL_INFO } from "../core/types";
 import { f2ms, fpsValue, ms2f, timecode } from "../edit/model";
 import { usePlay } from "../state/playhead";
 import { mediaOf, useApp } from "../state/store";
+import { makeSubclip } from "./Bin";
 import { clipAt, run } from "./commands";
 import * as engine from "./playback/engine";
 import { videoUrl } from "./playback/sources";
@@ -260,6 +261,9 @@ function Source() {
           </button>
           <button className="btn small" onClick={() => run("overwrite")} title="Overwrite at the playhead (.)">
             Overwrite <kbd>.</kbd>
+          </button>
+          <button className="btn small ghost" onClick={makeSubclip} title="Keep this in/out range as a subclip (goes into the open bin)" data-testid="make-subclip">
+            ✂ Subclip
           </button>
         </span>
       </div>

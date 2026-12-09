@@ -3,14 +3,16 @@
  * toasts and preferences. Edits go through `edit(op, label)`, so every change is one undo step.
  */
 import { create } from "zustand";
+import { NO_FILTER, type ClipFilter } from "../edit/filter";
 import { applyPreset } from "../analysis/presets";
 import { guessRoles, layoutKey } from "../analysis/roles";
 import { edgeProblem, safeEdge, type EdgeCtx } from "../analysis/edges";
-import { backend, type AppInfo, type AppSettings, type Job, type MediaView } from "../backend";
+import { backend, type AppInfo, type AppSettings, type Job, type MediaView, type RecentInfo } from "../backend";
 import type { AnalysisSettings, PresetId, Role, Segment } from "../core/types";
 import { commit, redo, replace, start, undo, type History } from "../edit/history";
 import { f2ms, fpsValue, hms, layout, ms2f, type Fps, type Media, type Project } from "../edit/model";
-import { addMediaClips, allClips, relabel, type Problem, type Safety as SafetyFn } from "../edit/ops";
+import { addMediaClips, allClips, relabel, runtimeMs, type Problem, type Safety as SafetyFn } from "../edit/ops";
+import { thumbAt } from "../ui/thumbs";
 import { newProject, parseProject, resolveRelative, serialise } from "../edit/projectfile";
 import { classifyIn, sendLanes, lanesLoaded, type Safety } from "./analysis";
 import { mergeKeymap, type Keymap } from "./keys";
@@ -31,7 +33,7 @@ export interface Toast {
 export type Dialog =
   | { kind: "tracks"; keys: string[] }
   | { kind: "auto"; text: string }
-  | { kind: "fightCut"; ids: string[]; ripple: boolean }
+  | { kind: "fightCut"; ids: string[]; ripple: boolean; range?: [number, number] }
   | { kind: "bulk"; bulk: import("../edit/ops").BulkKind; count: number; ms: number }
   | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" }
   | { kind: "export" }
@@ -50,7 +52,7 @@ export interface MediaRt {
   error?: string;
   safety?: Safety;
   analysing?: boolean;
-  /** Filmstrip: `sheets` JPEG sprite sheets (thumbs_001.jpg…) of cols×rows thumbnails at `times` (ms). */
+  /** Filmstrip: `sheets` JPEG sprite sheets (thumbs_000.jpg, thumbs_001.jpg…) of cols×rows thumbnails at `times` (ms). */
   thumbs?: { times: number[]; sheets: number; cols: number; rows: number; w: number; h: number };
 }
 
@@ -88,6 +90,8 @@ interface State {
   source: { key: string; inF: number | null; outF: number | null; frame: number } | null;
   monitor: "program" | "source";
   swipe: boolean;
+  /** §7: one filter for the bins (hide) and the timeline (dim). */
+  filter: ClipFilter;
   toasts: Toast[];
   dialog: Dialog | null;
   preview: { settings: AnalysisSettings; cutMs: number; cutCount: number } | null;
@@ -121,6 +125,7 @@ export const useApp = create<State>(() => ({
   source: null,
   monitor: "program",
   swipe: false,
+  filter: NO_FILTER,
   toasts: [],
   dialog: null,
   preview: null,
@@ -272,8 +277,29 @@ export async function openProjectDialog() {
 }
 
 function remember(path: string) {
-  const recent = [path, ...(get().settings.recent ?? []).filter((x) => x !== path)].slice(0, 8);
-  void saveSettings({ recent });
+  const s = get();
+  const recent = [path, ...(s.settings.recent ?? []).filter((x) => x !== path)].slice(0, 8);
+  const old = s.settings.recentInfo ?? {};
+  const info = s.h ? recentCard(s.h.present, s.media) : null;
+  const recentInfo = Object.fromEntries(recent.map((r) => [r, r === path && info && (info.strip.length || !old[r]) ? info : old[r]]).filter((x): x is [string, RecentInfo] => !!x[1]));
+  void saveSettings({ recent, recentInfo });
+}
+
+/** The start screen's card for a project: name, runtime, counts and a few frames from the cut (fights first). */
+export function recentCard(p: Project, media: Record<string, MediaRt>): RecentInfo {
+  const cs = allClips(p);
+  const pick = cs.filter((c) => c.label === "FIGHT").length >= 5 ? cs.filter((c) => c.label === "FIGHT") : cs;
+  const chosen = pick.length <= 5 ? pick : [0, 1, 2, 3, 4].map((k) => pick[Math.round((k * (pick.length - 1)) / 4)]!);
+  const strip: RecentInfo["strip"] = [];
+  for (const c of chosen) {
+    const th = media[c.mediaKey]?.thumbs;
+    const m = p.media.find((x) => x.key === c.mediaKey);
+    if (!th || !m || !th.times.length) continue;
+    const i = thumbAt(th.times, f2ms((c.inF + c.outF) / 2, m.fps));
+    const per = th.cols * th.rows;
+    strip.push({ key: c.mediaKey, sheet: Math.floor(i / per), cell: i % per, cols: th.cols, rows: th.rows });
+  }
+  return { name: p.name, at: Date.now(), runtimeMs: runtimeMs(p), clips: cs.length, fights: cs.filter((c) => c.label === "FIGHT").length, strip };
 }
 
 export async function save(as = false): Promise<boolean> {
@@ -338,8 +364,8 @@ export function restoreFrom(json: string) {
 export function mediaFromView(v: MediaView, remembered?: Record<string, Role[]>): Media {
   const fps: Fps = v.probe.video ? [v.probe.video.fpsNum, v.probe.video.fpsDen] : [60, 1];
   const tracks = v.probe.audio.map((a, i) => ({ index: i, codec: a.codec, channels: a.channels, title: a.title }));
-  const roles = guessRoles(tracks, remembered).roles;
-  return { key: v.key, contentId: v.contentId, path: v.path, name: v.name, durationMs: v.probe.durationMs, fps, width: v.probe.video?.width ?? 1920, height: v.probe.video?.height ?? 1080, container: v.probe.container, videoCodec: v.probe.video?.codec ?? null, tracks, roles, gains: tracks.map(() => 1), addedAt: Date.now() };
+  const g = guessRoles(tracks, remembered);
+  return { key: v.key, contentId: v.contentId, path: v.path, name: v.name, durationMs: v.probe.durationMs, fps, width: v.probe.video?.width ?? 1920, height: v.probe.video?.height ?? 1080, container: v.probe.container, videoCodec: v.probe.video?.codec ?? null, tracks, roles: g.roles, rolesHow: g.how, gains: tracks.map(() => 1), addedAt: Date.now() };
 }
 
 export async function importPaths(paths: string[]) {
@@ -361,7 +387,10 @@ export async function importPaths(paths: string[]) {
       const ms = added.map((v) => mediaFromView(v, get().settings.layouts));
       edit((p) => ({ ...p, media: [...p.media, ...ms] }), `Added ${ms.length} recording${ms.length === 1 ? "" : "s"}`);
       void backend.setOpenKeys(project().media.map((m) => m.key));
-      if (ms.some((m) => m.tracks.length > 1)) openDialog({ kind: "tracks", keys: ms.map((m) => m.key) });
+      // The Tracks dialog only for layouts Firefight hasn't been told to remember (§4).
+      const fresh = ms.filter((m) => m.tracks.length > 1 && m.rolesHow !== "remembered");
+      if (fresh.length) openDialog({ kind: "tracks", keys: fresh.map((m) => m.key) });
+      else if (ms.some((m) => m.rolesHow === "remembered")) toast("Used your remembered track layout. Change it any time from the recording's Tracks button.", "info", undefined, 5000);
       for (const v of added) void maybeAnalyse(v.key);
     }
     if (r.failed.length) toast(r.failed.map((f) => f.message).join(" "), "bad", undefined, 9000);
@@ -478,7 +507,7 @@ export async function previewSettings(s: AnalysisSettings) {
 export function setRoles(key: string, roles: Role[], rememberLayout: boolean) {
   const m = mediaOf(key);
   if (!m) return;
-  quiet((p) => ({ ...p, media: p.media.map((x) => (x.key === key ? { ...x, roles } : x)) }));
+  quiet((p) => ({ ...p, media: p.media.map((x) => (x.key === key ? { ...x, roles, rolesHow: "set" as const } : x)) }));
   if (rememberLayout) void saveSettings({ layouts: { ...(get().settings.layouts ?? {}), [layoutKey(m.tracks)]: roles } });
 }
 

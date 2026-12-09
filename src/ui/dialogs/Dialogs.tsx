@@ -6,8 +6,8 @@ import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms } from "../../edit/model";
 import * as ops from "../../edit/ops";
 import { ACTIONS, prettyKey, type Action } from "../../state/keys";
-import { closeDialog, edit, mediaOf, openDialog, project, restoreFrom, save, setSettings, toast, useApp } from "../../state/store";
-import { doRemove, run, runAuto, runBulk } from "../commands";
+import { closeDialog, edit, mediaOf, openDialog, project, restoreFrom, setSettings, toast, useApp } from "../../state/store";
+import { doRemove, doRemoveRange, run, runAuto, runBulk } from "../commands";
 import { ExportDialog } from "./Export";
 import { Modal } from "./Modal";
 import { SettingsDialog } from "./Settings";
@@ -86,7 +86,7 @@ export function Dialogs() {
         </Modal>
       );
     case "fightCut":
-      return <FightCut ids={d.ids} ripple={d.ripple} />;
+      return <FightCut ids={d.ids} ripple={d.ripple} range={d.range} />;
     case "help":
       return <Help />;
     case "palette":
@@ -159,10 +159,10 @@ export function Dialogs() {
   }
 }
 
-function FightCut({ ids, ripple }: { ids: string[]; ripple: boolean }) {
+function FightCut({ ids, ripple, range }: { ids: string[]; ripple: boolean; range?: [number, number] }) {
   const [dontAsk, setDontAsk] = useState(false);
   const p = project();
-  const fights = ids.filter((id) => ops.findClip(p, id)?.label === "FIGHT").length;
+  const fights = range ? ops.rangePlan(p, range[0], range[1]).fights : ids.filter((id) => ops.findClip(p, id)?.label === "FIGHT").length;
   return (
     <Modal
       title="Cut a fight?"
@@ -181,7 +181,8 @@ function FightCut({ ids, ripple }: { ids: string[]; ripple: boolean }) {
             onClick={() => {
               closeDialog();
               if (dontAsk) edit((q) => ({ ...q, dontAskFightRipple: true, log: [...q.log, { at: Date.now(), what: "Turned off the fight confirm for this project" }] }), "Stop asking about fights");
-              doRemove(ids, ripple, true);
+              if (range) doRemoveRange(range[0], range[1], true);
+              else doRemove(ids, ripple, true);
             }}
             data-testid="fight-go"
           >
@@ -237,7 +238,6 @@ function Palette() {
     { name: "Settings…", run: () => openDialog({ kind: "settings" }) },
     { name: "Backups…", run: () => openDialog({ kind: "backups" }) },
     { name: "Show jobs", run: () => useApp.setState({ jobsOpen: true }) },
-    { name: "Save as…", run: () => void save(true) },
   ];
   const list = useMemo(() => {
     const all = [...(Object.keys(ACTIONS) as Action[]).map((a) => ({ name: ACTIONS[a].name, run: () => run(a), key: km[a][0] })), ...extra];
@@ -474,7 +474,7 @@ function Rename({ what, id, value }: { what: "project" | "bin" | "tag" | "marker
         </>
       }
     >
-      <input type="text" value={v} data-autofocus style={{ width: "100%" }} maxLength={80} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ok()} aria-label="Name" />
+      <input type="text" value={v} data-autofocus style={{ width: "100%" }} maxLength={80} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ok()} aria-label="Name" data-testid="rename-input" />
     </Modal>
   );
 }

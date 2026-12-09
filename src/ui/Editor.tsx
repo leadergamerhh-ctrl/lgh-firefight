@@ -9,6 +9,73 @@ import { JobsDrawer } from "./Jobs";
 import { Logo } from "./Logo";
 import { Timeline } from "./timeline/Timeline";
 import { Viewer } from "./Viewer";
+import { prettyKey, type Action } from "../state/keys";
+
+/** File ▾: New, Open, Save, Save as, Export, Backups, back to the start screen. Keyboard: Enter/Space opens, arrows move. */
+function FileMenu() {
+  const [open, setOpen] = useState(false);
+  const km = useApp((s) => s.keymap);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("pointerdown", away);
+    box.current?.querySelector<HTMLButtonElement>(".menu-item")?.focus();
+    return () => window.removeEventListener("pointerdown", away);
+  }, [open]);
+  const items: { label: string; action?: Action; go: () => void }[] = [
+    { label: "New project", action: "newProject", go: () => run("newProject") },
+    { label: "Open project…", action: "openProject", go: () => run("openProject") },
+    { label: "Save", action: "save", go: () => run("save") },
+    { label: "Save as…", action: "saveAs", go: () => run("saveAs") },
+    { label: "Add recordings…", action: "import", go: () => run("import") },
+    { label: "Export…", action: "export", go: () => run("export") },
+    { label: "Backups…", go: () => openDialog({ kind: "backups" }) },
+    { label: "Close project (start screen)", go: () => void save().finally(() => useApp.setState({ screen: "start", swipe: false })) },
+  ];
+  return (
+    <div className="file-menu" ref={box}>
+      <button className={`btn small ghost ${open ? "on" : ""}`} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} data-testid="file-menu">
+        File ▾
+      </button>
+      {open ? (
+        <div
+          className="menu"
+          role="menu"
+          onKeyDown={(e) => {
+            const all = Array.from(box.current?.querySelectorAll<HTMLButtonElement>(".menu-item") ?? []);
+            const i = all.indexOf(document.activeElement as HTMLButtonElement);
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              e.stopPropagation();
+              all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+            } else if (e.key === "Escape") {
+              e.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        >
+          {items.map((x) => (
+            <button
+              key={x.label}
+              role="menuitem"
+              className="menu-item"
+              onClick={() => {
+                setOpen(false);
+                x.go();
+              }}
+            >
+              <span>{x.label}</span>
+              {x.action && km[x.action][0] ? <kbd>{prettyKey(km[x.action][0]!)}</kbd> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 const SIZES_KEY = "ff-panels";
 const load = (): { bin: number; insp: number; tl: number } => {
@@ -84,6 +151,7 @@ function TopBar() {
         <Logo size={22} spin={!!running} />
         <span>Firefight</span>
       </div>
+      <FileMenu />
       <button className="proj-name" onClick={() => openDialog({ kind: "rename", what: "project", value: name })} title={path ?? "Not saved yet"} data-testid="project-name">
         {name || "Untitled"}
       </button>

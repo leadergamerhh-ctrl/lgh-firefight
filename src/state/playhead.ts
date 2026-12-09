@@ -5,7 +5,7 @@ export interface PlayState {
   /** Sequence frame (program) */
   frame: number;
   playing: boolean;
-  /** J/K/L shuttle rate: −4…4, 1 = normal. */
+  /** J/K/L shuttle rate: −8…8 (0.25 while jogging with K held), 1 = normal. */
   rate: number;
   /** Fight reel: play only FIGHT clips. */
   fightReel: boolean;

@@ -6,7 +6,7 @@ import { hms, layout, ms2f, f2ms, type Clip, type Placed, type Project } from ".
 import * as ops from "../edit/ops";
 import type { Action } from "../state/keys";
 import { usePlay } from "../state/playhead";
-import { doRedo, doUndo, edit, fitZoom, mediaOf, nearestSafe, openDialog, project, safety, save, toast, useApp, importDialog } from "../state/store";
+import { doRedo, doUndo, edit, fitZoom, mediaOf, nearestSafe, openDialog, project, safety, save, toast, useApp, importDialog, newProjectAction, openProjectDialog } from "../state/store";
 import * as engine from "./playback/engine";
 import { fx } from "./fx";
 
@@ -63,6 +63,26 @@ export function removeClips(ids: string[], ripple: boolean) {
   const fights = ids.filter((id) => ops.findClip(p, id)?.label === "FIGHT");
   if (fights.length && !p.dontAskFightRipple) return openDialog({ kind: "fightCut", ids, ripple });
   doRemove(ids, ripple, fights.length > 0);
+}
+
+/** Shift+Delete with in/out marked: the marked range goes (fights inside still ask first). */
+export function removeRange(inF: number, outF: number) {
+  const p = project();
+  const plan = ops.rangePlan(p, inF, outF);
+  if (!plan.ids.length) return toast("Nothing between the in and out marks.");
+  if (plan.fights && !p.dontAskFightRipple) return openDialog({ kind: "fightCut", ids: [], ripple: true, range: [inF, outF] });
+  doRemoveRange(inF, outF, plan.fights > 0);
+}
+
+export function doRemoveRange(inF: number, outF: number, confirmFight: boolean) {
+  let n = 0;
+  const ok = rippleEdit((p) => {
+    const r = ops.removeRange(p, inF, outF, { ripple: true, confirmFight });
+    n = r.removed;
+    return r.p;
+  }, "Ripple delete in/out");
+  set({ sel: [], inF: null, outF: null });
+  if (ok) toast(`Removed the marked range (${n} clip${n === 1 ? "" : "s"}) to the Cut pile.`, "info", [{ label: "Undo", run: doUndo }]);
 }
 
 export function doRemove(ids: string[], ripple: boolean, confirmFight: boolean) {
@@ -244,6 +264,14 @@ export function run(a: Action) {
       return void importDialog();
     case "maximise":
       return set({ maximised: s.maximised ? null : (s.hoverPanel ?? "viewer") });
+    case "openProject":
+      return void openProjectDialog();
+    case "newProject": {
+      const p = s.h?.present;
+      if (p && !s.projectPath && (p.media.length || ops.allClips(p).length))
+        return openDialog({ kind: "confirm", title: "Start a new project?", body: `“${p.name || "Untitled"}” hasn't been saved to a file yet, so its autosave copy will be replaced. Use Save as first if you want to keep it.`, ok: "Start new project", run: newProjectAction });
+      return newProjectAction();
+    }
   }
   if (!s.h) return;
   const frame = usePlay.getState().frame;
@@ -276,6 +304,12 @@ export function run(a: Action) {
     case "markOut":
       if (sourceMode) return set({ source: { ...s.source!, outF: s.source!.frame + 1 } });
       return set({ outF: frame + 1, inF: s.inF !== null && s.inF > frame ? null : s.inF });
+    case "markClip": {
+      if (sourceMode) return set({ source: { ...s.source!, inF: 0, outF: null } });
+      const at = clipAt(frame);
+      if (!at) return toast("There's no clip under the playhead to mark.");
+      return set({ inF: at.placed.start, outF: at.placed.end });
+    }
     case "clearInOut":
       if (sourceMode) return set({ source: { ...s.source!, inF: null, outF: null } });
       return set({ inF: null, outF: null });
@@ -314,6 +348,7 @@ export function run(a: Action) {
     case "lift":
       return removeClips(targets(), false);
     case "rippleDelete":
+      if (s.inF !== null && s.outF !== null && s.outF > s.inF) return removeRange(s.inF, s.outF);
       return removeClips(targets(), true);
     case "moveLeft":
     case "moveRight": {
@@ -356,6 +391,8 @@ export function run(a: Action) {
       return doRedo();
     case "save":
       return void save().then((ok) => ok && toast("Saved.", "good", undefined, 2000));
+    case "saveAs":
+      return void save(true).then((ok) => ok && toast("Saved.", "good", undefined, 2000));
     case "nextSuggestion":
       return jumpSuggestion(1);
     case "prevSuggestion":
@@ -364,8 +401,15 @@ export function run(a: Action) {
       return jumpSuggestion(1, true);
     case "accept":
       return acceptTargets();
-    case "reject":
-      return rejectTargets();
+    case "reject": {
+      // Backspace rejects a suggestion; on a clip with no suggestion it lifts, like Delete.
+      const ids = targets();
+      const withSug = ids.filter((id) => {
+        const c = ops.findClip(s.h!.present, id);
+        return c && ops.suggestion(c) !== "none";
+      });
+      return withSug.length ? rejectTargets(withSug) : removeClips(ids, false);
+    }
     case "keepLock":
       return keepLock();
     case "trimAction":

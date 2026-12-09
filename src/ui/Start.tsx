@@ -2,13 +2,16 @@
 import { useEffect, useState } from "react";
 import { backend } from "../backend";
 import { importDialog, newProjectAction, openDialog, openProjectAt, openProjectDialog, restoreFrom, saveSettings, useApp } from "../state/store";
+import { hms } from "../edit/model";
 import { Logo } from "./Logo";
+import { sheetFile, spriteStyle } from "./thumbs";
 
 const NONE: never[] = [];
 
 export function Start() {
   const info = useApp((s) => s.info);
   const recent = useApp((s) => s.settings.recent) ?? NONE;
+  const infos = useApp((s) => s.settings.recentInfo);
   const [exists, setExists] = useState<boolean[]>([]);
   const [recovery, setRecovery] = useState<string | null>(null);
   useEffect(() => {
@@ -75,18 +78,41 @@ export function Start() {
         {recent.length ? (
           <div className="recent">
             <h3 className="sub">Recent</h3>
-            {recent.map((r, i) => (
-              <div key={r} className={`recent-row ${exists[i] === false ? "missing" : ""}`}>
-                <button className="recent-open" disabled={exists[i] === false} onClick={() => void openProjectAt(r)} title={r}>
-                  <b>{r.split(/[\\/]/).pop()!.replace(/\.firefight$/i, "")}</b>
-                  <span className="faint mono ellipsis">{r}</span>
-                </button>
-                {exists[i] === false ? <span className="chip bad">MISSING</span> : null}
-                <button className="btn small ghost" aria-label="Remove from recent" onClick={() => void saveSettings({ recent: recent.filter((x) => x !== r) })}>
-                  ✕
-                </button>
-              </div>
-            ))}
+            <div className="recent-cards">
+              {recent.map((r, i) => {
+                const info = infos?.[r];
+                const name = info?.name || r.split(/[\\/]/).pop()!.replace(/\.firefight$/i, "");
+                const missing = exists[i] === false;
+                return (
+                  <div key={r} className={`recent-card ${missing ? "missing" : ""}`} data-testid="recent-card">
+                    <button className="recent-open" disabled={missing} onClick={() => void openProjectAt(r)} title={r}>
+                      <div className="strip" aria-hidden>
+                        {info?.strip.length
+                          ? info.strip.map((t, k) => <span key={k} className="thumb" style={spriteStyle(backend.cacheUrl(t.key, sheetFile(t.sheet)), t.cell, t.cols, t.rows)} />)
+                          : [0, 1, 2, 3, 4].map((k) => <span key={k} className="thumb empty" />)}
+                      </div>
+                      <b className="ellipsis">{name}</b>
+                      <span className="faint mono ellipsis">
+                        {info ? `${hms(info.runtimeMs)} · ${info.clips} clips · ${info.fights} fights` : r}
+                      </span>
+                      {info ? <span className="faint ellipsis">Saved {new Date(info.at).toLocaleString()}</span> : null}
+                    </button>
+                    {missing ? <span className="chip bad">MISSING</span> : null}
+                    <button
+                      className="btn small ghost recent-x"
+                      aria-label="Remove from recent"
+                      onClick={() => {
+                        const rest = { ...(infos ?? {}) };
+                        delete rest[r];
+                        void saveSettings({ recent: recent.filter((x) => x !== r), recentInfo: rest });
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <p className="hint">Tip: OBS recordings with separate tracks (Game, Mic, Party) give the best results. A single mixed track works too.</p>

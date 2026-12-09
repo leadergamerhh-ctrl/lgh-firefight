@@ -390,12 +390,12 @@ export function togglePlay() {
   else play(1);
 }
 
-/** J / K / L shuttle: each press of L (or J) goes faster: 1×, 2×, 4×. */
+/** J / K / L shuttle: each press of L (or J) goes faster: 1×, 2×, 4×, 8×. */
 export function shuttle(dir: -1 | 0 | 1) {
   const st = usePlay.getState();
   if (dir === 0) return stop();
   const cur = st.playing ? st.rate : 0;
-  const next = Math.sign(cur) === dir ? Math.min(4, Math.abs(cur) * 2) * dir : dir;
+  const next = Math.sign(cur) === dir ? Math.min(8, Math.abs(cur) * 2) * dir : dir;
   play(next);
 }
 

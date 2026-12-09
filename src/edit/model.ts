@@ -31,6 +31,8 @@ export interface Media {
   videoCodec: string | null;
   tracks: MediaTrack[];
   roles: Role[];
+  /** Where the roles came from: a guess (track names, the usual OBS layout), a remembered layout, or Hayden. */
+  rolesHow?: "titles" | "layout" | "remembered" | "set";
   /** A lossless MP4 copy made for Premiere (MKV originals), written next to the original. */
   mp4Copy?: string | null;
   /** Track preview gains per track (0–1.5). */

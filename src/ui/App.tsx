@@ -4,6 +4,7 @@ import { backend } from "../backend";
 import { comboOf, matchAction } from "../state/keys";
 import { autosaveNow, boot, importPaths, useApp } from "../state/store";
 import { SwipeReview } from "../swipe/SwipeReview";
+import * as engine from "./playback/engine";
 import { repeatable, run } from "./commands";
 import { Dialogs } from "./dialogs/Dialogs";
 import { Editor } from "./Editor";
@@ -22,6 +23,13 @@ const typing = (t: EventTarget | null) => {
   }
   return false;
 };
+
+let holdingK = false;
+let jogging = false;
+function jog(dir: 1 | -1) {
+  jogging = true;
+  engine.play(0.25 * dir);
+}
 
 export function App() {
   const screen = useApp((s) => s.screen);
@@ -58,11 +66,34 @@ export function App() {
       const a = matchAction(s.keymap, comboOf(e));
       if (!a) return;
       e.preventDefault();
+      if (a === "pause") holdingK = true;
+      // K held + J / L: slow jog (quarter speed) while the key is down, like Premiere.
+      if (holdingK && (a === "reverse" || a === "forward")) {
+        if (!e.repeat) jog(a === "forward" ? 1 : -1);
+        return;
+      }
       if (e.repeat && !repeatable(a)) return;
       run(a);
     };
+    const up = (e: KeyboardEvent) => {
+      const a = matchAction(useApp.getState().keymap, comboOf(e));
+      if (a === "pause") holdingK = false;
+      if ((a === "reverse" || a === "forward") && jogging) {
+        jogging = false;
+        engine.stop();
+      }
+    };
+    const blur = () => {
+      holdingK = false;
+    };
     window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", h);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
   }, []);
 
   // Recordings dropped on the window.

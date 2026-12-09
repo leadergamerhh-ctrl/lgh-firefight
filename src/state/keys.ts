@@ -4,12 +4,12 @@
  */
 export type Action =
   | "play" | "reverse" | "pause" | "forward" | "frameBack" | "frameFwd" | "frameBack10" | "frameFwd10" | "prevEdit" | "nextEdit"
-  | "markIn" | "markOut" | "clearInOut" | "addEdit" | "toolSelect" | "toolRazor" | "rippleTrimStart" | "rippleTrimEnd"
+  | "markIn" | "markOut" | "markClip" | "clearInOut" | "addEdit" | "toolSelect" | "toolRazor" | "rippleTrimStart" | "rippleTrimEnd"
   | "lift" | "rippleDelete" | "moveLeft" | "moveRight" | "nudgeLeft" | "nudgeRight" | "selectAll" | "deselectAll"
   | "zoomIn" | "zoomOut" | "zoomFit" | "marker" | "undo" | "redo" | "save" | "palette"
   | "nextSuggestion" | "prevSuggestion" | "nextAuto" | "accept" | "reject" | "keepLock" | "trimAction" | "fightReel" | "swipe"
   | "tag1" | "tag2" | "tag3" | "tag4" | "tag5" | "tag6" | "tag7" | "tag8" | "insert" | "overwrite" | "snapping" | "maximise" | "help"
-  | "newBin" | "rename" | "import" | "export" | "autoRoughCut";
+  | "newBin" | "rename" | "import" | "export" | "autoRoughCut" | "newProject" | "openProject" | "saveAs";
 
 export interface ActionInfo {
   name: string;
@@ -30,7 +30,8 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   nextEdit: { name: "Next edit point", group: "Playback", keys: ["ArrowDown"] },
   markIn: { name: "Mark in", group: "Editing", keys: ["I"] },
   markOut: { name: "Mark out", group: "Editing", keys: ["O"] },
-  clearInOut: { name: "Clear in and out", group: "Editing", keys: ["X"] },
+  markClip: { name: "Mark the clip under the playhead", group: "Editing", keys: ["X"] },
+  clearInOut: { name: "Clear in and out", group: "Editing", keys: ["Ctrl+Shift+X"] },
   addEdit: { name: "Add edit (split at playhead)", group: "Editing", keys: ["Ctrl+K"] },
   toolSelect: { name: "Selection tool", group: "Editing", keys: ["V"] },
   toolRazor: { name: "Razor tool", group: "Editing", keys: ["C"] },
@@ -72,6 +73,9 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   undo: { name: "Undo", group: "App", keys: ["Ctrl+Z"] },
   redo: { name: "Redo", group: "App", keys: ["Ctrl+Shift+Z", "Ctrl+Y"] },
   save: { name: "Save", group: "App", keys: ["Ctrl+S"] },
+  saveAs: { name: "Save as…", group: "App", keys: ["Ctrl+Shift+S"] },
+  newProject: { name: "New project", group: "App", keys: ["Ctrl+Alt+N"] },
+  openProject: { name: "Open project…", group: "App", keys: ["Ctrl+O"] },
   palette: { name: "Command palette", group: "App", keys: ["Ctrl+P"] },
   maximise: { name: "Maximise the panel under the mouse", group: "App", keys: ["`"] },
   help: { name: "Keyboard shortcuts", group: "App", keys: ["?"] },

@@ -3,11 +3,16 @@
  * bins. Clip lists filter by label, tag and note text, can group by tag, and a whole bin can be sent to the timeline.
  */
 import { useMemo, useState } from "react";
-import { LABEL_INFO, LABELS, type Label } from "../core/types";
+import { LABEL_INFO, type Label } from "../core/types";
 import { f2ms, hms, layout, ms2f, type Clip, type Project, type Subclip } from "../edit/model";
 import * as ops from "../edit/ops";
 import { chips, edit, openDialog, toast, useApp, importDialog, doUndo } from "../state/store";
 import { scrollIntoView } from "./commands";
+import { backend } from "../backend";
+import { matches } from "../edit/filter";
+import { FilterBar } from "./FilterBar";
+import { sheetFile, spriteStyle, thumbAt } from "./thumbs";
+import { startDrag, useDrop, type DropDetail } from "./dnd";
 import * as engine from "./playback/engine";
 
 export function Bin() {
@@ -30,19 +35,7 @@ export function Bin() {
       </div>
       <div className="tabs" role="tablist">
         {bins.map((b) => (
-          <button
-            key={b.id}
-            role="tab"
-            aria-selected={tab === b.id}
-            className={`tab ${tab === b.id ? "on" : ""}`}
-            onClick={() => useApp.setState({ binTab: b.id })}
-            onDoubleClick={() => b.kind === "custom" && openDialog({ kind: "rename", what: "bin", id: b.id, value: b.name })}
-            data-testid={`bin-tab-${b.kind}`}
-          >
-            {b.name}
-            {b.kind === "cutpile" && p.cutPile.length ? <span className="count">{p.cutPile.length}</span> : null}
-            {b.kind === "selects" ? <span className="count">{selects(p).length || ""}</span> : null}
-          </button>
+          <BinTab key={b.id} b={b} on={tab === b.id} count={b.kind === "cutpile" ? p.cutPile.length : b.kind === "selects" ? selects(p).length : 0} />
         ))}
       </div>
       <div className="panel-body">
@@ -222,13 +215,81 @@ function LabelDot({ label }: { label: Label }) {
 
 // ------------------------------------------------------------------ Selects and Hayden's bins
 
+const dropsClipsOn = (binId: string) => (t: HTMLElement) => t.dataset.drop === "timeline" || (!!t.dataset.drop?.startsWith("bin:") && t.dataset.drop !== `bin:${binId}`);
+
+/** A drop on a bin: clips get filed into it, a dragged bin tab moves in front of it. */
+function onBinDrop(binId: string, d: DropDetail) {
+  const p = useApp.getState().h?.present;
+  const bin = p?.bins.find((b) => b.id === binId);
+  if (!p || !bin) return;
+  if (d.payload.kind === "bin") {
+    edit((q) => ops.moveBin(q, (d.payload as { id: string }).id, binId), "Move bin");
+    return;
+  }
+  const ids = d.payload.clips.map((c) => c.id);
+  if (edit((q) => ops.addToBin(q, binId, ids), `Add to ${bin.name}`)) toast(`Filed ${ids.length} clip${ids.length === 1 ? "" : "s"} in ${bin.name}.`, "good", [{ label: "Undo", run: doUndo }], 4000);
+}
+
+function BinTab({ b, on, count }: { b: Project["bins"][number]; on: boolean; count: number }) {
+  const droppable = b.kind === "custom" || b.kind === "selects";
+  const ref = useDrop<HTMLButtonElement>((d) => onBinDrop(b.id, d));
+  return (
+    <button
+      ref={droppable ? ref : undefined}
+      role="tab"
+      aria-selected={on}
+      className={`tab ${on ? "on" : ""}`}
+      onClick={() => useApp.setState({ binTab: b.id })}
+      onDoubleClick={() => b.kind === "custom" && openDialog({ kind: "rename", what: "bin", id: b.id, value: b.name })}
+      onPointerDown={b.kind === "custom" ? (e) => startDrag(e, () => ({ kind: "bin", id: b.id }), `▣ ${b.name}`, (t) => !!t.dataset.drop?.startsWith("bin:") && t.dataset.drop !== `bin:${b.id}` && t.dataset.binKind === "custom") : undefined}
+      onKeyDown={(e) => {
+        if (b.kind !== "custom" || !e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const p = useApp.getState().h!.present;
+        const custom = p.bins.filter((x) => x.kind === "custom");
+        const i = custom.findIndex((x) => x.id === b.id);
+        const before = e.key === "ArrowLeft" ? custom[i - 1]?.id : custom[i + 2]?.id ?? null;
+        if (e.key === "ArrowLeft" && !before) return;
+        edit((q) => ops.moveBin(q, b.id, before ?? null), "Move bin");
+      }}
+      data-testid={`bin-tab-${b.kind}`}
+      data-drop={droppable ? `bin:${b.id}` : undefined}
+      data-bin-kind={b.kind}
+      title={b.kind === "custom" ? "Drag to reorder (or Alt+← / Alt+→). Double-click or F2 to rename. Drop clips here to file them." : b.kind === "selects" ? "Drop clips here to tag them ★ Select" : undefined}
+    >
+      {b.name}
+      {count ? <span className="count">{count}</span> : null}
+    </button>
+  );
+}
+
+function readView(): "list" | "grid" {
+  try {
+    return localStorage.getItem("ff-bin-view") === "grid" ? "grid" : "list";
+  } catch {
+    return "list";
+  }
+}
+
+/** A filmstrip frame from the middle of a clip (no playback needed). */
+function Thumb({ c }: { c: Clip }) {
+  const rt = useApp((s) => s.media[c.mediaKey]);
+  const m = useApp((s) => s.h?.present.media.find((x) => x.key === c.mediaKey));
+  const th = rt?.thumbs;
+  if (!th || !m || !th.times.length) return <div className="thumb empty" style={{ ["--c" as string]: LABEL_INFO[c.label].color }} />;
+  const i = thumbAt(th.times, f2ms((c.inF + c.outF) / 2, m.fps));
+  const per = th.cols * th.rows;
+  return <div className="thumb" style={{ ...spriteStyle(backend.cacheUrl(c.mediaKey, sheetFile(Math.floor(i / per))), i % per, th.cols, th.rows), ["--c" as string]: LABEL_INFO[c.label].color }} />;
+}
+
 function ClipBin({ p, binId }: { p: Project; binId: string }) {
   const bin = p.bins.find((b) => b.id === binId);
   const sel = useApp((s) => s.sel);
-  const [labels, setLabels] = useState<Set<Label>>(new Set());
-  const [tag, setTag] = useState<number | null>(null);
-  const [q, setQ] = useState("");
+  const filter = useApp((s) => s.filter);
   const [group, setGroup] = useState(false);
+  const [view, setView] = useState<"list" | "grid">(readView);
+  const dropRef = useDrop<HTMLDivElement>((d) => onBinDrop(binId, d));
   const all = useMemo(() => {
     if (!bin) return [] as Clip[];
     if (bin.kind === "selects") return selects(p);
@@ -238,7 +299,7 @@ function ClipBin({ p, binId }: { p: Project; binId: string }) {
     return [...fromTimeline, ...fromSubs];
   }, [bin, p]);
   if (!bin) return null;
-  const shown = all.filter((c) => (!labels.size || labels.has(c.label)) && (tag === null || c.tags.includes(tag)) && (!q || c.note.toLowerCase().includes(q.toLowerCase()) || LABEL_INFO[c.label].name.toLowerCase().includes(q.toLowerCase())));
+  const shown = all.filter((c) => matches(c, filter));
   const L = layout(p);
   const startOf = (id: string) => L.find((x) => x.item.kind === "clip" && x.item.clip.id === id)?.start;
   const open = (c: Clip) => {
@@ -250,101 +311,123 @@ function ClipBin({ p, binId }: { p: Project; binId: string }) {
       scrollIntoView(f);
     } else useApp.setState({ source: { key: c.mediaKey, inF: c.inF, outF: c.outF, frame: c.inF }, monitor: "source" });
   };
+  const setViewMode = (v: "list" | "grid") => {
+    setView(v);
+    try {
+      localStorage.setItem("ff-bin-view", v);
+    } catch {
+      /* per-viewer convenience only */
+    }
+  };
+  const drag = (e: React.PointerEvent, c: Clip) => {
+    const picked = sel.includes(c.id) ? shown.filter((x) => sel.includes(x.id)) : [c];
+    startDrag(e, () => ({ kind: "clips", clips: picked, fromTimeline: false }), picked.length > 1 ? `${picked.length} clips` : `${LABEL_INFO[c.label].glyph} ${c.note || LABEL_INFO[c.label].name}`, dropsClipsOn(binId));
+  };
+  const removeBtn = (c: Clip) =>
+    bin.kind === "custom" ? (
+      <button
+        className="btn small ghost"
+        aria-label="Remove from bin"
+        title="Remove from this bin (the clip stays on the timeline)"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          edit((q2) => ({ ...q2, bins: q2.bins.map((b) => (b.id === bin.id ? { ...b, items: b.items.filter((i) => i !== c.id) } : b)) }), "Removed from bin");
+        }}
+      >
+        ✕
+      </button>
+    ) : null;
+  const tagDots = (c: Clip) =>
+    c.tags.map((t) => {
+      const d = p.tags.find((x) => x.id === t);
+      return d ? <span key={t} className="tag-dot" style={{ background: d.color }} title={d.name} /> : null;
+    });
   const row = (c: Clip) => {
     const m = p.media.find((x) => x.key === c.mediaKey);
+    const len = m ? hms(f2ms(c.outF - c.inF, m.fps)) : "";
+    const title = c.note || `${LABEL_INFO[c.label].name} · ${m?.name ?? ""}`;
+    if (view === "grid")
+      return (
+        <div key={c.id} className={`clip-card ${sel.includes(c.id) ? "on" : ""}`} onClick={() => open(c)} onPointerDown={(e) => drag(e, c)} data-testid="bin-clip" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && open(c)}>
+          <Thumb c={c} />
+          <div className="row">
+            <LabelDot label={c.label} />
+            <span className="ellipsis grow">
+              {c.starred ? <span style={{ color: "var(--gold)" }}>★ </span> : null}
+              {title}
+            </span>
+            {removeBtn(c)}
+          </div>
+          <div className="row">
+            {tagDots(c)}
+            <span className="grow" />
+            <span className="faint mono">{len}</span>
+          </div>
+        </div>
+      );
     return (
-      <div key={c.id} className={`clip-row ${sel.includes(c.id) ? "on" : ""}`} onClick={() => open(c)} data-testid="bin-clip">
+      <div key={c.id} className={`clip-row ${sel.includes(c.id) ? "on" : ""}`} onClick={() => open(c)} onPointerDown={(e) => drag(e, c)} data-testid="bin-clip" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && open(c)}>
         <LabelDot label={c.label} />
         <span className="ellipsis grow">
           {c.starred ? <span style={{ color: "var(--gold)" }}>★ </span> : null}
-          {c.note || `${LABEL_INFO[c.label].name} · ${m?.name ?? ""}`}
+          {title}
         </span>
-        {c.tags.map((t) => {
-          const d = p.tags.find((x) => x.id === t);
-          return d ? <span key={t} className="tag-dot" style={{ background: d.color }} title={d.name} /> : null;
-        })}
-        <span className="faint mono">{m ? hms(f2ms(c.outF - c.inF, m.fps)) : ""}</span>
-        {bin.kind === "custom" ? (
-          <button
-            className="btn small ghost"
-            aria-label="Remove from bin"
-            title="Remove from this bin (the clip stays on the timeline)"
-            onClick={(e) => {
-              e.stopPropagation();
-              edit((q2) => ({ ...q2, bins: q2.bins.map((b) => (b.id === bin.id ? { ...b, items: b.items.filter((i) => i !== c.id) } : b)) }), "Removed from bin");
-            }}
-          >
-            ✕
-          </button>
-        ) : null}
+        {tagDots(c)}
+        <span className="faint mono">{len}</span>
+        {removeBtn(c)}
       </div>
     );
   };
-  const groups = group
-    ? [...p.tags.map((t) => ({ name: t.name, color: t.color, items: shown.filter((c) => c.tags.includes(t.id)) })), { name: "No tag", color: "#3a3a48", items: shown.filter((c) => !c.tags.length) }].filter((g) => g.items.length)
-    : [{ name: "", color: "", items: shown }];
+  const groups = group ? ops.storyGroups(p.tags, shown).map((g) => ({ name: g.tag?.name ?? "No tag", color: g.tag?.color ?? "#3a3a48", items: g.items })) : [{ name: "", color: "", items: shown }];
+  const sendable = groups.flatMap((g) => g.items);
   return (
-    <div className="list">
-      <div className="filters">
-        <input type="search" placeholder="Search notes…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search notes" />
-        <div className="row wrap">
-          {LABELS.map((l) => (
-            <button
-              key={l}
-              className={`chip-btn ${labels.has(l) ? "on" : ""}`}
-              style={{ ["--c" as string]: LABEL_INFO[l].color }}
-              onClick={() => {
-                const n = new Set(labels);
-                if (n.has(l)) n.delete(l);
-                else n.add(l);
-                setLabels(n);
-              }}
-              aria-pressed={labels.has(l)}
-            >
-              {LABEL_INFO[l].glyph} {LABEL_INFO[l].name}
-            </button>
-          ))}
-        </div>
-        <div className="row wrap">
-          <select value={tag ?? ""} onChange={(e) => setTag(e.target.value ? Number(e.target.value) : null)} aria-label="Filter by tag">
-            <option value="">Any tag</option>
-            {p.tags.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <label className="row">
-            <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Group by tag
-          </label>
-          <span className="grow" />
-          <button
-            className="btn small"
-            disabled={!shown.length}
-            onClick={() => {
-              edit((q2) => ops.appendClips(q2, shown), "Send bin to timeline");
-              toast(`Sent ${shown.length} clip${shown.length === 1 ? "" : "s"} to the end of the timeline.`, "good", [{ label: "Undo", run: doUndo }]);
-            }}
-            title="Copies these clips to the end of the timeline"
-          >
-            Send to timeline
+    <div className="list" ref={dropRef} data-drop={`bin:${binId}`} data-bin-kind={bin.kind}>
+      <FilterBar />
+      <div className="row wrap bin-tools">
+        <label className="row">
+          <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} data-testid="group-by-tag" /> Group by tag
+        </label>
+        <div className="seg-btns" role="group" aria-label="View">
+          <button className={`btn small ${view === "list" ? "on" : ""}`} aria-pressed={view === "list"} onClick={() => setViewMode("list")} title="List view">
+            ☰
+          </button>
+          <button className={`btn small ${view === "grid" ? "on" : ""}`} aria-pressed={view === "grid"} onClick={() => setViewMode("grid")} title="Grid view (large thumbnails)" data-testid="bin-grid">
+            ▦
           </button>
         </div>
+        <span className="grow" />
+        <button
+          className="btn small"
+          disabled={!sendable.length}
+          onClick={() => {
+            edit((q2) => ops.appendClips(q2, sendable), "Send bin to timeline");
+            toast(`Sent ${sendable.length} clip${sendable.length === 1 ? "" : "s"} to the end of the timeline${group ? ", in tag order" : ""}.`, "good", [{ label: "Undo", run: doUndo }]);
+          }}
+          title="Copies these clips to the end of the timeline, in the order shown"
+          data-testid="send-to-timeline"
+        >
+          Send to timeline
+        </button>
       </div>
       {!all.length ? (
         <div className="empty">
           <h3>{bin.kind === "selects" ? "No selects yet" : "This bin is empty"}</h3>
-          <p>{bin.kind === "selects" ? "Star a clip (swipe up in Swipe review, or right-click → Star) or give it the ★ Select tag (key 1) and it shows up here." : "Select clips on the timeline and use “Add to bin” in the Inspector, or make a subclip in the Source monitor."}</p>
+          <p>{bin.kind === "selects" ? "Star a clip (swipe up in Swipe review, or right-click → Star), give it the ★ Select tag (key 1), or drag it here." : "Drag clips here from the timeline, use “Add to bin” in the Inspector, or make a subclip in the Source monitor."}</p>
+        </div>
+      ) : all.length && !shown.length ? (
+        <div className="empty">
+          <p>Nothing here matches the filter.</p>
         </div>
       ) : null}
       {groups.map((g) => (
-        <div key={g.name || "all"}>
+        <div key={g.name || "all"} className={view === "grid" ? "clip-grid-wrap" : undefined}>
           {g.name ? (
             <div className="group-head">
               <span className="tag-dot" style={{ background: g.color }} /> {g.name} <span className="faint">{g.items.length}</span>
             </div>
           ) : null}
-          {g.items.map(row)}
+          <div className={view === "grid" ? "clip-grid" : undefined}>{g.items.map(row)}</div>
         </div>
       ))}
     </div>

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Label } from "../core/types";
 import { commit, redo, start, undo } from "./history";
 import { hms, layout, seqLength, timecode } from "./model";
+import * as ops from "./ops";
 import { accept, allClips, applyAuto, applyBulk, autoText, insertAt, moveClip, nudge, planAuto, razor, reject, relabel, remove, restore, rippleTrim, suggestion, trimToAction } from "./ops";
 import { projectWith, seg } from "./testkit";
 
@@ -201,6 +202,97 @@ describe("properties (fast-check)", () => {
         const before = new Map(allClips(p).map((c) => [c.id, c]));
         const q = applyAuto(p);
         return [...mine].every((id) => allClips(q).find((c) => c.id === id) === before.get(id));
+      }),
+    );
+  });
+});
+
+describe("ripple delete of a marked in/out range (Shift+Delete with I/O set)", () => {
+  const p = projectWith([seg(0, 10_000, "QUIET"), seg(10_000, 20_000, "DOWNTIME"), seg(20_000, 30_000, "FIGHT")]);
+  it("splits at both marks and removes exactly the frames between, rippling", () => {
+    const r = ops.removeRange(p, 300, 900, { ripple: true });
+    expect(r.removed).toBe(2);
+    expect(seqLength(r.p)).toBe(seqLength(p) - 600);
+    const cs = ops.allClips(r.p);
+    expect(cs.map((c) => [c.inF, c.outF])).toEqual([[0, 300], [900, 1200], [1200, 1800]]);
+    expect(r.p.cutPile.map((e) => [e.clip.inF, e.clip.outF])).toEqual([[300, 600], [600, 900]]);
+  });
+  it("won't take part of a fight without Hayden's confirm, and changes nothing then", () => {
+    const r = ops.removeRange(p, 1000, 1500, { ripple: true });
+    expect(r.removed).toBe(0);
+    expect(r.p).toBe(p);
+    expect(ops.rangePlan(p, 1000, 1500).fights).toBe(1);
+    const ok = ops.removeRange(p, 1000, 1500, { ripple: true, confirmFight: true });
+    expect(ok.removed).toBe(2);
+    expect(ok.p.cutPile.some((e) => e.clip.label === "FIGHT" && e.clip.inF === 1200 && e.clip.outF === 1500)).toBe(true);
+  });
+  it("does nothing for an empty or reversed range", () => {
+    expect(ops.removeRange(p, 500, 500, { ripple: true }).p).toBe(p);
+    expect(ops.removeRange(p, 900, 300, { ripple: true }).p).toBe(p);
+  });
+});
+
+describe("bins: file, reorder, drop back onto the timeline", () => {
+  const withBins = () => {
+    const p = projectWith([seg(0, 10_000, "QUIET"), seg(10_000, 20_000, "FIGHT"), seg(20_000, 30_000, "TALK")]);
+    const builtIn = [
+      { id: "recordings", name: "Recordings", kind: "recordings" as const, items: [] },
+      { id: "selects", name: "Selects ★", kind: "selects" as const, items: [] },
+      { id: "cutpile", name: "Cut pile", kind: "cutpile" as const, items: [] },
+    ];
+    return { ...p, bins: [...builtIn, { id: "a", name: "A", kind: "custom" as const, items: [] }, { id: "b", name: "B", kind: "custom" as const, items: [] }] };
+  };
+  it("adds references once, and Selects takes clips by tagging them ★", () => {
+    const p = withBins();
+    const ids = ops.allClips(p).map((c) => c.id);
+    const q = ops.addToBin(ops.addToBin(p, "a", ids.slice(0, 2)), "a", ids.slice(1));
+    expect(q.bins.find((b) => b.id === "a")!.items).toEqual(ids);
+    expect(ops.allClips(ops.addToBin(p, "selects", [ids[0]!]))[0]!.tags).toContain(1);
+    expect(ops.addToBin(p, "cutpile", ids)).toBe(p);
+  });
+  it("reorders only Hayden's bins, after the built-in ones", () => {
+    const p = withBins();
+    const q = ops.moveBin(p, "b", "a");
+    expect(q.bins.filter((b) => b.kind === "custom").map((b) => b.id)).toEqual(["b", "a"]);
+    expect(q.bins.slice(0, p.bins.length - 2).map((b) => b.kind)).toEqual(p.bins.slice(0, p.bins.length - 2).map((b) => b.kind));
+    const first = p.bins[0]!.id;
+    expect(ops.moveBin(q, "a", first).bins.filter((b) => b.kind === "custom").map((b) => b.id)).toEqual(["a", "b"]);
+    expect(ops.moveBin(p, first, null)).toBe(p);
+  });
+  it("drops clips at the nearest edit point and ripples the rest", () => {
+    const p = withBins();
+    const [a, , c] = ops.allClips(p);
+    const q = ops.insertClipsAt(p, [c!], 610);
+    const cs = ops.allClips(q);
+    expect(cs).toHaveLength(4);
+    expect(cs[1]!.label).toBe("TALK");
+    expect(cs[1]!.id).not.toBe(c!.id);
+    expect(seqLength(q)).toBe(seqLength(p) + 600);
+    expect(ops.insertClipsAt(p, [a!], 10).seq.items[0]!.kind).toBe("clip");
+  });
+});
+
+describe("Group by tag (story order)", () => {
+  const T = [1, 2, 3, 4, 5, 6, 7, 8].map((id) => ({ id, name: `t${id}`, color: "#fff" }));
+  it("puts Hook first and Ending last, every clip exactly once, order kept inside groups", () => {
+    const cs = [
+      { id: "end", tags: [7, 2] },
+      { id: "funny", tags: [2] },
+      { id: "none", tags: [] as number[] },
+      { id: "hook", tags: [3, 6] },
+      { id: "sel", tags: [1] },
+      { id: "funny2", tags: [2] },
+    ];
+    const g = ops.storyGroups(T, cs);
+    expect(g.map((x) => x.tag?.id ?? null)).toEqual([6, 1, 2, null, 7]);
+    expect(g.flatMap((x) => x.items.map((c) => c.id))).toEqual(["hook", "sel", "funny", "funny2", "none", "end"]);
+  });
+  it("is a partition for any tagging (property)", () => {
+    fc.assert(
+      fc.property(fc.array(fc.array(fc.integer({ min: 1, max: 8 }), { maxLength: 3 }), { maxLength: 30 }), (tagss) => {
+        const cs = tagss.map((tags, i) => ({ id: String(i), tags }));
+        const out = ops.storyGroups(T, cs).flatMap((x) => x.items.map((c) => c.id));
+        return out.length === cs.length && new Set(out).size === cs.length;
       }),
     );
   });
