@@ -1,0 +1,27 @@
+# Premiere import check (one time, about 2 minutes)
+
+Firefight's Premiere export is tested automatically against the XML format. Every export is also checked before it
+is written, and the tests read it back. What only you can confirm is that **your** copy of Premiere Pro opens it the
+way it should. Do this once with a real recording, and again if Premiere has a major update.
+
+1. **Export.** In Firefight, open a project with one real OBS recording (MKV is fine), do a quick Auto rough cut
+   (`Ctrl+Shift+R`), then press `Ctrl+E` → **Premiere Pro** → **Export**. If it's an MKV, say **yes** to the MP4
+   copy. Note how long the timeline is: the runtime is shown top right.
+2. **Import.** In Premiere: **File → Import…**, pick the `.xml` file. A bin appears with a sequence named after your
+   project. Open the sequence.
+3. **Check the tracks.**
+   - V1 has your clips, in the same order as Firefight's timeline.
+   - **A1 = Game, A2 = Mic, A3 = Party** (only the tracks your recording has). Solo each one: it should be that
+     sound alone, not the full mix.
+   - The sequence length matches the runtime from step 1, give or take a frame.
+4. **Check sync and cuts.** Play across three or four edits.
+   - Voices line up with lips and the crosshair. Shots line up with the muzzle flash.
+   - No cut lands mid-word or on a shot.
+   - Clip colours match Firefight's labels. Fights are Mango, so they look orange-yellow.
+5. **Check markers and media.**
+   - Any notes you added appear as markers.
+   - Right-click a clip → **Reveal in Project**. Its media points at your original recording, or at the MP4 copy
+     next to it, never at anything in Firefight's cache.
+
+**All good?** Then you're done; tell Claude "Premiere check passed".
+**Something off?** Note the step number and what you saw (a screenshot helps), and Firefight will be fixed to match.

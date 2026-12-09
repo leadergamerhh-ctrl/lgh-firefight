@@ -2,13 +2,26 @@
 //!
 //! Windows: %LOCALAPPDATA%\LGH Firefight\{cache,backups,recovery,settings.json}. Elsewhere the platform's local data
 //! dir. `FIREFIGHT_HOME` overrides the root (tests and the CLI use a temporary folder).
-use std::path::PathBuf;
+//!
+//! Portable copy: when a file named `portable` sits next to Firefight.exe, everything lives in a `Firefight data`
+//! folder beside the exe instead (so the whole app can run from a USB stick or another drive).
+use std::path::{Path, PathBuf};
 
 pub fn root() -> PathBuf {
     if let Ok(p) = std::env::var("FIREFIGHT_HOME") {
         return PathBuf::from(p);
     }
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        if let Some(r) = portable_root(&dir) {
+            return r;
+        }
+    }
     dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("LGH Firefight")
+}
+
+/// The data folder for a portable copy whose exe is in `exe_dir`, if it has the `portable` marker file.
+pub fn portable_root(exe_dir: &Path) -> Option<PathBuf> {
+    exe_dir.join("portable").is_file().then(|| exe_dir.join("Firefight data"))
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -127,6 +140,13 @@ pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn portable_copy_keeps_data_beside_the_exe_only_with_the_marker() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(portable_root(d.path()), None);
+        std::fs::write(d.path().join("portable"), "").unwrap();
+        assert_eq!(portable_root(d.path()), Some(d.path().join("Firefight data")));
+    }
     #[test]
     fn refuses_to_delete_outside_own_folders() {
         let home = tempfile::tempdir().unwrap();

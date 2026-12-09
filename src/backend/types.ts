@@ -57,6 +57,9 @@ export interface AppInfo {
   crashed: { project: string | null; startedMs: number } | null;
   recovery: boolean;
   platform: string;
+  /** GUI smoke tests only (FIREFIGHT_TEST_PICK / FIREFIGHT_TEST_SAVE_DIR): stand-ins for the native pickers. */
+  testPick?: string[] | null;
+  testSaveDir?: string | null;
 }
 
 export interface Backup {

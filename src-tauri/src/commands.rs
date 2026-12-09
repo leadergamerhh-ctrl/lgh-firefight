@@ -43,6 +43,10 @@ pub struct AppInfo {
     crashed: Option<project::Session>,
     recovery: bool,
     platform: String,
+    /// GUI smoke tests only (scripts/gui_smoke.py): the native file pickers can't be driven by WebDriver, so these
+    /// env vars stand in for them. Unset in normal use.
+    test_pick: Option<Vec<PathBuf>>,
+    test_save_dir: Option<PathBuf>,
 }
 
 #[tauri::command]
@@ -58,6 +62,8 @@ pub fn app_info(st: State<'_, AppState>) -> AppInfo {
         crashed: st.crashed.lock().take(),
         recovery: project::recovery_file().exists(),
         platform: std::env::consts::OS.into(),
+        test_pick: std::env::var_os("FIREFIGHT_TEST_PICK").map(|v| std::env::split_paths(&v).collect()),
+        test_save_dir: std::env::var_os("FIREFIGHT_TEST_SAVE_DIR").map(PathBuf::from),
     }
 }
 

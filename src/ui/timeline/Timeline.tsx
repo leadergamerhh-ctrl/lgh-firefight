@@ -29,6 +29,10 @@ interface Menu {
 
 const toBin = (t: HTMLElement) => !!t.dataset.drop?.startsWith("bin:");
 
+
+/** Mock builds only: every draw's cost in ms, read by the performance test (tests/e2e/perf.spec.ts). */
+const DRAW_MS: number[] | null = import.meta.env.MODE === "mock" ? ((window as unknown as { __ffDrawMs: number[] }).__ffDrawMs = []) : null;
+
 export function Timeline() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -111,7 +115,12 @@ export function Timeline() {
       mouseX: S.mouseX,
       keep: filterActive(s.filter) ? (c) => matches(c, s.filter) : null,
     };
+    const t0 = performance.now();
     draw(ctx, g, ds);
+    if (DRAW_MS) {
+      DRAW_MS.push(performance.now() - t0);
+      (window as unknown as { __ffDrawEnd: number }).__ffDrawEnd = performance.now();
+    }
     S.dirty = S.fx.length > 0;
   };
   const kick = () => {

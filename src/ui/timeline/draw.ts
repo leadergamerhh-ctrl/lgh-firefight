@@ -281,6 +281,30 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
   const sug = suggestion(c);
   const rt = st.media[c.mediaKey];
 
+  // Level of detail: a clip a few pixels wide (zoomed far out on a long edit) is a solid label-coloured bar and
+  // three lane bars — no rounded paths, clipping, text or waveform loops. Keeps 1,000+ visible clips inside a frame.
+  if (w < 8) {
+    const y = R.v1;
+    const roles = m?.roles ?? [];
+    ctx.fillStyle = info.color;
+    ctx.fillRect(x, y, w, g.v1);
+    if (sug === "cut") {
+      ctx.fillStyle = "rgba(255,59,74,0.55)";
+      ctx.fillRect(x, y + g.v1 * 0.5, w, g.v1 * 0.5);
+    }
+    if (sel) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y - 3, w, 3);
+    }
+    ctx.fillStyle = roles.includes("game") || roles.includes("mix") ? "#2a2a38" : "#18181f";
+    ctx.fillRect(x, R.a1, w, g.a);
+    ctx.fillStyle = roles.includes("mic") ? "#1f3a44" : "#18181f";
+    ctx.fillRect(x, R.a2, w, g.a);
+    ctx.fillStyle = roles.includes("party") ? "#2a2a38" : "#18181f";
+    ctx.fillRect(x, R.a3, w, g.a);
+    return;
+  }
+
   // V1 body
   const y = R.v1;
   const h = g.v1;

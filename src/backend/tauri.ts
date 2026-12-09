@@ -63,6 +63,8 @@ export function tauriBackend(): Backend {
     cacheUrl: (key, file) => `${base}/c/${key}/${encodeURIComponent(file)}`,
     sourceUrl: (key) => `${base}/s/${key}`,
     async pickMedia() {
+      const t = (await ready).testPick;
+      if (t) return t;
       const r = await open({ multiple: true, title: "Add recordings", filters: [{ name: "Recordings", extensions: MEDIA_EXTS }] });
       return r === null ? null : Array.isArray(r) ? r : [r];
     },
@@ -75,6 +77,11 @@ export function tauriBackend(): Backend {
       return typeof r === "string" ? r : null;
     },
     async saveAs(o) {
+      const dir = (await ready).testSaveDir;
+      if (dir) {
+        const name = o.defaultPath?.split(/[\\/]/).pop() || "Firefight";
+        return `${dir}/${name.toLowerCase().endsWith(`.${o.ext}`) ? name : `${name}.${o.ext}`}`;
+      }
       const r = await save({ title: o.title, defaultPath: o.defaultPath, filters: [{ name: o.name, extensions: [o.ext] }] });
       return r ?? null;
     },
