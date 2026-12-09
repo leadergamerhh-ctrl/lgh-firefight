@@ -13,7 +13,7 @@ pub struct Tools {
     pub version: String,
 }
 
-fn locate(name: &str) -> PathBuf {
+pub fn locate(name: &str) -> PathBuf {
     let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     if let Ok(d) = std::env::var("FIREFIGHT_FFMPEG_DIR") {
         return PathBuf::from(d).join(&exe);

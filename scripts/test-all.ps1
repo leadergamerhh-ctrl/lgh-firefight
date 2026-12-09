@@ -16,7 +16,10 @@ function Step($name, [scriptblock]$cmd) {
 $side = "src-tauri\binaries\ffmpeg-x86_64-pc-windows-msvc.exe"
 if (-not (Test-Path $side)) { & powershell -ExecutionPolicy Bypass -File scripts\fetch-ffmpeg.ps1 }
 $env:FFMPEG = (Resolve-Path $side).Path
+if (-not (Test-Path "src-tauri\binaries\whisper-cpu-x86_64-pc-windows-msvc.exe")) { & powershell -ExecutionPolicy Bypass -File scripts\build-whisper.ps1 -AllowNoVulkan }
+if (-not (Test-Path "src-tauri\resources\models\ggml-small.en-q5_1.bin")) { & powershell -ExecutionPolicy Bypass -File scripts\fetch-models.ps1 }
 if (-not (Test-Path "fixtures\media\ff-h264-4trk.mp4")) { & powershell -ExecutionPolicy Bypass -File scripts\make-fixtures.ps1 }
+if (-not (Test-Path "fixtures\media\ff-callout.mp4")) { node scripts/make-speech-fixture.mjs --out fixtures/media }
 function HashMedia { Get-ChildItem fixtures\media -File | Where-Object { $_.Extension -in ".mp4", ".mkv" } | Sort-Object Name | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)" } }
 $before = HashMedia
 
@@ -28,6 +31,7 @@ if ($Quick) {
 } else {
   Step "Rust tests (incl. real FFmpeg pipeline + safety audit)" { cargo test --manifest-path src-tauri/Cargo.toml }
   Step "Real pipeline on the fixtures" { powershell -ExecutionPolicy Bypass -File scripts\pipeline-truth.ps1 }
+  Step "Callout: real transcription vs ground truth (WER, word times, fight)" { node scripts/callout-truth.mjs }
   Step "Ground truth, Auto rough cut, XML round trip" { npm run --silent test:truth }
   Step "Mock build for UI tests" { npm run --silent build:mock }
   if (Test-Path "fixtures\mock-public\mock-media\index.json") {

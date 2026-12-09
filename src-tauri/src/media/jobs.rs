@@ -1,4 +1,4 @@
-//! The background job queue. Priorities: playable > export remux > audio > analysis > render > proxy. At most two
+//! The background job queue. Priorities: playable > export remux > audio > analysis > render > speech > proxy. At most two
 //! jobs run at once and at most one heavy video job (proxy or render). Jobs report progress with measured speed
 //! ("×14 real time") and an ETA; they can be paused, resumed and cancelled; unfinished jobs are written to disk
 //! and restarted when the app starts again (the proxy resumes from its last finished chunk).
@@ -18,6 +18,8 @@ pub enum Kind {
     Audio,
     Analysis,
     Render,
+    /// Callout: speech to text for the voice tracks (after analysis, before the proxy).
+    Transcribe,
     Proxy,
 }
 impl Kind {
@@ -28,7 +30,8 @@ impl Kind {
             Kind::Audio => 2,
             Kind::Analysis => 3,
             Kind::Render => 4,
-            Kind::Proxy => 5,
+            Kind::Transcribe => 5,
+            Kind::Proxy => 6,
         }
     }
     fn heavy(self) -> bool {
@@ -76,6 +79,7 @@ pub struct Ctx {
     note: Arc<dyn Fn(Option<String>) + Send + Sync>,
     hold: Arc<dyn Fn(Kind) -> Option<String> + Send + Sync>,
     result: Arc<dyn Fn(String) + Send + Sync>,
+    info: Arc<dyn Fn(String) + Send + Sync>,
     kind: Kind,
 }
 impl Ctx {
@@ -87,6 +91,10 @@ impl Ctx {
     }
     pub fn set_result(&self, s: String) {
         (self.result)(s)
+    }
+    /// A plain-English line shown under the job while it runs (does not change its status).
+    pub fn info(&self, s: String) {
+        (self.info)(s)
     }
     /// Between chunks: waits while the job should hold (Hayden is playing and the CPU is busy, disk nearly full).
     pub fn wait_if_held(&self) -> Result<(), RunError> {
@@ -136,6 +144,8 @@ pub struct Queue {
     pub playing: AtomicBool,
     pub cpu_pct: AtomicU32,
     pub low_disk: AtomicBool,
+    /// Callout setting "Pause while I'm playing video" (on by default).
+    pub speech_waits_for_playback: AtomicBool,
     persist: Option<std::path::PathBuf>,
 }
 
@@ -152,6 +162,7 @@ impl Queue {
             playing: AtomicBool::new(false),
             cpu_pct: AtomicU32::new(0),
             low_disk: AtomicBool::new(false),
+            speech_waits_for_playback: AtomicBool::new(true),
             persist,
         });
         if let Some(p) = &q.persist {
@@ -222,15 +233,17 @@ impl Queue {
     }
 
     fn deps_done(st: &State, j: &Job) -> Result<bool, String> {
-        if j.kind != Kind::Analysis {
-            return Ok(true);
-        }
-        match st.jobs.iter().filter(|a| a.kind == Kind::Audio && a.key == j.key).last() {
+        let (dep, what) = match j.kind {
+            Kind::Analysis => (Kind::Audio, "the audio tracks couldn't be read"),
+            Kind::Transcribe => (Kind::Analysis, "the recording couldn't be analysed"),
+            _ => return Ok(true),
+        };
+        match st.jobs.iter().filter(|a| a.kind == dep && a.key == j.key).last() {
             None => Ok(true),
             Some(a) => match &a.status {
                 Status::Done => Ok(true),
-                Status::Failed(e) => Err(format!("the audio tracks couldn't be read: {e}")),
-                Status::Cancelled => Err("the audio step was cancelled".into()),
+                Status::Failed(e) => Err(format!("{what}: {e}")),
+                Status::Cancelled => Err(format!("{what} (cancelled)")),
                 _ => Ok(false),
             },
         }
@@ -337,7 +350,18 @@ impl Queue {
                     }
                 }) as Arc<dyn Fn(String) + Send + Sync>
             };
-            let ctx = Ctx { cancel: cancel.clone(), progress, note, hold, result, kind: job.kind };
+            let info = {
+                let me = me.clone();
+                let id = id.clone();
+                Arc::new(move |r: String| {
+                    let mut st = me.st.lock();
+                    if let Some(j) = st.jobs.iter_mut().find(|j| j.id == id) {
+                        j.note = Some(r);
+                    }
+                    me.emit_now(&st);
+                }) as Arc<dyn Fn(String) + Send + Sync>
+            };
+            let ctx = Ctx { cancel: cancel.clone(), progress, note, hold, result, info, kind: job.kind };
             let r = (self.runner)(&job, &ctx);
             let mut st = self.st.lock();
             st.running.remove(&id);
@@ -359,8 +383,11 @@ impl Queue {
         }
     }
 
-    /// Why a job of this kind should wait right now (only heavy video jobs wait).
+    /// Why a job of this kind should wait right now (heavy video jobs, and speech while Hayden plays video).
     pub fn hold_reason(&self, k: Kind) -> Option<String> {
+        if k == Kind::Transcribe {
+            return (self.playing.load(Ordering::Relaxed) && self.speech_waits_for_playback.load(Ordering::Relaxed)).then(|| "Waiting while you play video".to_string());
+        }
         if !k.heavy() {
             return None;
         }
@@ -495,6 +522,25 @@ mod tests {
         let s = q.snapshot();
         let a = s.iter().find(|j| j.kind == Kind::Analysis).unwrap();
         assert!(matches!(&a.status, Status::Failed(e) if e.contains("audio")), "{:?}", a.status);
+    }
+
+    #[test]
+    fn transcribe_runs_after_analysis_and_before_proxy_and_waits_for_playback() {
+        let log = Arc::new(StdMutex::new(Vec::new()));
+        let q = queue(log.clone(), false);
+        // The app queues speech after the analysis job exists; it must still wait for it to finish.
+        q.push(Kind::Audio, "t", "t", 1000.0, serde_json::Value::Null);
+        q.push(Kind::Analysis, "t", "t", 1000.0, serde_json::Value::Null);
+        q.push(Kind::Transcribe, "t", "t", 1000.0, serde_json::Value::Null);
+        q.push(Kind::Proxy, "t", "t", 1000.0, serde_json::Value::Null);
+        assert!(q.wait_idle(std::time::Duration::from_secs(5)));
+        let l = log.lock().unwrap().clone();
+        let pos = |s: &str| l.iter().position(|x| x == s).unwrap();
+        assert!(pos("Analysis:t") < pos("Transcribe:t"), "{l:?}");
+        q.playing.store(true, Ordering::Relaxed);
+        assert!(q.hold_reason(Kind::Transcribe).is_some());
+        q.speech_waits_for_playback.store(false, Ordering::Relaxed);
+        assert!(q.hold_reason(Kind::Transcribe).is_none());
     }
 
     #[test]

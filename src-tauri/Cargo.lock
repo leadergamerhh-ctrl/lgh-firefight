@@ -1815,6 +1815,7 @@ version = "1.0.0"
 dependencies = [
  "axum",
  "dirs 6.0.0",
+ "flate2",
  "hex",
  "parking_lot",
  "percent-encoding",

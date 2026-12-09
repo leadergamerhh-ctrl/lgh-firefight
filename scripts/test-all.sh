@@ -16,6 +16,7 @@ step() {
 }
 
 [ -f fixtures/media/ff-h264-4trk.mp4 ] || bash scripts/make-fixtures.sh
+[ -f fixtures/media/ff-callout.mp4 ] || node scripts/make-speech-fixture.mjs --out fixtures/media
 hash_media() { ( cd fixtures/media && find . -maxdepth 1 \( -name '*.mp4' -o -name '*.mkv' \) -print0 | sort -z | xargs -0 sha256sum ); }
 before=$(hash_media)
 
@@ -27,6 +28,7 @@ if [ $QUICK = 1 ]; then
 else
   step "Rust tests (incl. real FFmpeg pipeline + safety audit)" cargo test --manifest-path src-tauri/Cargo.toml
   step "Real pipeline on the fixtures" bash scripts/pipeline-truth.sh
+  step "Callout: real transcription vs ground truth (WER, word times, fight)" node scripts/callout-truth.mjs
   step "Ground truth, Auto rough cut, XML round trip" npm run --silent test:truth
   [ -f fixtures/mock-public/mock-media/index.json ] || bash scripts/make-mock-media.sh
   step "Mock build for UI tests" npm run --silent build:mock

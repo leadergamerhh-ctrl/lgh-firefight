@@ -9,3 +9,6 @@ mkdir -p "$bin"
 ln -sf "$(command -v ffmpeg)" "$bin/ffmpeg-$triple"
 ln -sf "$(command -v ffprobe)" "$bin/ffprobe-$triple"
 echo "Linked FFmpeg sidecars for $triple"
+# Callout: the speech engine (built from the pinned whisper.cpp source) and the two bundled speech models.
+bash "$root/scripts/build-whisper.sh"
+bash "$root/scripts/fetch-models.sh"

@@ -47,6 +47,21 @@ pub struct AppInfo {
     /// env vars stand in for them. Unset in normal use.
     test_pick: Option<Vec<PathBuf>>,
     test_save_dir: Option<PathBuf>,
+    /// Callout: whether the bundled speech engine and the two models are present.
+    speech: SpeechInfo,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechInfo {
+    engine_ok: bool,
+    accurate_ok: bool,
+    fast_ok: bool,
+}
+
+fn speech_info() -> SpeechInfo {
+    use crate::transcribe::whisper::{engine, model_path, Device, Model};
+    SpeechInfo { engine_ok: engine(Device::Cpu).exists(), accurate_ok: model_path(Model::Accurate).is_ok(), fast_ok: model_path(Model::Fast).is_ok() }
 }
 
 #[tauri::command]
@@ -64,6 +79,7 @@ pub fn app_info(st: State<'_, AppState>) -> AppInfo {
         platform: std::env::consts::OS.into(),
         test_pick: std::env::var_os("FIREFIGHT_TEST_PICK").map(|v| std::env::split_paths(&v).collect()),
         test_save_dir: std::env::var_os("FIREFIGHT_TEST_SAVE_DIR").map(PathBuf::from),
+        speech: speech_info(),
     }
 }
 
@@ -341,6 +357,33 @@ pub fn export_render(st: State<'_, AppState>, params: serde_json::Value) -> Resu
     let ms: f64 = p.segments.iter().map(|s| s.out_ms - s.in_ms).sum();
     let name = p.out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     Ok(st.queue.push(Kind::Render, &format!("render-{}", uuid::Uuid::new_v4()), &name, ms, params))
+}
+
+/// Callout: queue speech-to-text for a recording's voice tracks (after its analysis; resumes if already started).
+#[tauri::command]
+pub fn transcribe_start(st: State<'_, AppState>, key: String, params: serde_json::Value, pause_while_playing: bool) -> Result<String, String> {
+    let p: crate::transcribe::Params = serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+    if p.tracks.is_empty() {
+        return Err("No voice tracks to transcribe.".into());
+    }
+    crate::transcribe::whisper::model_path(p.model)?;
+    let e = cache::load(&key).ok_or("That recording isn't in the cache.")?;
+    let name = e.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    st.queue.speech_waits_for_playback.store(pause_while_playing, Ordering::Relaxed);
+    st.queue.poke();
+    Ok(st.queue.push(Kind::Transcribe, &key, &format!("Words: {name}"), e.probe.duration_ms, params))
+}
+
+/// Callout: the finished transcript of a recording (null when there is none yet).
+#[tauri::command]
+pub async fn transcript_get(key: String) -> Result<Option<crate::transcribe::Transcript>, String> {
+    blocking(move || Ok(crate::transcribe::load(&key))).await
+}
+
+#[tauri::command]
+pub fn callout_prefs(st: State<'_, AppState>, pause_while_playing: bool) {
+    st.queue.speech_waits_for_playback.store(pause_while_playing, Ordering::Relaxed);
+    st.queue.poke();
 }
 
 #[tauri::command]

@@ -3,3 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node scripts/make-fixtures.mjs --out fixtures/media "$@"
+# Callout's speech fixture (voiced by the test-only Piper TTS: bash scripts/setup-tts.sh once).
+node scripts/make-speech-fixture.mjs --out fixtures/media

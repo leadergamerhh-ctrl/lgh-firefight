@@ -7,6 +7,9 @@ Everything below is bundled into the app or used to build it. Firefight download
 | What | Version | Licence | Source | Notes |
 |---|---|---|---|---|
 | FFmpeg + FFprobe (Windows x64, gyan.dev "essentials" build) | 9.1 | GPL-3.0 (this build includes GPL components) | https://github.com/GyanD/codexffmpeg/releases/tag/9.1 · source: https://ffmpeg.org/download.html | Shipped as separate sidecar programs (`ffmpeg.exe`, `ffprobe.exe`) that Firefight runs. `scripts/fetch-ffmpeg.ps1` pins the zip by SHA-256 `b9bbbb3a…58fd`. Includes the AMD AMF encoders and D3D11VA decoding. Its own licence files come inside the zip. |
+| whisper.cpp `whisper-cli` (Callout's speech engine), two builds: Vulkan (`whisper-vk.exe`) and processor-only AVX2 (`whisper-cpu.exe`) | v1.9.6 (commit `96ec4d98…0af990`) | MIT | https://github.com/ggml-org/whisper.cpp | Built from the pinned source by `scripts/build-whisper.ps1` in CI (the commit is checked before building). Static, no CUDA/NVIDIA. Runs offline on the recording's voice tracks only. |
+| Speech model "Accurate": `ggml-small.en-q5_1.bin` (OpenAI Whisper small.en, quantised) | 190,098,681 bytes · SHA-256 `bfdff489…478ad30` | MIT | https://huggingface.co/ggerganov/whisper.cpp | Fetched at build time by `scripts/fetch-models.ps1`, hash checked, bundled with the installer. Never downloaded by the app. |
+| Speech model "Fast": `ggml-base.en.bin` (OpenAI Whisper base.en) | 147,964,211 bytes · SHA-256 `a03779c8…36c6d002` | MIT | https://huggingface.co/ggerganov/whisper.cpp | As above. |
 | Microsoft Edge WebView2 runtime | part of Windows 11 | Microsoft licence | Windows | Not bundled. The installer skips it because Windows 11 already has it. |
 
 ## Fonts (bundled; no web fonts)
@@ -39,6 +42,7 @@ Everything below is bundled into the app or used to build it. Firefight download
 | sha2, hex | 0.10.9, 0.4.3 | MIT OR Apache-2.0 | Content fingerprints (cache keys) |
 | sysinfo | 0.37.2 | MIT | Free disk space and memory checks |
 | dirs | 6.0.0 | MIT OR Apache-2.0 | `%LOCALAPPDATA%` location |
+| flate2 | 1.1.11 | MIT OR Apache-2.0 | Gzipped transcripts in the cache |
 | uuid, parking_lot, percent-encoding, thiserror | 1.29.3, 0.12.5, 2.3.2, 2.0.21 | MIT / Apache-2.0 | Utilities |
 
 Their own dependencies are listed in `src-tauri/Cargo.lock` and `package-lock.json`. All are permissive (MIT,
@@ -48,6 +52,11 @@ Apache-2.0, BSD, ISC, Zlib, Unicode).
 
 TypeScript 5.9, Vite 8, Vitest 5, fast-check 4, Playwright 1.63, ESLint 10, Prettier 3, jsdom, Testing Library,
 @tauri-apps/cli 2.13. All use MIT, Apache-2.0 or BSD licences.
+
+Callout's speech test fixture is voiced at test time only, never shipped: on Linux/CI by Piper 1.9.0 (`piper-tts`,
+MIT; voices `en_US-lessac-medium` and `en_GB-alan-medium` from https://huggingface.co/rhasspy/piper-voices, SHA-256
+checked by `scripts/setup-tts.sh`), on Windows by the built-in Windows voices (System.Speech). The Vulkan SDK (LunarG
+1.4.309.0) is used in CI only, to compile the Vulkan speech engine.
 
 ## Original work
 

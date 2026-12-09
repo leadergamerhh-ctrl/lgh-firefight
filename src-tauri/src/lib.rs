@@ -6,6 +6,7 @@ pub mod ffmpeg;
 pub mod media;
 pub mod paths;
 pub mod project;
+pub mod transcribe;
 
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
@@ -17,6 +18,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let tools = Arc::new(ffmpeg::Tools::find());
+            if let Ok(r) = app.path().resource_dir() {
+                transcribe::whisper::set_models_dir(r.join("models"));
+            }
             let handle = app.handle().clone();
             let queue = media::jobs::Queue::new(
                 media::pipeline::runner(tools.clone()),
@@ -64,6 +68,9 @@ pub fn run() {
             commands::export_write,
             commands::export_remux,
             commands::export_render,
+            commands::transcribe_start,
+            commands::transcript_get,
+            commands::callout_prefs,
             commands::end_session,
         ])
         .run(tauri::generate_context!())

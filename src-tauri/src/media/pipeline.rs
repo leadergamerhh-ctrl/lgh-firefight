@@ -134,6 +134,11 @@ pub fn run_job(tools: &Tools, job: &Job, ctx: &Ctx) -> Result<(), RunError> {
             ctx.set_result(out.display().to_string());
             Ok(())
         }
+        Kind::Transcribe => {
+            need(&job.key)?;
+            let params: crate::transcribe::Params = serde_json::from_value(job.params.clone()).map_err(|e| fail(format!("bad speech job: {e}")))?;
+            crate::transcribe::run(tools, &job.key, &params, ctx)
+        }
         Kind::Render => crate::export::render(tools, job, ctx).map_err(|e| match e {
             RunError::Cancelled => RunError::Cancelled,
             RunError::Failed(m) => fail(m),

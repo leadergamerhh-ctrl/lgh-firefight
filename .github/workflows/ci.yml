@@ -36,7 +36,17 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: cargo install tauri-driver --locked
+      - name: Build cache (Callout speech engine source, test voices)
+        uses: actions/cache@v4
+        with:
+          path: |
+            build-cache/whisper.cpp-v1.9.6
+            build-cache/voices
+            src-tauri/resources/models
+          key: callout-linux-v1-${{ hashFiles('scripts/build-whisper.sh', 'scripts/fetch-models.sh', 'scripts/setup-tts.sh') }}
       - run: bash scripts/setup-linux-dev.sh
+      - name: Test-only speech voices (Piper) for the Callout fixture
+        run: bash scripts/setup-tts.sh
       - name: Release build for the real-app smoke test
         run: npx tauri build --no-bundle
       - name: Every test
@@ -54,7 +64,7 @@ jobs:
   windows:
     name: Tests + installer (Windows)
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,6 +79,27 @@ jobs:
       - name: FFmpeg sidecars (pinned, SHA-256 checked)
         shell: pwsh
         run: ./scripts/fetch-ffmpeg.ps1
+      - name: Build cache (Callout speech engine, models)
+        uses: actions/cache@v4
+        with:
+          path: |
+            build-cache/whisper.cpp-v1.9.6
+            src-tauri/resources/models
+          key: callout-win-v1-${{ hashFiles('scripts/build-whisper.ps1', 'scripts/fetch-models.ps1') }}
+      - name: Vulkan SDK (to build the graphics-chip speech engine; pinned LunarG release)
+        shell: pwsh
+        run: |
+          $v = "1.4.309.0"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$v/windows/VulkanSDK-$v-Installer.exe" -OutFile vksdk.exe
+          Start-Process -Wait -FilePath .\vksdk.exe -ArgumentList "--root","C:\VulkanSDK\$v","--accept-licenses","--default-answer","--confirm-command","install"
+          "VULKAN_SDK=C:\VulkanSDK\$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "C:\VulkanSDK\$v\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Callout speech engine (whisper.cpp, pinned; Vulkan + processor builds)
+        shell: pwsh
+        run: ./scripts/build-whisper.ps1
+      - name: Callout speech models (SHA-256 checked, bundled with the installer)
+        shell: pwsh
+        run: ./scripts/fetch-models.ps1
       - name: "Tests (no UI tests: those run on Linux against the same mock build)"
         shell: pwsh
         run: ./scripts/test-all.ps1
@@ -82,6 +113,10 @@ jobs:
           Copy-Item src-tauri\target\release\lgh-firefight.exe "$out\Firefight.exe"
           Copy-Item src-tauri\binaries\ffmpeg-x86_64-pc-windows-msvc.exe "$out\ffmpeg.exe"
           Copy-Item src-tauri\binaries\ffprobe-x86_64-pc-windows-msvc.exe "$out\ffprobe.exe"
+          Copy-Item src-tauri\binaries\whisper-vk-x86_64-pc-windows-msvc.exe "$out\whisper-vk.exe"
+          Copy-Item src-tauri\binaries\whisper-cpu-x86_64-pc-windows-msvc.exe "$out\whisper-cpu.exe"
+          New-Item -ItemType Directory -Force "$out\models" | Out-Null
+          Copy-Item src-tauri\resources\models\*.bin "$out\models\"
           Set-Content "$out\portable" "Firefight keeps its cache, backups and settings in the 'Firefight data' folder next to Firefight.exe while this file exists."
           Copy-Item README.md "$out\README.md"
           Compress-Archive -Path "$out\*" -DestinationPath "build-cache\Firefight-1.0.0-portable-x64.zip" -Force

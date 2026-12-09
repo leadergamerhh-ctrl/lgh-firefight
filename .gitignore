@@ -13,3 +13,4 @@ test-results/
 .DS_Store
 fixtures/mock-public/
 dist-web/
+src-tauri/resources/models/*.bin

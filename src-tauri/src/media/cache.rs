@@ -57,6 +57,9 @@ pub struct Done {
     /// Proxy chunks finished so far (resume after a restart).
     pub proxy_chunks: Vec<u32>,
     pub proxy_encoder: Option<String>,
+    /// Callout: which speech model transcribed this recording ("accurate" / "fast").
+    #[serde(default)]
+    pub transcript: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
