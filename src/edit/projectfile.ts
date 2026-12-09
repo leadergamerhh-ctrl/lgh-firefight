@@ -6,16 +6,18 @@ import { DEFAULT_SETTINGS } from "../analysis/presets";
 import { DEFAULT_TAGS, uid, type Project } from "./model";
 
 export const FORMAT = "lgh-firefight-project";
-export const VERSION = 2;
+export const VERSION = 3;
 
 /** Each migration takes version N to N+1. */
 const MIGRATIONS: Record<number, (p: Record<string, unknown>) => Record<string, unknown>> = {
   // v1 → v2: tags became editable definitions; settings gained skipShortMs and targetRuntimeMs.
   1: (p) => ({ ...p, tags: p.tags ?? DEFAULT_TAGS, settings: { ...DEFAULT_SETTINGS, ...(p.settings as object) }, version: 2 }),
+  // v2 → v3 (Callout): only adds Hayden's word fixes. Nothing else changes; the transcripts live in the cache.
+  2: (p) => ({ ...p, wordEdits: p.wordEdits ?? {}, version: 3 }),
 };
 
 export function newProject(name = "Untitled"): Project {
-  return { version: VERSION, id: uid("p"), name, createdAt: Date.now(), media: [], segments: {}, seq: { fps: [60, 1], items: [], markers: [] }, cutPile: [], bins: defaultBins(), tags: DEFAULT_TAGS.map((t) => ({ ...t })), subclips: [], settings: { ...DEFAULT_SETTINGS }, dontAskFightRipple: false, log: [] };
+  return { version: VERSION, id: uid("p"), name, createdAt: Date.now(), media: [], segments: {}, seq: { fps: [60, 1], items: [], markers: [] }, cutPile: [], bins: defaultBins(), tags: DEFAULT_TAGS.map((t) => ({ ...t })), subclips: [], settings: { ...DEFAULT_SETTINGS }, dontAskFightRipple: false, log: [], wordEdits: {} };
 }
 
 export function defaultBins(): Project["bins"] {
@@ -83,5 +85,6 @@ export function parseProject(text: string): Project {
   p.log ??= [];
   p.segments ??= {};
   p.seq.markers ??= [];
+  p.wordEdits ??= {};
   return p;
 }

@@ -77,6 +77,15 @@ pub fn save(path: &Path, json: &str) -> Result<(), String> {
     if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("firefight")) != Some(true) {
         return Err("Projects are saved as .firefight files.".into());
     }
+    // First save in a newer project format (e.g. Callout's format 3): keep the old file as a backup first.
+    if let Ok(old) = std::fs::read_to_string(path) {
+        let ver = |s: &str| serde_json::from_str::<serde_json::Value>(s).ok().and_then(|v| v.get("version").and_then(|x| x.as_u64()));
+        if let (Some(a), Some(b)) = (ver(&old), ver(json)) {
+            if a < b {
+                backup(Some(path), &old, true).map_err(|e| format!("Couldn't back up the old project before upgrading it: {e}"))?;
+            }
+        }
+    }
     paths::write_atomic(path, json.as_bytes()).map_err(|e| format!("Couldn't save {}: {e}", path.display()))?;
     let _ = backup(Some(path), json, false);
     Ok(())
@@ -132,6 +141,17 @@ pub fn write_settings(v: &serde_json::Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn first_save_in_a_newer_format_backs_up_the_old_file() {
+        let _g = crate::paths::test_home();
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("upgrade.firefight");
+        std::fs::write(&proj, r#"{"format":"lgh-firefight-project","version":2,"name":"old"}"#).unwrap();
+        save(&proj, r#"{"format":"lgh-firefight-project","version":3,"name":"old"}"#).unwrap();
+        let b = list_backups(Some(&project_id(Some(&proj))));
+        assert!(b.iter().any(|b| std::fs::read_to_string(&b.path).unwrap().contains("\"version\":2")), "{b:?}");
+    }
+
     #[test]
     fn backups_roll_and_saves_refuse_non_projects() {
         let home = tempfile::tempdir().unwrap();

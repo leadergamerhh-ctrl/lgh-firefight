@@ -80,6 +80,8 @@ export interface CutEntry {
   at: number;
   auto: boolean;
   when: number;
+  /** Callout cut it: a word delete, or Clean up removing a pause or a filler (shown as a ✂ pill in the text). */
+  why?: "words" | "pause" | "filler";
 }
 
 export interface TagDef {
@@ -127,6 +129,8 @@ export interface Project {
   settings: AnalysisSettings;
   dontAskFightRipple: boolean;
   log: LogEntry[];
+  /** Callout: Hayden's fixes to words (word id → text). Added in project format 3. */
+  wordEdits?: Record<string, string>;
 }
 
 export const DEFAULT_TAGS: TagDef[] = [
