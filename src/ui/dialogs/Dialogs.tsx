@@ -6,7 +6,7 @@ import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms } from "../../edit/model";
 import * as ops from "../../edit/ops";
 import { ACTIONS, prettyKey, type Action } from "../../state/keys";
-import { closeDialog, edit, mediaOf, openDialog, project, restoreFrom, setSettings, toast, useApp } from "../../state/store";
+import { closeDialog, edit, mediaOf, openDialog, project, restoreFrom, save, setSettings, toast, useApp } from "../../state/store";
 import { doRemove, run, runAuto, runBulk } from "../commands";
 import { ExportDialog } from "./Export";
 import { Modal } from "./Modal";
@@ -237,7 +237,7 @@ function Palette() {
     { name: "Settings…", run: () => openDialog({ kind: "settings" }) },
     { name: "Backups…", run: () => openDialog({ kind: "backups" }) },
     { name: "Show jobs", run: () => useApp.setState({ jobsOpen: true }) },
-    { name: "Save as…", run: () => void import("../../state/store").then((m) => m.save(true)) },
+    { name: "Save as…", run: () => void save(true) },
   ];
   const list = useMemo(() => {
     const all = [...(Object.keys(ACTIONS) as Action[]).map((a) => ({ name: ACTIONS[a].name, run: () => run(a), key: km[a][0] })), ...extra];

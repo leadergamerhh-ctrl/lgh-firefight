@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addMarker, allClips, applyAuto, patchClips } from "../edit/ops";
+import { addMarker, addMediaClips, allClips, applyAuto, patchClips } from "../edit/ops";
 import { media, projectWith, seg } from "../edit/testkit";
 import { checkXmeml } from "./check";
 import { pathUrl } from "./common";
@@ -67,6 +67,21 @@ describe("Premiere XML", () => {
     expect(checkXmeml(toXmeml(p)).join(" ")).toMatch(/MKV/);
     const q = { ...p, media: p.media.map((m) => ({ ...m, mp4Copy: "E:\\Rec\\a.mp4" })) };
     expect(checkXmeml(toXmeml(q))).toEqual([]);
+    // Hayden can choose to export with the MKV path after being offered the copy.
+    expect(checkXmeml(toXmeml(p), undefined, { allowMkv: true })).toEqual([]);
+  });
+
+  it("mixes a 59.94 recording into a 60 fps sequence without false length errors", () => {
+    let p = sample();
+    const b = { ...media("rec2", 600_000), fps: [60000, 1001] as [number, number], path: "E:\\Rec\\b.mp4", name: "b.mp4" };
+    p = { ...p, media: [...p.media, b], segments: { ...p.segments, rec2: [seg(0, 400_000, "FIGHT", { hits: 300 })] } };
+    p = addMediaClips(p, "rec2");
+    const xml = toXmeml(p);
+    const long = allClips(p).find((c) => c.mediaKey === "rec2")!;
+    expect(long.outF - long.inF).toBeGreaterThan(20_000);
+    expect(checkXmeml(xml)).toEqual([]);
+    // Still caught when the rate matches.
+    expect(checkXmeml(xml.replace("<in>", "<in>99999999"))).not.toEqual([]);
   });
 
   it("the checker catches broken files", () => {

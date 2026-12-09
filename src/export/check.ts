@@ -2,7 +2,12 @@
  * Structural checker for the Premiere XML (§9): parses it and checks what Premiere relies on. Returns plain-English
  * problems (empty = fine). Runs before every export and in the tests.
  */
-export function checkXmeml(xml: string, parse: (s: string) => Document = (s) => new DOMParser().parseFromString(s, "application/xml")): string[] {
+export interface CheckOpts {
+  /** Hayden chose to export with MKV paths after being offered MP4 copies: not a problem then. */
+  allowMkv?: boolean;
+}
+
+export function checkXmeml(xml: string, parse: (s: string) => Document = (s) => new DOMParser().parseFromString(s, "application/xml"), opts: CheckOpts = {}): string[] {
   const out: string[] = [];
   const doc = parse(xml);
   if (doc.getElementsByTagName("parsererror").length) return ["The XML isn't well-formed."];
@@ -33,7 +38,7 @@ export function checkXmeml(xml: string, parse: (s: string) => Document = (s) => 
       const url = txt(f, "pathurl");
       if (!/^file:\/\/localhost\/[A-Za-z](%3A|:)?\//.test(url) && !/^file:\/\/localhost\//.test(url)) out.push(`File ${id} has a bad pathurl.`);
       if (/ /.test(url)) out.push(`File ${id}'s pathurl has unencoded spaces.`);
-      if (/\.mkv$/i.test(url)) out.push(`File ${id} is an MKV: Premiere can't import MKV. Make the MP4 copy first.`);
+      if (/\.mkv$/i.test(url) && !opts.allowMkv) out.push(`File ${id} is an MKV: Premiere can't import MKV. Make the MP4 copy first.`);
     }
   }
   const media = Array.from(seq.children).find((x) => x.nodeName === "media");
@@ -56,7 +61,9 @@ export function checkXmeml(xml: string, parse: (s: string) => Document = (s) => 
           const i = num(c, "in");
           const o = num(c, "out");
           if (!(e > s) || !(o > i)) out.push(`${id}: start/end or in/out are out of order.`);
-          if (Math.abs(e - s - (o - i)) > 1 && rateOf(c)?.tb === sr?.tb) out.push(`${id}: its length on the timeline doesn't match its source length.`);
+          // Same rate: lengths must match. A clip at another rate (59.94 in a 60 sequence) is converted, so it may differ.
+          const cr = rateOf(c);
+          if (Math.abs(e - s - (o - i)) > 1 && cr?.tb === sr?.tb && cr?.ntsc === sr?.ntsc) out.push(`${id}: its length on the timeline doesn't match its source length.`);
           if (s < lastEnd) out.push(`${id} overlaps the clip before it.`);
           lastEnd = e;
           const f = Array.from(c.children).find((x) => x.nodeName === "file");

@@ -11,3 +11,4 @@ fixtures/media/
 test-results/
 *.log
 .DS_Store
+fixtures/mock-public/

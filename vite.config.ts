@@ -6,6 +6,8 @@ import react from "@vitejs/plugin-react";
 // (src/backend/mock.ts) for the Playwright UI tests: same UI, media served from a local test folder.
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  // Mock builds serve recordings processed by the real pipeline (scripts/make-mock-media.sh); the app build ships no public files.
+  publicDir: mode === "mock" ? "fixtures/mock-public" : false,
   clearScreen: false,
   server: { port: 1430, strictPort: true, watch: { ignored: ["**/src-tauri/**", "**/fixtures/**"] } },
   envPrefix: ["VITE_", "TAURI_ENV_"],

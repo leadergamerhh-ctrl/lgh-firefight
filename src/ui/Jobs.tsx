@@ -2,6 +2,8 @@
 import { backend, type Job } from "../backend";
 import { useApp } from "../state/store";
 
+const NONE: never[] = [];
+
 const KIND: Record<Job["kind"], string> = { playable: "Making it playable", remux: "MP4 copy for Premiere", audio: "Reading the audio tracks", analysis: "Analysing", render: "Quick render", proxy: "Smooth-playback copy (proxy)" };
 
 const fmtEta = (s: number | null) => (s === null ? "" : s < 60 ? `${Math.round(s)} s left` : `${Math.round(s / 60)} min left`);
@@ -9,7 +11,7 @@ const fmtEta = (s: number | null) => (s === null ? "" : s < 60 ? `${Math.round(s
 export function JobsDrawer() {
   const open = useApp((s) => s.jobsOpen);
   const jobs = useApp((s) => s.jobs);
-  const media = useApp((s) => s.h?.present.media ?? []);
+  const media = useApp((s) => s.h?.present.media) ?? NONE;
   if (!open) return null;
   const live = jobs.filter((j) => j.status.state !== "done" && j.status.state !== "cancelled");
   const done = jobs.filter((j) => j.status.state === "done").slice(-8).reverse();

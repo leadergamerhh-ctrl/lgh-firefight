@@ -296,7 +296,7 @@ if (want("ff-h264-4trk") || want("ff-mixonly") || want("ff-hevc-3trk")) {
   if (want("ff-h264-4trk")) {
     console.log("ff-h264-4trk.mp4…");
     const fc = [...sessionVideo("s", "1280x720", "60", 0), "[sa][sb][sc][sd]concat=n=4:v=1:a=0[v]"].join(";");
-    run(["-filter_complex", fc, ...order(layout), "-map", "[v]", ...layout.flatMap((_, i) => ["-map", `${i}:a`]), "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-g", "120", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", ...layout.flatMap((k, i) => [`-metadata:s:a:${i}`, `title=${titles[k]}`]), "-movflags", "+faststart", join(OUT, "ff-h264-4trk.mp4")]);
+    run(["-filter_complex", fc, ...order(layout), "-map", "[v]", ...layout.flatMap((_, i) => ["-map", `${i}:a`]), "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-g", "120", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", ...layout.flatMap((k, i) => [`-metadata:s:a:${i}`, `title=${titles[k]}`, `-metadata:s:a:${i}`, `handler_name=${titles[k]}`]), "-movflags", "+faststart", join(OUT, "ff-h264-4trk.mp4")]);
     writeFileSync(join(OUT, "ff-h264-4trk.truth.json"), JSON.stringify({ ...truth, tracks: layout }, null, 2));
     console.log("ff-h264-4trk.mkv…");
     run(["-i", join(OUT, "ff-h264-4trk.mp4"), "-map", "0", "-c", "copy", ...layout.flatMap((_, i) => [`-metadata:s:a:${i}`, "title=", `-metadata:s:a:${i}`, "handler_name="]), join(OUT, "ff-h264-4trk.mkv")]);
@@ -312,7 +312,7 @@ if (want("ff-h264-4trk") || want("ff-mixonly") || want("ff-hevc-3trk")) {
     console.log("ff-hevc-3trk.mp4…");
     const l3 = ["mic", "game", "party"];
     const fc = [...sessionVideo("s", "1280x720", "60000/1001", 1), "[sa][sb][sc][sd]concat=n=4:v=1:a=0,trim=duration=150[v]"].join(";");
-    run(["-filter_complex", fc, ...order(l3), "-map", "[v]", ...l3.flatMap((_, i) => ["-map", `${i}:a`]), "-t", "150", "-c:v", "libx265", "-preset", "ultrafast", "-crf", "30", "-tag:v", "hvc1", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", ...l3.flatMap((k, i) => [`-metadata:s:a:${i}`, `title=${titles[k]}`]), "-movflags", "+faststart", join(OUT, "ff-hevc-3trk.mp4")]);
+    run(["-filter_complex", fc, ...order(l3), "-map", "[v]", ...l3.flatMap((_, i) => ["-map", `${i}:a`]), "-t", "150", "-c:v", "libx265", "-preset", "ultrafast", "-crf", "30", "-tag:v", "hvc1", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", ...l3.flatMap((k, i) => [`-metadata:s:a:${i}`, `title=${titles[k]}`, `-metadata:s:a:${i}`, `handler_name=${titles[k]}`]), "-movflags", "+faststart", join(OUT, "ff-hevc-3trk.mp4")]);
     const t = { ...truth, durationMs: 150000, blocks: truth.blocks.filter((b) => b.endMs <= 150000), lines: truth.lines.filter((l) => l.endMs <= 150000), hits: truth.hits.filter((h) => h < 150000), tracks: l3 };
     writeFileSync(join(OUT, "ff-hevc-3trk.truth.json"), JSON.stringify(t, null, 2));
   }

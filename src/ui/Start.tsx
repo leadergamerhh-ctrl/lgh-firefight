@@ -4,9 +4,11 @@ import { backend } from "../backend";
 import { importDialog, newProjectAction, openDialog, openProjectAt, openProjectDialog, restoreFrom, saveSettings, useApp } from "../state/store";
 import { Logo } from "./Logo";
 
+const NONE: never[] = [];
+
 export function Start() {
   const info = useApp((s) => s.info);
-  const recent = useApp((s) => s.settings.recent ?? []);
+  const recent = useApp((s) => s.settings.recent) ?? NONE;
   const [exists, setExists] = useState<boolean[]>([]);
   const [recovery, setRecovery] = useState<string | null>(null);
   useEffect(() => {

@@ -58,7 +58,7 @@ export function ExportDialog() {
       } else {
         const text = kind === "xml" ? toXmeml(p) : kind === "edl" ? toEdl(p) : toCsv(p);
         if (kind === "xml") {
-          const problems = checkXmeml(text);
+          const problems = checkXmeml(text, undefined, { allowMkv: true });
           if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
         }
         await backend.exportWrite(path, text);

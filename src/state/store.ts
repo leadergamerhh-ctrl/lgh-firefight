@@ -548,13 +548,14 @@ export function chips(key: string): { text: string; tone: "busy" | "ok" | "bad" 
   const out: ReturnType<typeof chips> = [];
   const job = (k: Job["kind"]) => s.jobs.find((j) => j.key === key && j.kind === k && ["running", "queued", "held", "paused"].includes(j.status.state));
   const d = rt.view.done;
-  if (d.playable || d.proxy) out.push({ text: "PLAYABLE", tone: "ok" });
+  const ready = d.analysis && (d.proxy || !!d.playable || !rt.view.probe.video);
   const pj = job("proxy");
   if (pj) out.push({ text: pj.status.state === "held" ? "PROXY · waiting" : pj.status.state === "paused" ? "PROXY · paused" : `PROXY ${Math.round(pj.progress * 100)}%`, tone: "busy", pct: pj.progress });
   const aj = job("analysis") ?? job("audio");
   if (aj) out.push({ text: `ANALYSING ${Math.round((aj.kind === "audio" ? aj.progress * 0.2 : 0.2 + aj.progress * 0.8) * 100)}%`, tone: "busy", pct: aj.progress });
   const failed = s.jobs.find((j) => j.key === key && j.status.state === "failed");
   if (failed) out.push({ text: "PROBLEM", tone: "bad" });
-  if (d.analysis && (d.proxy || !rt.view.probe.video) && !pj && !aj) out.push({ text: "READY", tone: "ok" });
+  if (ready && !pj && !aj && !failed) out.unshift({ text: "READY", tone: "ok" });
+  else if (d.playable || d.proxy) out.unshift({ text: "PLAYABLE", tone: "ok" });
   return out;
 }
