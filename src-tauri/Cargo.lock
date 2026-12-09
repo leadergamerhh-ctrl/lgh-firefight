@@ -1817,6 +1817,7 @@ dependencies = [
  "dirs 6.0.0",
  "flate2",
  "hex",
+ "libc",
  "parking_lot",
  "percent-encoding",
  "realfft",
@@ -1832,6 +1833,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

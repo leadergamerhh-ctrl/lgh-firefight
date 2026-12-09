@@ -29,6 +29,18 @@ function sample(fps: [number, number] = [60, 1], path = "E:\\VIDEO DIRECTOR\\Rec
 }
 
 describe("Premiere XML", () => {
+  it("Callout's own data (word fixes, a pile of word/pause/filler cuts) never changes the XML, EDL or markers", () => {
+    // The goldens were written before Callout existed: a project with no transcript exports byte-identically.
+    const base = sample();
+    const extra = { ...base, wordEdits: { w1: "depot" }, cutPile: [...base.cutPile, ...base.cutPile.map((e) => ({ ...e, why: "words" as const })).slice(0, 1)] };
+    // The pile isn't exported; only the timeline is. So the bytes match the pre-Callout goldens exactly.
+    for (const p of [base, { ...base, wordEdits: { w1: "depot" } }]) {
+      golden("rough-60.xml", toXmeml(p));
+      golden("rough.edl", toEdl(p));
+    }
+    expect(toXmeml(extra)).toBe(toXmeml({ ...extra, wordEdits: {}, cutPile: base.cutPile }));
+  });
+
   it("matches the golden file and passes the structural checker", () => {
     const xml = toXmeml(sample());
     expect(checkXmeml(xml)).toEqual([]);

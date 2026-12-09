@@ -4,30 +4,8 @@
  * one undo step, fights untouched.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { offsite, state, watchRequests } from "./helpers";
+import { offsite, openSpoken, spokenWords as words, state, watchRequests } from "./helpers";
 
-const CALLOUT = "E:\\VIDEO DIRECTOR\\Recordings\\ff-callout.mp4";
-
-/** A new project with Callout's spoken test recording; waits for its words. */
-async function openSpoken(page: Page, speech = true) {
-  await page.addInitScript(
-    ([pick, sp]) => {
-      (window as unknown as { __ff: object }).__ff = { files: {}, exports: {}, jobsSpeed: 4, settings: { introSeen: true }, deleted: [], speech: sp, pick: [pick] };
-    },
-    [CALLOUT, speech] as const,
-  );
-  await page.goto("/");
-  await page.keyboard.press("Escape");
-  await page.getByTestId("new-project").click();
-  await page.getByTestId("add-recordings").click();
-  await page.getByTestId("tracks-dialog").waitFor();
-  await page.getByTestId("tracks-ok").click();
-  await expect.poll(() => state<number>(page, "clips.length"), { timeout: 30_000 }).toBeGreaterThan(2);
-  if (speech) await expect.poll(() => words(page), { timeout: 30_000 }).toBeGreaterThan(100);
-}
-
-const words = (page: Page) =>
-  page.evaluate(() => Object.values((window as unknown as { __ffCallout: { getState(): { transcripts: Record<string, { tracks: { words: unknown[] }[] }> } } }).__ffCallout.getState().transcripts).reduce((a, t) => a + t.tracks.reduce((b, x) => b + x.words.length, 0), 0));
 const seqJson = (page: Page) => state<string>(page, "JSON.stringify(p.seq.items)");
 const fights = (page: Page) => state<string>(page, "JSON.stringify(clips.filter(c => c.label === 'FIGHT').map(c => [c.mediaKey, c.inF, c.outF]))");
 /** Timeline length in sequence frames. */

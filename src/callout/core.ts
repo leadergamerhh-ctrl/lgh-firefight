@@ -4,8 +4,8 @@
  * (pauses and fillers, fights and game activity protected) and its one-step apply. Project → Project, no I/O.
  */
 import { FRAME_MS } from "../core/types";
-import { f2ms, fpsValue, layout, uid, type Clip, type CutEntry, type Item, type Project } from "../edit/model";
-import { isFight, normaliseGaps, razor, removeRange, restore } from "../edit/ops";
+import { clipLen, f2ms, fpsValue, layout, uid, type Clip, type CutEntry, type Item, type Project } from "../edit/model";
+import { isFight, normaliseGaps, removeRange, restore } from "../edit/ops";
 import { SPEAKER, bare, type VoiceTrack, type Word } from "./types";
 
 /** Cuts land this far outside a word, then on a frame boundary that is still outside it. */
@@ -25,8 +25,6 @@ export interface SeqWord {
   loMs: number;
   hiMs: number;
 }
-
-type ClipItem = Extract<Item, { kind: "clip" }>;
 
 /** Words sorted by start, per media key: the shape every function here reads. */
 export type WordIndex = Map<string, Word[]>;
@@ -414,6 +412,7 @@ export function cleanupPlan(p: Project, idx: WordIndex, o: CleanupOpts, g: Clean
   if (o.pauses) {
     const sw = sequenceWords(p, idx);
     const keep = o.pauseMode === "shorten" ? o.keepMs / 2 : EDGE_MS;
+    const startMs = L.map((x) => f2ms(x.start, p.seq.fps)), endMs = L.map((x) => f2ms(x.end, p.seq.fps));
     let endSeq = -Infinity;
     for (let i = 0; i + 1 < sw.length; i++) {
       endSeq = Math.max(endSeq, sw[i]!.seqEndMs);
@@ -424,9 +423,17 @@ export function cleanupPlan(p: Project, idx: WordIndex, o: CleanupOpts, g: Clean
       const parts: RemovalPart[] = [];
       let why: "across" | "fight" | "locked" | "voice" | null = null;
       let srcA = NaN, srcB = NaN;
-      for (const x of L) {
-        const s0 = f2ms(x.start, p.seq.fps), s1 = f2ms(x.end, p.seq.fps);
-        if (s1 <= A || s0 >= B || x.item.kind !== "clip") continue;
+      // The layout is in time order: jump to the first item that ends after A (no scan of a long timeline).
+      let lo = 0, hi = L.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (endMs[mid]! <= A) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let li = lo; li < L.length && startMs[li]! < B; li++) {
+        const x = L[li]!;
+        const s0 = startMs[li]!, s1 = endMs[li]!;
+        if (x.item.kind !== "clip") continue;
         const c = x.item.clip;
         const m = media.get(c.mediaKey);
         if (!m) continue;
@@ -505,36 +512,80 @@ export function cleanupPlan(p: Project, idx: WordIndex, o: CleanupOpts, g: Clean
  * Re-checks on the way: never a fight clip, never a locked clip.
  */
 export function applyCleanup(p: Project, rs: Removal[]): { p: Project; applied: number; savedMs: number } {
-  // Back to front, so the frames of the pieces still to cut stay where they were.
-  const pieces = rs.flatMap((r) => r.parts.map((pt) => ({ r, pt }))).sort((a, b) => b.pt.inF - a.pt.inF);
-  let q = p;
+  // One pass over the timeline (a long session can have thousands of pieces): each host clip is split around its
+  // pieces exactly as the razor would split it, piece by piece, and the pieces go to the Cut pile.
+  const L = layout(p);
+  const media = new Map(p.media.map((m) => [m.key, m]));
+  const byItem = new Map<number, { r: Removal; pt: RemovalPart }[]>();
+  for (const r of rs)
+    for (const pt of r.parts) {
+      // The host: the clip that holds the whole piece (binary search on start).
+      let lo = 0, hi = L.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (L[mid]!.end <= pt.inF) lo = mid + 1;
+        else hi = mid;
+      }
+      const x = L[lo];
+      if (!x || x.item.kind !== "clip" || x.start > pt.inF || x.end < pt.outF || pt.outF <= pt.inF) continue;
+      const list = byItem.get(lo);
+      if (list) list.push({ r, pt });
+      else byItem.set(lo, [{ r, pt }]);
+    }
   const done = new Set<string>();
   let savedF = 0;
   const pile: CutEntry[] = [];
-  for (const { r, pt } of pieces) {
-    const host = layout(q).find((x) => x.item.kind === "clip" && x.start <= pt.inF && x.end >= pt.outF);
-    if (!host || host.item.kind !== "clip") continue;
-    const hc = host.item.clip;
-    if (isFight(hc) || hc.locked || hc.mediaKey !== pt.mediaKey) continue;
-    q = razor(q, pt.inF).p;
-    q = razor(q, pt.outF).p;
-    const L = layout(q);
-    const at = L.find((x) => x.item.kind === "clip" && x.start === pt.inF && x.end === pt.outF);
-    if (!at || at.item.kind !== "clip") continue;
-    const c: Clip = (at.item as ClipItem).clip;
-    const items = [...q.seq.items];
-    items.splice(at.index, 1);
-    pile.push({ clip: { ...c, auto: true }, at: at.start, auto: true, when: Date.now(), why: r.kind === "pause" ? "pause" : "filler" });
-    q = { ...q, seq: { ...q.seq, items: normaliseGaps(items) } };
-    done.add(r.id);
-    savedF += pt.outF - pt.inF;
-  }
+  const items: Item[] = [];
+  L.forEach((x, li) => {
+    const list = byItem.get(li);
+    if (!list || x.item.kind !== "clip") {
+      items.push(x.item);
+      return;
+    }
+    const c = x.item.clip;
+    const m = media.get(c.mediaKey);
+    if (isFight(c) || c.locked) {
+      items.push(x.item);
+      return;
+    }
+    const len = x.end - x.start, srcLen = c.outF - c.inF;
+    const cut = (f: number) => c.inF + Math.round(((f - x.start) / len) * srcLen);
+    // Source frames of the kept and removed stretches, left to right.
+    const segs: { a: number; b: number; gone?: { r: Removal; pt: RemovalPart } }[] = [];
+    let at = c.inF;
+    for (const e of list.filter((e) => e.pt.mediaKey === c.mediaKey).sort((u, v) => u.pt.inF - v.pt.inF)) {
+      const a = Math.max(at, cut(e.pt.inF)), b = cut(e.pt.outF);
+      if (b <= a) continue;
+      if (a > at) segs.push({ a: at, b: a });
+      segs.push({ a, b, gone: e });
+      at = b;
+    }
+    if (!segs.length) {
+      items.push(x.item);
+      return;
+    }
+    if (at < c.outF) segs.push({ a: at, b: c.outF });
+    const split = segs.length > 1;
+    let pos = x.start;
+    segs.forEach((g, k) => {
+      const piece: Clip = split ? { ...c, id: k === 0 ? c.id : uid("c"), inF: g.a, outF: g.b, touched: true, unsafe: null } : c;
+      const pLen = clipLen(piece, m, p.seq.fps);
+      if (g.gone) {
+        pile.push({ clip: { ...piece, auto: true }, at: pos, auto: true, when: Date.now(), why: g.gone.r.kind === "pause" ? "pause" : "filler" });
+        done.add(g.gone.r.id);
+        savedF += g.gone.pt.outF - g.gone.pt.inF;
+      } else items.push({ kind: "clip", clip: piece });
+      // Where it sat when cut (later pieces go first), as the razor-and-delete path recorded it.
+      pos += pLen;
+    });
+  });
   const applied = done.size;
+  const q: Project = { ...p, seq: { ...p.seq, items: normaliseGaps(items) } };
   if (!applied) return { p, applied: 0, savedMs: 0 };
   const savedMs = f2ms(savedF, p.seq.fps);
   const what = `Clean up (AUTO): removed ${applied} piece${applied === 1 ? "" : "s"} of silence and filler, saved ${(savedMs / 1000).toFixed(1)} s`;
   // Restore order for the ✂ pills is by source; the pile keeps the order of the timeline.
-  return { p: { ...q, cutPile: [...q.cutPile, ...pile.reverse()], log: [...q.log.slice(-999), { at: Date.now(), what }] }, applied, savedMs };
+  return { p: { ...q, cutPile: [...q.cutPile, ...pile], log: [...q.log.slice(-999), { at: Date.now(), what }] }, applied, savedMs };
 }
 
 // ─── Search, excerpts ──────────────────────────────────────────────────────────────────────────────────────────

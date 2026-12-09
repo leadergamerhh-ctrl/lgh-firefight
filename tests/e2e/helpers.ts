@@ -38,3 +38,27 @@ export async function selectClip(page: Page, label: string, nth = 0) {
     [label, nth] as const,
   );
 }
+
+const CALLOUT = "E:\\VIDEO DIRECTOR\\Recordings\\ff-callout.mp4";
+
+/** Words Callout holds (all recordings, all tracks). */
+export const spokenWords = (page: Page) =>
+  page.evaluate(() => Object.values((window as unknown as { __ffCallout: { getState(): { transcripts: Record<string, { tracks: { words: unknown[] }[] }> } } }).__ffCallout.getState().transcripts).reduce((a, t) => a + t.tracks.reduce((b, x) => b + x.words.length, 0), 0));
+
+/** A new project with Callout's spoken test recording (real speech-engine words); waits for its words. */
+export async function openSpoken(page: Page, speech = true) {
+  await page.addInitScript(
+    ([pick, sp]) => {
+      (window as unknown as { __ff: object }).__ff = { files: {}, exports: {}, jobsSpeed: 4, settings: { introSeen: true }, deleted: [], speech: sp, pick: [pick] };
+    },
+    [CALLOUT, speech] as const,
+  );
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("add-recordings").click();
+  await page.getByTestId("tracks-dialog").waitFor();
+  await page.getByTestId("tracks-ok").click();
+  await expect.poll(() => state<number>(page, "clips.length"), { timeout: 30_000 }).toBeGreaterThan(2);
+  if (speech) await expect.poll(() => spokenWords(page), { timeout: 30_000 }).toBeGreaterThan(100);
+}

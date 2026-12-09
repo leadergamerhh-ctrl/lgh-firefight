@@ -35,7 +35,8 @@ pub fn locate(name: &str) -> PathBuf {
     PathBuf::from(exe)
 }
 
-/// A command with no console window on Windows and no stdin.
+/// A command with no console window on Windows and no stdin. On Linux the child is killed if the app dies
+/// (on Windows, [`end_children_with_app`] does the same for every child).
 pub fn command(program: &Path) -> Command {
     let mut c = Command::new(program);
     c.stdin(Stdio::null());
@@ -44,7 +45,55 @@ pub fn command(program: &Path) -> Command {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: only async-signal-safe calls (getpid before the fork; prctl and getppid in the child).
+        let parent = unsafe { libc::getpid() };
+        unsafe {
+            c.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong, 0, 0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                // The app died between the fork and the prctl: don't start an orphan.
+                if libc::getppid() != parent {
+                    return Err(std::io::Error::other("the app has closed"));
+                }
+                Ok(())
+            });
+        }
+    }
     c
+}
+
+/// Windows: puts the app in a job object that ends every process it starts (FFmpeg, the speech engine) when the
+/// app closes, crashes or is ended from Task Manager, so nothing keeps working, or holding memory, after it.
+/// Linux does this per child in [`command`]. Best effort: if Windows refuses, the app still runs.
+pub fn end_children_with_app() {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        };
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+        let ok = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const std::ffi::c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        if ok != 0 {
+            let _ = AssignProcessToJobObject(job, GetCurrentProcess());
+        }
+        // The handle stays open for the app's whole life; Windows closes it (ending the children) when the app ends.
+    }
 }
 
 impl Tools {
@@ -138,5 +187,52 @@ pub fn run_with_progress(tools: &Tools, args: &[String], cancel: &Cancel, mut on
         Ok(())
     } else {
         Err(RunError::Failed(if err.trim().is_empty() { format!("FFmpeg exited with {st}") } else { err.trim().to_string() }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(target_os = "linux")]
+    mod ends_with_app {
+        use std::process::Command;
+        use std::time::{Duration, Instant};
+
+        /// Run by the test below as a separate process (the "app"): starts a long child through `command`, writes its
+        /// pid to the file it was given, then waits.
+        #[test]
+        fn helper_parent() {
+            let Ok(out) = std::env::var("FF_REAP_HELPER") else { return };
+            let child = super::super::command(std::path::Path::new("sleep")).arg("60").spawn().unwrap();
+            std::fs::write(&out, child.id().to_string()).unwrap();
+            std::thread::sleep(Duration::from_secs(60));
+        }
+
+        #[test]
+        fn a_killed_app_takes_its_helper_processes_with_it() {
+            let dir = tempfile::tempdir().unwrap();
+            let out = dir.path().join("child.pid");
+            let mut parent = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "ffmpeg::tests::ends_with_app::helper_parent", "--test-threads=1"])
+                .env("FF_REAP_HELPER", &out)
+                .spawn()
+                .unwrap();
+            let t = Instant::now();
+            let pid = loop {
+                if let Some(p) = std::fs::read_to_string(&out).ok().and_then(|s| s.trim().parse::<i32>().ok()) {
+                    break p;
+                }
+                assert!(t.elapsed() < Duration::from_secs(20), "the helper didn't start its child");
+                std::thread::sleep(Duration::from_millis(20));
+            };
+            let alive = |p: i32| std::fs::read_to_string(format!("/proc/{p}/stat")).map(|s| !s.contains(") Z ")).unwrap_or(false);
+            assert!(alive(pid));
+            parent.kill().unwrap(); // SIGKILL: no clean-up code runs in the "app"
+            parent.wait().unwrap();
+            let t = Instant::now();
+            while alive(pid) && t.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(!alive(pid), "the child kept running after the app was killed");
+        }
     }
 }

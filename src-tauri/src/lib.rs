@@ -12,6 +12,7 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
 pub fn run() {
+    ffmpeg::end_children_with_app();
     let _ = std::fs::create_dir_all(paths::cache_dir());
     let crashed = project::begin_session();
     tauri::Builder::default()

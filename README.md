@@ -5,8 +5,9 @@ separately, finds the fights, the talking, the quiet play and the dead air, and 
 timeline. Then you cut it down fast, with the keyboard, the mouse, or one clip at a time in Swipe review, and send
 it to Premiere Pro.
 
-Everything happens on your PC. No account, no internet, no AI, no cost. Firefight never changes, moves, renames or
-deletes your recordings.
+Everything happens on your PC. No account, no internet. No cloud AI, no cost. The only model is the local
+speech-to-text model for Callout, bundled with the app. Firefight never changes, moves, renames or deletes your
+recordings.
 
 ---
 
@@ -32,6 +33,9 @@ exports work as normal. What's different in the browser:
   remember file access). Picking all of a project's files at once reconnects every one;
 - XML and EDL downloads arrive inside a small .zip, because the page can only hand over common file types;
 - Quick render and MP4 copies need the desktop app.
+
+The installer is bigger than you might expect (about 340 MB more than without Callout) because Callout's two speech
+models ship inside it, so nothing is ever downloaded later.
 
 Needs: Windows 10 or 11 (64-bit). WebView2 is already part of Windows 11. No NVIDIA card is needed: video encoding
 uses AMD AMF when your PC has it (Radeon 780M on the Beelink SER8), and the CPU otherwise. FFmpeg comes bundled.
@@ -110,6 +114,79 @@ timeline, a delete asks once. Both are logged.
 
 Nothing is ever really thrown away. Cuts go to the **Cut pile**, where one click puts them back.
 
+## Callout: edit by the words
+
+Callout writes down what you and your party say, on your PC, and lets you cut the video by cutting the words.
+Open it with the **Callout** tab next to the Inspector, or `Ctrl+T`.
+
+**It listens by itself.** After a recording is analysed, Callout transcribes its Mic and Party tracks (or the Mix,
+if that's all there is) in the background with the speech engine bundled in Firefight. It runs on the Radeon's
+Vulkan when it can and on the processor otherwise. It's a background job like the others: it waits while you play
+video (Settings → Callout → *Pause while I'm playing video*), shows its progress in Jobs, and picks up where it
+stopped after a restart. Nothing leaves your PC.
+
+**Two models, both bundled:**
+- **Accurate**, the default, the better one.
+- **Fast**, roughly three times quicker and a little less exact.
+
+Callout times Accurate on your PC the first time. If it can't keep up at 8× real time, it tells you and switches to
+Fast for new recordings. Change this any time in Settings → Callout.
+
+**Reading the words:**
+- Each paragraph shows who's talking: **YOU** (Mic), **PARTY**, or **VOICE** (a mixed track).
+- Fillers (*um, uh, er, ah, hmm*) are underlined. Words the engine wasn't sure about have a dotted underline:
+  double-click one to fix it.
+- `[··· 2.6 s]` marks a pause. `[✕ FIGHT 40 s 🔒]` marks a fight. Click either one to go there.
+- The word being played lights up and the text follows the playhead. Scroll it yourself and it waits 5 s before
+  following again.
+
+**Cutting by the words:**
+- Click a word, then shift-click another (or drag) to select. `Delete` cuts those words from the timeline. It's a
+  ripple delete, so no gap is left, and the cut goes to the Cut pile.
+- Cuts land in the silence around words, never inside one.
+- A small `✂ 1.2 s` pill marks the place. Click it, or press `Alt+R` near it, to put the words back. `Ctrl+Z` works as
+  always.
+- Fights stay protected: if the words you select run through a fight, Callout asks first, exactly like the
+  timeline does.
+
+**Clean up** (`Ctrl+Shift+C`) removes long pauses and fillers in one step:
+- You choose:
+  - *Pauses longer than 1.0 s*: shorten them to 0.3 s, or remove them.
+  - *Fillers*: um, uh, er, ah, hmm.
+  - Optional chips for "like", "you know", "I mean", "so" and "basically".
+  - *Possible fillers*: short sounds with no word.
+  - Scope: the whole timeline, the selected clips, or one recording.
+- **Preview first.** What would go is struck through in the text, pause chips show what they shrink to
+  (`2.6 s → 0.3 s`), and the summary says how much time it saves. Nothing changes until you press **Clean up**.
+- **Review each…** walks through them one by one, playing from a second before: `Enter` remove, `Backspace` keep,
+  `Tab` skip, `Esc` stop.
+- It is **one undo step**, every piece is tagged **AUTO**, and everything removed is in the Cut pile.
+- **It never touches a fight, game action or a locked clip.** Fillers said during gunfire stay. The summary tells you
+  how many were left alone and why.
+- If someone is talking in a silence (talk the engine missed), that pause is left alone too.
+
+**Find** (`Ctrl+F` in the panel) searches the words:
+- Use ↑ / ↓ to step through the hits.
+- **Tag all hits** puts a tag on every clip where it was said. **Add hits to bin** makes a bin called *Said "…"*.
+- The bins' and timeline's own search boxes find spoken words too.
+
+**Elsewhere in the app:**
+- The Inspector shows the first words of the selected clip, with **Open in Callout**.
+- Swipe cards can show captions (Settings → Callout).
+- **⇆ Swipe this** opens Swipe review on the clips you're reading.
+
+**Exports:**
+- **SRT subtitles** and a **TXT transcript**, timed to your edit, not the raw recording. Your word fixes are
+  included, and speaker names are optional.
+- They appear on the Export screen only once there are words.
+- The Premiere XML is unchanged by Callout: it describes the same cuts it always did.
+
+**Honest limits:**
+- Measured on the test recording: Accurate got 97 % of the words exactly right on the separate Mic track and 100 % on
+  Party, and caught 94 % of the fillers (see PERFORMANCE.md). On a single mixed track it is less exact (about 91 %).
+- Very quiet mumbles, overlapping voices and in-game voice lines can be missed or wrong. Words it wasn't sure about are
+  marked, never hidden.
+
 ## Keyboard map
 
 Premiere-style defaults. Every key can be rebound in Settings → Keys, which warns about clashes and has Reset. Press
@@ -154,6 +231,17 @@ Premiere-style defaults. Every key can be rebound in Settings → Keys, which wa
 | `Ctrl+Shift+R` | Auto rough cut… |
 | `1`–`8` | Tag (★ Select, Funny, Clutch, Fail, Cinematic, Hook, Ending, Maybe) |
 
+| Callout | |
+|---|---|
+| `Ctrl+T` | Open / close the Callout panel (`Ctrl+E` stays Export) |
+| `Ctrl+Shift+C` | Clean up pauses and fillers… |
+| `Alt+R` | Put back the removed words nearest the playhead |
+| In the panel: `Delete` / `Backspace` | Cut the selected words (ripple, into the Cut pile) |
+| In the panel: `Tab` / `Shift+Tab` | Next / previous filler or long pause |
+| In the panel: `Shift+←` / `Shift+→` | Grow the word selection |
+| In the panel: `Ctrl+F` | Find words |
+| In the panel: double-click a word | Fix it |
+
 | App | |
 |---|---|
 | `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`) | Undo / redo |
@@ -195,16 +283,18 @@ existing file: if one is already there, it picks a new name.
 Also on the Export screen:
 - **EDL** (CMX 3600).
 - **Markers CSV**: one row per clip, with timecodes, label, intensity, tags and note.
+- **SRT subtitles** and **TXT transcript** (once Callout has words): timed to the edit. Premiere imports the SRT as a
+  captions track; the check is in PREMIERE_IMPORT_CHECK.md.
 - **Quick render**: an MP4 of the rough cut to watch on your phone. It is not for uploading; do the real edit in
   Premiere.
 
-The first time, do the 2-minute check in [PREMIERE_IMPORT_CHECK.md](PREMIERE_IMPORT_CHECK.md).
+The first time, do the 3-minute check in [PREMIERE_IMPORT_CHECK.md](PREMIERE_IMPORT_CHECK.md).
 
 ## Where Firefight keeps its files
 
 | What | Where (installed) |
 |---|---|
-| Cache: playable copies, proxies, audio tracks, analysis, thumbnails | `%LOCALAPPDATA%\LGH Firefight\cache` |
+| Cache: playable copies, proxies, audio tracks, analysis, thumbnails, Callout's transcripts (`transcript.json.gz`) | `%LOCALAPPDATA%\LGH Firefight\cache` |
 | Project backups: about one a minute while you work, newest 20 per project | `%LOCALAPPDATA%\LGH Firefight\backups` |
 | Crash recovery | `%LOCALAPPDATA%\LGH Firefight\recovery` |
 | Settings and keymap | `%LOCALAPPDATA%\LGH Firefight\settings.json` |
@@ -224,6 +314,8 @@ You can also open **File → Backups** to restore any backup.
 
 Firefight makes no network requests at all:
 - No telemetry, no update checks, and no web fonts (the fonts are bundled).
+- Callout's speech engine and both models are inside the app. They run on your PC, and the words stay in your cache
+  and project file.
 - The app's Content Security Policy blocks every outside address.
 - Video is served to the window by a tiny server that listens on `127.0.0.1` only.
 

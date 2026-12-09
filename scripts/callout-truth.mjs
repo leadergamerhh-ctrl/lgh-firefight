@@ -3,7 +3,7 @@
 //   word error rate > 15 % on a voice track, fewer than 90 % of word starts and ends within ±150 ms on the separate
 //   voice tracks, or any word is written inside the 40 s fight (where nobody talks).
 // Reports (does not gate) filler recall and the speed. Writes test-results/callout.json and copies the transcripts to
-// fixtures/out/ for the UI tests. Usage: node scripts/callout-truth.mjs [--fast]
+// fixtures/out/ for the UI tests (--fast writes *.fast.transcript.json instead). Usage: node scripts/callout-truth.mjs [--fast]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +25,8 @@ for (const name of ["ff-callout", "ff-callout-mix"]) {
   const out = execFileSync(exe, ["transcribe", file, ...(fast ? ["--fast"] : [])], { env: { ...process.env, FIREFIGHT_HOME: home }, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }).toString();
   const wall = (Date.now() - t0) / 1000;
   const t = JSON.parse(out);
-  writeFileSync(`fixtures/out/${name}.transcript.json`, out);
+  // The UI tests use the Accurate words; a --fast run keeps its own copy beside them.
+  writeFileSync(`fixtures/out/${name}${fast ? ".fast" : ""}.transcript.json`, out);
   const truth = JSON.parse(readFileSync(`fixtures/media/${name}.truth.json`, "utf8"));
   const s = score(t, truth);
   const speed = t.mediaMs / 1000 / Math.max(0.001, t.seconds);

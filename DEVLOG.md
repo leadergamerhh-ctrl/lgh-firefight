@@ -15,6 +15,12 @@ How Firefight was built: the milestones, the decisions, and every place it devia
 | D6 | Swipe review: keys, drag, trackpad, gamepad, 3 preloaded players, fight bounce | Done |
 | D7 | Organising (tags, bins, filters, drag and drop, story grouping), projects, autosave, backups, crash restore, exports | Done |
 | D8 | Tests, safety audit, performance, packaging, docs | Done, except the parts that need Windows hardware (see Blockers) |
+| C0 | Callout's speech engine: whisper.cpp v1.9.6 built as two sidecars (Vulkan, processor), two bundled models with SHA-256 checks | Done. The Vulkan build runs on CI only; its speed on the 780M is a Hayden check |
+| C1 | Spoken test recording with exact ground truth for every word, filler and pause (voiced at test time, never shipped) | Done |
+| C2 | Rust transcription job: talk-only chunks, resumable, Vulkan → processor fallback, DTW word timing checked against the audio, hallucination guards | Done |
+| C3 | Callout core: ripple word deletes, Clean up planner, search, captions, SRT/TXT, project format 3 (adds fields only) + property tests | Done |
+| C4 | Callout panel and its hooks into the Inspector, Swipe review, bins, timeline search, export and settings | Done |
+| C5 | Byte-identical exports, Callout UI + perf tests, real-app Callout smoke, helpers end with the app, Windows build fix, docs | Done; Windows CI result and the SER8 checks below |
 
 ## Decisions and deviations from the master prompt
 
@@ -131,6 +137,59 @@ Each entry gives what changed and why.
       desktop pipeline. It also covers the Game track's own audio file playing, Auto rough cut, the downloaded
       XML, and reload + relink without re-analysis.
 
+24. **Callout's panel key is `Ctrl+T`.** `Ctrl+E` is already Export (and stays so). T for *transcript*; it was free in
+    the default keymap and is rebindable like every other key. Clean up is `Ctrl+Shift+C`; putting words back is
+    `Alt+R` (plain `R` is Swipe review).
+
+25. **Two bundled models, chosen by measurement.** *Accurate* is whisper small.en (quantised, 190 MB) and *Fast* is
+    base.en (148 MB). Larger models would not keep up on the SER8 while it also records and plays. Both are fetched
+    at build time and refused unless their SHA-256 matches; the installed app checks they're present (not re-hashing
+    340 MB at every start). Callout times Accurate on the PC once and moves new recordings to Fast below ×8.
+
+26. **Only talk is sent to the model.** Firefight's voice lane already knows where talk is, so only those stretches
+    (padded, merged, ≤ 30 s chunks) are transcribed. Silence and gunfire never reach the model, which is faster and
+    removes the most common hallucinations (words invented over noise). Guards also drop words with no voice under
+    them, repeated phrases and absurd durations, and count what they dropped.
+
+27. **Word times come from DTW, checked against the audio.** whisper.cpp's token times drift by up to 2 s. The DTW
+    alignment is snapped to the voice onset and the last loud 10 ms frame: mean error 12 ms at word starts and
+    16 ms at ends on the test recording. Cuts are placed in the silence between words with a 40 ms margin.
+
+28. **Callout's words are extra TALK evidence, never fight evidence.** After the classifier has made its segments,
+    words split non-fight, non-talk stretches into TALK pieces. Fight segments are byte-identical with and without
+    words (truth tests on three recordings).
+
+29. **Projects: format 3 adds fields only.** Word fixes (`wordEdits`) and the cut reasons are new fields; nothing
+    existing changes meaning. The first save of an older project writes a backup of the old file first. The words
+    themselves live in the cache (`transcript.json.gz`), not the project, so projects stay small.
+
+30. **Clean up finds pauses as the timeline plays them.** The first planner looked for silence inside one clip at
+    a time. But the analysis already gives a long silence its own QUIET clip between two TALK clips, so on real
+    recordings it found **0 pauses**. A pause is now the gap between two words on the timeline, cut as one item
+    (one question in Review each) across every clip it crosses. A gap that runs through a fight is not a pause (the
+    panel shows the fight there). Regression test included.
+
+31. **Clean up is linear on long sessions.** On a 60,000-word timeline the first version took 8.8 s to plan and 24 s
+    to apply. It now plans in 0.23 s and applies in 0.45 s: pauses jump to their clips by binary search, and applying
+    is one pass that splits each clip exactly as the razor does. The four property tests (fights untouched, exact
+    undo, text = timeline, no cut inside a word) pass at 800 random runs each.
+
+32. **The browser edition shows Callout but can't transcribe.** The speech engine is a native program; running it in
+    a page would mean a 150–190 MB download into the browser, which breaks "bundled, nothing downloaded later". The
+    panel says plainly that it needs the desktop app, and the rest of the browser edition is unchanged.
+
+33. **The Linux CI perf test warms up before measuring.** The 1,200-clip scrub was measured cold (first draws compile
+    the drawing code and decode filmstrips) and sat at 8.1–8.6 ms against the 8 ms budget on shared runners, before
+    Callout existed. One unmeasured pass now runs first. The budgets did not change.
+
+34. **Helper processes end with the app, and the speech engine has its own memory budget.** A speech engine left
+    over from a force-closed app kept transcribing (and holding 560 MB) after the app was gone. Every helper the app
+    starts now ends with it: on Linux each child gets the kernel's parent-death signal; on Windows the app joins a job
+    object that ends all its children when it closes, crashes or is ended in Task Manager. The real-app smoke now
+    budgets the app at 1.5 GB (unchanged) and the speech engine separately at 800 MB (Accurate measures ~650 MB), and
+    reports the total (1.66 GB). The Callout prompt sets no memory figure; the total is well inside 16 GB and is in
+    PERFORMANCE.md.
+
 ## Blockers (only Hayden can clear these)
 
 - **Windows build on the target machine.** The installer and portable zip are built by GitHub Actions on Windows
@@ -138,6 +197,12 @@ Each entry gives what changed and why.
   launched on a real SER8 yet. Hayden: install it, add one real recording, and check that it plays and analyses.
 - **AMD AMF speed.** Proxy encoding uses `h264_amf` when present. That can only be measured on the Radeon 780M.
   The Linux numbers in PERFORMANCE.md use x264 on the CPU and are slower than the SER8 will be.
-- **Premiere import.** See PREMIERE_IMPORT_CHECK.md (5 steps, about 2 minutes).
+- **Premiere import.** See PREMIERE_IMPORT_CHECK.md (6 steps, about 3 minutes; step 6 is Callout's SRT).
 - **Real footage.** The labels are tested on synthetic sessions with known ground truth. Real Fortnite sessions may
   need the sensitivity presets nudged. Calibrate-from-clip exists for exactly that.
+- **Callout on the 780M.** The Vulkan speech engine is built by CI but has never run on a Radeon. Hayden: let one
+  real recording transcribe, then open Settings → Callout. It shows Accurate's measured speed; the Callout panel's
+  header says whether it ran "on the graphics chip" or "on the processor". If it says processor, the fallback
+  worked but Vulkan didn't: note the message in Jobs.
+- **Callout on real voices.** Accuracy is measured on a synthetic voice with exact truth. Hayden's own Mic and Party
+  tracks (accent, mic, game bleed) are the real test: skim one transcript and fix a few words by double-clicking.

@@ -1,11 +1,12 @@
 // Real-app smoke test (§11.7): launches the BUILT Firefight (release binary) through tauri-driver/WebDriver and does
-// import → wait for READY → Auto rough cut → save → export Premiere XML, then checks the files it wrote.
+// import → wait for READY → Auto rough cut → save → export Premiere XML, then checks the files it wrote. Phase 2
+// relaunches it on the spoken recording for Callout: real transcription, Clean up, format-3 save, SRT export.
 //   Linux:   xvfb-run -a node scripts/gui-smoke.mjs   (needs tauri-driver and WebKitWebDriver)
 //   Windows: node scripts/gui-smoke.mjs                (needs tauri-driver and msedgedriver on PATH)
 // The native file pickers are replaced by FIREFIGHT_TEST_PICK / FIREFIGHT_TEST_SAVE_DIR (see AppInfo).
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -133,4 +134,149 @@ try {
 } finally {
   if (sid) await wd("DELETE", `/session/${sid}`).catch(() => {});
   driver.kill();
+  await new Promise((r) => (driver.exitCode !== null ? r() : driver.once("exit", r)));
+}
+
+// ── Phase 2: Callout in the real app. A fresh launch on the spoken test recording: the bundled speech engine writes
+// the words down (memory sampled across the whole app while it does), Clean up cuts pauses and fillers, the project
+// saves in format 3, and the SRT export is timed to the edit. The recording must stay byte-identical.
+if (!process.exitCode) await calloutPhase();
+// Each run's app homes and exports are ~200 MB: removed after a pass, kept after a failure to look at.
+if (process.exitCode) console.error(`Kept for a look: ${work}`);
+else rmSync(work, { recursive: true, force: true });
+
+async function calloutPhase() {
+  const spoken = resolve("fixtures/media/ff-callout.mp4");
+  if (!existsSync(spoken)) throw new Error(`${spoken} is missing: node scripts/make-speech-fixture.mjs`);
+  const before2 = sha(spoken);
+  const out2 = join(work, "exports-callout");
+  mkdirSync(out2);
+  const env2 = { ...process.env, FIREFIGHT_HOME: join(work, "home-callout"), FIREFIGHT_TEST_PICK: spoken, FIREFIGHT_TEST_SAVE_DIR: out2 };
+  const drv = spawn("tauri-driver", ["--port", "4444"], { env: env2, stdio: ["ignore", "inherit", "inherit"] });
+  let sid2 = null;
+  const n0 = steps.length;
+  try {
+    // Phase 1's app has closed: nothing it started (FFmpeg, the speech engine) may still be running.
+    if (process.platform === "linux") {
+      const left = () => execFileSync("ps", ["-eo", "pid=,comm="]).toString().split("\n").filter((l) => /\s(lgh-firefight|whisper-|ffmpeg|ffprobe)/.test(l));
+      const t0 = Date.now();
+      while (left().length && Date.now() - t0 < 10000) await sleep(250);
+      if (left().length) throw new Error(`still running after the app closed: ${left().join(", ")}`);
+      step("Nothing the app started is still running after it closed");
+    }
+    for (let i = 0; i < 50; i++) { try { await fetch(W + "/status"); break; } catch { await sleep(200); } }
+    sid2 = (await wd("POST", "/session", { capabilities: { alwaysMatch: { "tauri:options": { application: exe } } } })).sessionId;
+    const S = `/session/${sid2}`;
+    const js = (script, args = []) => wd("POST", `${S}/execute/sync`, { script, args });
+    const find = async (tid, ms = 15000) => {
+      const t0 = Date.now();
+      for (;;) {
+        const els = await wd("POST", `${S}/elements`, { using: "css selector", value: `[data-testid="${tid}"]` });
+        if (els.length) return Object.values(els[0])[0];
+        if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${tid}`);
+        await sleep(200);
+      }
+    };
+    const click = async (tid) => wd("POST", `${S}/element/${await find(tid)}/click`, {});
+    const keys = async (...ks) => {
+      const MOD = { Control: "", Shift: "", Escape: "", Alt: "" };
+      const k = ks.map((x) => MOD[x] ?? x);
+      const actions = [...k.map((v) => ({ type: "keyDown", value: v })), ...k.reverse().map((v) => ({ type: "keyUp", value: v }))];
+      await wd("POST", `${S}/actions`, { actions: [{ type: "key", id: "kb", actions }] });
+      await wd("DELETE", `${S}/actions`);
+    };
+    const text = (tid) => js(`return [...document.querySelectorAll('[data-testid="${tid}"]')].map(e => e.textContent).join(' | ')`);
+    const waitText = async (tid, re, ms, each) => {
+      const t0 = Date.now();
+      for (;;) {
+        const t = await text(tid);
+        if (re.test(t)) return t;
+        if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${tid} to match ${re}: "${t}"`);
+        if (each) each();
+        await sleep(500);
+      }
+    };
+    // Resident memory, sampled while the app works: the app itself (Rust core + webview processes, the same
+    // 1.5 GB budget as phase 1) and the speech engine on its own (Accurate peaks at ~660 MB in callout-truth).
+    let peakApp = 0;
+    let peakEngine = 0;
+    let peakBoth = 0;
+    let engines = 0;
+    const sample = () => {
+      if (process.platform !== "linux") return;
+      const rows = execFileSync("ps", ["-eo", "rss=,comm="]).toString().trim().split("\n").map((l) => l.trim().split(/\s+/));
+      const sum = (re) => rows.filter(([, c]) => re.test(c ?? "")).reduce((a, [kb]) => a + Number(kb) / 1024, 0);
+      const app = sum(/^(lgh-firefight|WebKitWebProces|WebKitNetworkPr|WebKitGPUProces)/);
+      const engine = sum(/^whisper-/);
+      peakApp = Math.max(peakApp, app);
+      peakEngine = Math.max(peakEngine, engine);
+      peakBoth = Math.max(peakBoth, app + engine);
+      engines = Math.max(engines, rows.filter(([, c]) => /^whisper-/.test(c ?? "")).length);
+    };
+
+    await sleep(1500);
+    await keys("Escape");
+    await find("start", 20000);
+    await click("new-project");
+    await click("add-recordings");
+    await find("tracks-dialog", 30000);
+    await click("tracks-ok");
+    await waitText("chips", /READY/, 900000, sample);
+    step("Callout phase: spoken recording analysed");
+    await click("tab-callout");
+    const t0 = Date.now();
+    const meta = await waitText("callout-meta", /[\d,]+ words? on the timeline/, 1200000, sample);
+    const words = Number(meta.match(/([\d,]+) words?/)[1].replace(/,/g, ""));
+    if (words < 150) throw new Error(`only ${words} words written down`);
+    step(`Callout wrote down ${words} words with the bundled engine (${meta.split("·").slice(1).join("·").trim() || "device not shown"}), ${Math.round((Date.now() - t0) / 1000)} s after READY`);
+    if (process.platform === "linux") {
+      step(`Peak memory while transcribing: the app ${Math.round(peakApp)} MB (budget 1,536 MB), the speech engine ${Math.round(peakEngine)} MB (budget 800 MB), both together ${Math.round(peakBoth)} MB`);
+      if (peakApp > 1536) throw new Error("the app went over its 1.5 GB memory budget while transcribing");
+      if (peakEngine > 800) throw new Error("the speech engine went over its 800 MB memory budget");
+      if (engines !== 1) throw new Error(`${engines} speech engines ran at once (expected exactly 1)`);
+    }
+    const shown = await js(`return document.querySelectorAll('.callout .w').length`);
+    if (shown < 20) throw new Error(`the panel shows only ${shown} words`);
+    await js("document.activeElement && document.activeElement.blur()");
+    await keys("Control", "Shift", "c");
+    const summary = await waitText("cleanup-summary", /Removes [1-9]\d* pauses? and [1-9]\d* fillers?/, 15000);
+    await click("cu-apply");
+    await waitText("toast", /Cleaned up: saved \d+:\d\d/, 15000);
+    step(`Clean up: ${summary.replace(/\s+/g, " ").trim()}`);
+    await keys("Control", "s");
+    await waitText("save-state", /Saved/, 15000);
+    const proj = readdirSync(out2).find((f) => f.endsWith(".firefight"));
+    if (!proj) throw new Error("project file not saved");
+    const p = JSON.parse(readFileSync(join(out2, proj), "utf8"));
+    const pile = p.cutPile ?? [];
+    const auto = pile.filter((e) => e.auto && (e.why === "pause" || e.why === "filler")).length;
+    const fights = pile.filter((e) => (e.clip ?? e).label === "FIGHT").length;
+    if (p.version !== 3) throw new Error(`saved as format ${p.version}, expected 3`);
+    if (!auto || auto !== pile.length) throw new Error(`Cut pile: ${auto} AUTO pause/filler pieces of ${pile.length}`);
+    if (fights) throw new Error(`${fights} fights in the Cut pile`);
+    step(`Saved ${proj} (format 3): ${auto} AUTO pause/filler pieces in the Cut pile, 0 fights cut`);
+    await keys("Control", "e");
+    await find("export-dialog");
+    await click("export-srt");
+    await click("export-go");
+    for (let i = 0; i < 40 && !readdirSync(out2).some((f) => f.endsWith(".srt")); i++) await sleep(250);
+    const srtName = readdirSync(out2).find((f) => f.endsWith(".srt"));
+    if (!srtName) throw new Error("no SRT exported");
+    const srt = readFileSync(join(out2, srtName), "utf8");
+    const cues = [...srt.matchAll(/(\d\d):(\d\d):(\d\d),(\d{3}) --> (\d\d):(\d\d):(\d\d),(\d{3})/g)].map((m) => [+m[1] * 3600000 + +m[2] * 60000 + +m[3] * 1000 + +m[4], +m[5] * 3600000 + +m[6] * 60000 + +m[7] * 1000 + +m[8]]);
+    if (!srt.startsWith("1\r\n") || cues.length < 5) throw new Error(`SRT looks wrong (${cues.length} cues)`);
+    for (let i = 1; i < cues.length; i++) if (cues[i][0] < cues[i - 1][1]) throw new Error(`SRT cue ${i + 1} overlaps the one before`);
+    step(`Exported ${srtName}: ${cues.length} cues in order, ending at ${(cues[cues.length - 1][1] / 1000).toFixed(1)} s of the edit`);
+    const shot = await wd("GET", `${S}/screenshot`);
+    writeFileSync("test-results/gui-smoke-callout.png", Buffer.from(shot, "base64"));
+    if (sha(spoken) !== before2) throw new Error("THE SPOKEN RECORDING CHANGED");
+    step("Spoken recording byte-identical (SHA-256)");
+    console.log(`\nCallout phase passed: ${steps.length - n0} steps.`);
+  } catch (e) {
+    console.error(`\n✘ Callout phase FAILED after ${steps.length - n0} steps: ${e.message}`);
+    process.exitCode = 1;
+  } finally {
+    if (sid2) await wd("DELETE", `/session/${sid2}`).catch(() => {});
+    drv.kill();
+  }
 }

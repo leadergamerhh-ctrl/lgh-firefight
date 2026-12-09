@@ -99,11 +99,77 @@ Every real-app smoke run prints the whole-app memory, and fails if it is over 1.
 6-minute test project. On Windows the webview is WebView2, which uses memory differently, so check Task Manager on
 the SER8.
 
-## 5. Not yet measured: needs the SER8
+## 5. Callout: transcription and the words panel
+
+**Speech engine on the spoken test recording** (`ff-callout.mp4`, 2:33, Mic + Party + Game + Mix tracks, with
+ground truth for every word). `node scripts/callout-truth.mjs [--fast]` runs the real bundled engine through
+`firefight-cli`. This container has no GPU, so these are the **processor-only** engine (the Vulkan one is for the
+780M).
+
+| Model | Speed (real time) | Word error rate, Mic / Party / one mixed track | Word starts within ±150 ms | Fillers caught (all / um-uh-er-ah-hmm) | Peak memory |
+|---|---|---|---|---|---|
+| **Accurate** (small.en, quantised) | **×3.1** (153 s in 47–49 s) | **2.9 % / 0.0 % / 9.2 %** | 99 % / 97 % / 96 % | **94 %** (16/17) / 90 % (9/10) | 657 MB |
+| **Fast** (base.en) | **×9.5–9.9** (153 s in 15–16 s) | 4.3 % / 0.0 % / 2.9 % | 99 % / 100 % / 99 % | 88 % (15/17) / 80 % (8/10) | 431 MB |
+
+- **No words invented inside the 40 s fight**, with either model (the test fails if there are any).
+- The gates the test enforces: word error rate ≤ 15 % per voice track, ≥ 90 % of word starts and ends within ±150 ms
+  on the separate tracks, 0 words in the fight. Filler recall and speed are reported, not gated.
+- **What that means for a 1-hour session here:** about 19 minutes with Accurate on 4 Xeon cores, about 6 with Fast.
+  It's a background job, and only stretches where the voice detector heard talk are sent to the model, so a session
+  with long quiet stretches goes faster. The SER8 has 8 Ryzen cores plus the 780M on Vulkan, so expect it to be
+  quicker; that is not yet measured (below).
+- Odd one out: on the single mixed track, Accurate's error rate (9.2 %) is worse than Fast's (2.9 %). Accurate
+  wrote a couple of extra words over the game noise. Separate Mic/Party tracks, which OBS gives by default, avoid it.
+- Callout measures Accurate's speed on the PC the first time and switches new recordings to Fast if it can't do
+  ×8 or better (Settings → Callout → Automatic). On this container it would switch.
+
+**Memory while Callout transcribes (real built app, the real-app smoke).** The engine is a separate process that
+runs only while words are being written down, then exits.
+
+| | Measured | Smoke budget |
+|---|---|---|
+| The app: Rust core + webview processes | **1,017 MB** | < 1.5 GB ✔ (same as above) |
+| The speech engine (Accurate on the processor) | **646 MB** | < 800 MB ✔ |
+| Both together, at the busiest moment | **1,663 MB** | reported |
+| Speech engines running at once | **1** | exactly 1 ✔ |
+
+- Together that is about 1.7 GB of the SER8's 16 GB, for the minutes a recording is being transcribed; Fast needs
+  about 230 MB less. On the 780M the model sits in shared memory, so expect a similar total; that is not yet measured.
+- **Bug found and fixed (C5).** The first run measured 2.2 GB: a speech engine started by an earlier app run was
+  still going after that app had been closed by force. Helper processes (FFmpeg, the speech engine) now end with the
+  app however it ends (Linux: the kernel ends them; Windows: a job object does). A Rust test kills a stand-in app and
+  checks its child is gone, and the smoke checks nothing is left running between its two app launches. With the
+  stray engine gone, the 153-second recording transcribed in 25 s instead of 47 s.
+
+**The words panel at scale.** `tests/e2e/perf.spec.ts` grows the spoken session to **60,030 words** on the timeline
+(the clips repeated 345 times: a 14.7-hour edit, more words than 6 hours of non-stop talk) and uses the real panel:
+
+| | Measured | Test budget |
+|---|---|---|
+| Open the panel → first words on screen | **162 ms** | < 3 s |
+| Words actually in the page (virtualised) | **160–250** of 60,030 | < 3,000 |
+| Scrolling the text: frame gap p50 / p95 | **16.7 / 16.8 ms** (60 fps) | p95 < 50 ms |
+| Playing with the text following the playhead: frame gap p95 | **16.8 ms**, 0 frames over 33 ms | p95 < 50 ms |
+| Delete a word → Cut pile updated, text re-laid | **116 ms** | < 2 s |
+| Clean up plan over the whole timeline (3,795 pauses + 2,760 fillers) | **230 ms** | < 2 s |
+| Clean up applied (14,146 pieces cut, one undo step) | **454 ms** | < 3 s |
+| Find a word (345 hits) | **154 ms** | < 1.5 s |
+| JS heap after all of the above | **100 MB** | |
+
+- **Clean up fix (C5).** The first version planned in **8.8 s** and applied in **24 s** on this timeline: each pause
+  scanned every clip, and each cut re-laid the whole timeline. Planning now jumps straight to the clips a pause
+  touches, applying is one pass that splits each clip exactly as the razor does, and the preview's strike-through uses
+  a binary search. Same plan, same result (the property tests check undo, fights and word edges), 38× and 53×
+  faster.
+
+## 6. Not yet measured: needs the SER8
 
 - **AMF proxy speed.** `h264_amf` replaces x264 when FFmpeg reports it. The pinned FFmpeg 9.1 build has it.
   Hayden: import one long recording and read the speed in the Jobs drawer ("×N real time").
 - **Seek with hardware decode.** WebView2 uses the Radeon's D3D11 decoder automatically.
+- **Callout on the 780M (Vulkan).** The Vulkan engine is built by CI, but no Radeon is available here. Hayden:
+  after the first recording is transcribed, Settings → Callout shows the measured speed of Accurate ("×N real
+  time"), and the Callout panel's header says whether it ran "on the graphics chip" or "on the processor".
 - **The real thing.** The SER8's own numbers for a 2-hour OBS session, and memory with that project open. Look at
   Firefight in Task Manager while a project is open.
 

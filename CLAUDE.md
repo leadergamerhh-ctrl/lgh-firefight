@@ -13,7 +13,7 @@ and deviations are in DEVLOG.md; measured speeds are in PERFORMANCE.md.
    one confirm and is logged. This is property-tested.
 4. Hayden decides. Auto is one undo step and tags its decisions AUTO.
 5. Honest evidence: "≈ N shot-like sounds", never kills.
-6. No AI, no cost.
+6. No cloud AI, no cost. The only model is the local speech-to-text model for Callout, bundled with the app.
 7. Never claim something works until it is implemented and its tests pass. Never delete, skip or weaken a test.
 8. Plain English in the UI, with technical detail behind "Show details".
 9. Original LGH identity (Night Drop).
@@ -30,12 +30,15 @@ Zustand selectors must not return new arrays or objects: use a module constant s
 - Types and lint: `npm run typecheck` · `npm run lint`
 - Unit and property tests: `npm test`
 - Ground truth: `bash scripts/pipeline-truth.sh && npm run test:truth`
+- Callout's real speech engine on the spoken fixture: `node scripts/callout-truth.mjs [--fast]` (word error rate,
+  timing, filler recall, speed → `test-results/callout.json`)
 - Rust: `cargo test --manifest-path src-tauri/Cargo.toml`. This includes `tests/pipeline.rs` (real FFmpeg) and
   `tests/safety.rs`.
 - UI tests: `npm run build:mock && npx playwright test`. These run against the mock backend with media from the real
   pipeline (`bash scripts/make-mock-media.sh`).
 - Test recordings: `node scripts/make-fixtures.mjs [--long]`
-- Mock-only test hooks: `window.__ffApp`, `window.__ffPlay`, `window.__ff`, `window.__ffDrawMs`
+- Mock-only test hooks: `window.__ffApp`, `window.__ffPlay`, `window.__ffCallout`, `window.__ff` (`speech: true` turns
+  the mock speech engine on), `window.__ffDrawMs`
 
 ## Git
 - Commit messages end with the Co-Authored-By and Claude-Session trailers.

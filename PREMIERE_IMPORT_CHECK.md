@@ -1,4 +1,4 @@
-# Premiere import check (one time, about 2 minutes)
+# Premiere import check (one time, about 3 minutes)
 
 Firefight's Premiere export is tested automatically against the XML format. Every export is also checked before it
 is written, and the tests read it back. What only you can confirm is that **your** copy of Premiere Pro opens it the
@@ -22,6 +22,17 @@ way it should. Do this once with a real recording, and again if Premiere has a m
    - Any notes you added appear as markers.
    - Right-click a clip → **Reveal in Project**. Its media points at your original recording, or at the MP4 copy
      next to it, never at anything in Firefight's cache.
+
+6. **Callout's subtitles (about 1 more minute).** Wait until the Callout tab shows the recording's words. In
+   Callout, delete a sentence and press `Ctrl+Shift+C` → **Clean up**. Export the **Premiere Pro** XML again, then
+   `Ctrl+E` → **SRT subtitles** → **Export**.
+   - Import the new XML as in step 2, open its sequence, then **File → Import…** the `.srt` and drag it onto the
+     sequence. Premiere makes a captions track.
+   - Play across the place you deleted from and two or three Clean up cuts. Each caption appears while those words
+     are spoken (give or take a few frames), and the deleted sentence never appears.
+   - The last caption ends before the sequence does.
+   - The XML still has exactly the cuts the timeline shows: Callout's cuts are ordinary cuts, and nothing about words
+     is written into the XML.
 
 **All good?** Then you're done; tell Claude "Premiere check passed".
 **Something off?** Note the step number and what you saw (a screenshot helps), and Firefight will be fixed to match.

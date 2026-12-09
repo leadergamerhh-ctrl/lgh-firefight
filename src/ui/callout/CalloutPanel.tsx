@@ -223,15 +223,27 @@ function Doc({ p, sw, doc, plan }: { p: Project; sw: SeqWord[]; doc: Paragraph[]
     const g = new Map<number, number>();
     if (!plan?.length) return { struck: s, going: g };
     const fps = p.seq.fps[0] / p.seq.fps[1];
-    const rs = plan.flatMap((r) => r.parts.map((pt) => [(pt.inF / fps) * 1000, (pt.outF / fps) * 1000] as const));
+    // Sorted, non-overlapping timeline ranges: binary search (a long session has thousands of removals).
+    const rs = plan.flatMap((r) => r.parts.map((pt) => [(pt.inF / fps) * 1000, (pt.outF / fps) * 1000] as const)).sort((a, b) => a[0] - b[0]);
+    const firstEndingAfter = (ms: number) => {
+      let lo = 0, hi = rs.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (rs[mid]![1] <= ms) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
     sw.forEach((x, i) => {
       const mid = (x.seqStartMs + x.seqEndMs) / 2;
-      if (rs.some(([a, b]) => mid >= a && mid < b)) s.add(i);
+      const r = rs[firstEndingAfter(mid)];
+      if (r && mid >= r[0]) s.add(i);
     });
     for (const para of doc)
       for (const t of para.tokens) {
         if (t.kind !== "pause") continue;
-        const cut = rs.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, t.atMs + t.ms) - Math.max(a, t.atMs)), 0);
+        let cut = 0;
+        for (let k = firstEndingAfter(t.atMs); k < rs.length && rs[k]![0] < t.atMs + t.ms; k++) cut += Math.max(0, Math.min(rs[k]![1], t.atMs + t.ms) - Math.max(rs[k]![0], t.atMs));
         if (cut > 50) g.set(t.atMs, cut);
       }
     return { struck: s, going: g };
