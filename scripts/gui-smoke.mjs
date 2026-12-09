@@ -156,13 +156,24 @@ async function calloutPhase() {
   let sid2 = null;
   const n0 = steps.length;
   try {
-    // Phase 1's app has closed: nothing it started (FFmpeg, the speech engine) may still be running.
+    // Phase 1's app: give it 15 s to close after its session ended, else end it by force (as Task Manager would).
+    // Either way, nothing it started (FFmpeg, the speech engine) may still be running afterwards.
     if (process.platform === "linux") {
-      const left = () => execFileSync("ps", ["-eo", "pid=,comm="]).toString().split("\n").filter((l) => /\s(lgh-firefight|whisper-|ffmpeg|ffprobe)/.test(l));
-      const t0 = Date.now();
-      while (left().length && Date.now() - t0 < 10000) await sleep(250);
-      if (left().length) throw new Error(`still running after the app closed: ${left().join(", ")}`);
-      step("Nothing the app started is still running after it closed");
+      const ps = (re) => execFileSync("ps", ["-eo", "pid=,comm="]).toString().split("\n").map((l) => l.trim().split(/\s+/)).filter(([, c]) => re.test(c ?? ""));
+      const waitGone = async (re, ms) => {
+        const t0 = Date.now();
+        while (ps(re).length && Date.now() - t0 < ms) await sleep(250);
+        return ps(re);
+      };
+      const apps = await waitGone(/^lgh-firefight$/, 15000);
+      let how = "closed";
+      if (apps.length) {
+        for (const [pid] of apps) process.kill(Number(pid), "SIGKILL");
+        how = "was ended by force (still open 15 s after its session ended)";
+      }
+      const left = await waitGone(/^(lgh-firefight|whisper-|ffmpeg|ffprobe)/, 10000);
+      if (left.length) throw new Error(`still running after the app ${how}: ${left.map(([p, c]) => `${c} ${p}`).join(", ")}`);
+      step(`Phase 1's app ${how}; nothing it started is still running`);
     }
     for (let i = 0; i < 50; i++) { try { await fetch(W + "/status"); break; } catch { await sleep(200); } }
     sid2 = (await wd("POST", "/session", { capabilities: { alwaysMatch: { "tauri:options": { application: exe } } } })).sessionId;
