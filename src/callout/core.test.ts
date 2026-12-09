@@ -92,6 +92,32 @@ describe("Callout core", () => {
     expect(left.seqStartMs - go.seqEndMs).toBeLessThan(340);
   });
 
+  it("Clean up finds a pause the analysis split into its own QUIET clip (TALK → QUIET → TALK), as one pause", () => {
+    n = 0;
+    // The real shape: the classifier gives the silence between two lines its own QUIET clip.
+    const p = projectWith([seg(0, 4000, "TALK"), seg(4000, 7000, "QUIET"), seg(7000, 10_000, "TALK")]);
+    const idx = indexWords([w("roof.", 3000, 3500), w("Like,", 7600, 7900), w("honestly", 8000, 8400)]);
+    const plan = cleanupPlan(p, idx, DEFAULT_CLEANUP, quiet);
+    expect(plan.pauses).toBe(1);
+    expect(plan.removals).toHaveLength(1);
+    expect(plan.removals[0]!.parts).toHaveLength(3);
+    const r = applyCleanup(p, plan.removals);
+    expect(r.applied).toBe(1);
+    expect(r.p.cutPile).toHaveLength(3);
+    expect(r.p.cutPile.every((e) => e.auto && e.why === "pause")).toBe(true);
+    const after = sequenceWords(r.p, idx);
+    const roof = after.find((s) => s.w.text === "roof.")!, like = after.find((s) => s.w.text === "Like,")!;
+    expect(like.seqStartMs - roof.seqEndMs).toBeGreaterThan(280);
+    expect(like.seqStartMs - roof.seqEndMs).toBeLessThan(340);
+    // Voice in the QUIET middle (talk the engine missed) keeps the whole pause.
+    const talky = cleanupPlan(p, idx, DEFAULT_CLEANUP, { activity: () => false, voiced: (_k, a, b) => a < 5000 && b > 5000 });
+    expect(talky.pauses).toBe(0);
+    // Scope "selected clips" with only the QUIET clip: just its piece goes.
+    const quietId = allClips(p)[1]!.id;
+    const only = cleanupPlan(p, idx, { ...DEFAULT_CLEANUP, scope: { kind: "clips", ids: [quietId] } }, quiet);
+    expect(only.removals[0]!.parts.map((x) => x.clipId)).toEqual([quietId]);
+  });
+
   it("Clean up leaves pauses with game activity or unexplained voice, and locked clips", () => {
     const { p, idx } = scene();
     const busy = cleanupPlan(p, idx, DEFAULT_CLEANUP, { activity: (_k, a) => a > 2000 && a < 6000, voiced: () => false });

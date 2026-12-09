@@ -299,6 +299,18 @@ export interface Removal {
   outF: number;
   /** What it is, in plain English ("um", "pause 2.4 s"). */
   text: string;
+  /**
+   * The timeline pieces it cuts, one per clip it crosses. A pause usually crosses clips: the analysis already split
+   * the silence into its own QUIET clip between two TALK clips. Review each still treats it as one pause.
+   */
+  parts: RemovalPart[];
+}
+
+export interface RemovalPart {
+  clipId: string;
+  mediaKey: string;
+  inF: number;
+  outF: number;
 }
 
 export interface CleanupPlan {
@@ -342,11 +354,14 @@ export function cleanupPlan(p: Project, idx: WordIndex, o: CleanupOpts, g: Clean
   const media = new Map(p.media.map((m) => [m.key, m]));
   const r = fpsValue(p.seq.fps) / 1000;
   const scopeIds = o.scope.kind === "clips" ? new Set(o.scope.ids) : null;
+  const inScope = (c: Clip) => (!scopeIds || scopeIds.has(c.id)) && (o.scope.kind !== "media" || c.mediaKey === o.scope.key);
+  const all: Removal[] = [];
+
+  // ── Fillers: per clip, the word itself plus a sliver of the silence around it.
   for (const x of L) {
     if (x.item.kind !== "clip") continue;
     const c = x.item.clip;
-    if (scopeIds && !scopeIds.has(c.id)) continue;
-    if (o.scope.kind === "media" && c.mediaKey !== o.scope.key) continue;
+    if (!inScope(c)) continue;
     const m = media.get(c.mediaKey);
     if (!m) continue;
     const inMs = f2ms(c.inF, m.fps);
@@ -356,8 +371,8 @@ export function cleanupPlan(p: Project, idx: WordIndex, o: CleanupOpts, g: Clean
     if (!ws.length) continue;
     const k = (f2ms(x.end, p.seq.fps) - f2ms(x.start, p.seq.fps)) / Math.max(1e-9, f2ms(c.outF, m.fps) - inMs);
     const toSeq = (ms: number) => f2ms(x.start, p.seq.fps) + (ms - inMs) * k;
-    // `w0..w1`: the filler word itself, which the cut must fully contain (null for a pause).
-    const cands: { kind: Removal["kind"]; a: number; b: number; text: string; w0?: number; w1?: number }[] = [];
+    // `w0..w1`: the filler word itself, which the cut must fully contain.
+    const cands: { a: number; b: number; text: string; w0: number; w1: number }[] = [];
     let prevEnd = -Infinity;
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i]!;
@@ -367,17 +382,7 @@ export function cleanupPlan(p: Project, idx: WordIndex, o: CleanupOpts, g: Clean
         const a = Math.min(w.srcStartMs, Math.max(w.srcStartMs - EDGE_MS, prevEnd));
         let b = w.srcEndMs + EDGE_MS;
         if (next) b = next.srcStartMs - w.srcEndMs < SWALLOW_AFTER_MS ? Math.max(w.srcEndMs, next.srcStartMs - EDGE_MS) : Math.min(b, next.srcStartMs);
-        cands.push({ kind: "filler", a, b: Math.max(b, w.srcEndMs), text: w.filler === "maybe" ? "[uh?]" : w.text.replace(/[,.!?…]+$/, ""), w0: w.srcStartMs, w1: w.srcEndMs });
-      }
-      if (o.pauses && next) {
-        const end = Math.max(prevEnd, w.srcEndMs);
-        const gap = next.srcStartMs - end;
-        // Only silence inside this clip counts.
-        if (end >= outMs || next.srcStartMs <= inMs) continue;
-        if (gap >= o.pauseMs && !g.voiced(c.mediaKey, end + HANGOVER_MS, next.srcStartMs - 50)) {
-          const keep = o.pauseMode === "shorten" ? o.keepMs / 2 : EDGE_MS;
-          if (gap > 2 * keep) cands.push({ kind: "pause", a: end + keep, b: next.srcStartMs - keep, text: `pause ${(gap / 1000).toFixed(1)} s` });
-        }
+        cands.push({ a, b: Math.max(b, w.srcEndMs), text: w.filler === "maybe" ? "[uh?]" : w.text.replace(/[,.!?…]+$/, ""), w0: w.srcStartMs, w1: w.srcEndMs });
       }
     }
     if (!cands.length) continue;
@@ -389,40 +394,108 @@ export function cleanupPlan(p: Project, idx: WordIndex, o: CleanupOpts, g: Clean
       plan.protectedLocked += cands.length;
       continue;
     }
-    const rem: Removal[] = [];
-    for (const cd of cands.sort((a, b) => a.a - b.a)) {
+    for (const cd of cands) {
       if (g.activity(c.mediaKey, cd.a, cd.b)) {
         plan.protectedFight++;
         continue;
       }
-      // Onto frames: inward (into the silence, away from the neighbours), but always past a filler being cut.
+      // Onto frames: inward (into the silence, away from the neighbours), but always past the filler being cut.
       let inF = Math.ceil(toSeq(cd.a) * r - 1e-6);
-      if (cd.w0 !== undefined && inF / r > toSeq(cd.w0) + 1e-6) inF = Math.floor(toSeq(cd.a) * r + 1e-6);
+      if (inF / r > toSeq(cd.w0) + 1e-6) inF = Math.floor(toSeq(cd.a) * r + 1e-6);
       let outF = Math.floor(toSeq(cd.b) * r + 1e-6);
-      if (cd.w1 !== undefined && outF / r < toSeq(cd.w1) - 1e-6) outF = Math.ceil(toSeq(cd.b) * r - 1e-6);
+      if (outF / r < toSeq(cd.w1) - 1e-6) outF = Math.ceil(toSeq(cd.b) * r - 1e-6);
       inF = Math.max(x.start, inF);
       outF = Math.min(x.end, outF);
-      const last = rem[rem.length - 1];
-      // Merge removals under 100 ms apart.
-      if (last && inF - last.outF < Math.ceil(100 * r)) {
-        last.outF = Math.max(last.outF, outF);
-        last.srcEndMs = Math.max(last.srcEndMs, cd.b);
-        last.text = `${last.text} + ${cd.text}`;
-        if (cd.kind === "filler") last.kind = "filler";
-        continue;
-      }
-      rem.push({ id: uid("r"), kind: cd.kind, clipId: c.id, mediaKey: c.mediaKey, srcStartMs: cd.a, srcEndMs: cd.b, inF, outF, text: cd.text });
+      all.push({ id: uid("r"), kind: "filler", clipId: c.id, mediaKey: c.mediaKey, srcStartMs: cd.a, srcEndMs: cd.b, inF, outF, text: cd.text, parts: [{ clipId: c.id, mediaKey: c.mediaKey, inF, outF }] });
     }
-    for (const x2 of rem) {
-      if (x2.outF - x2.inF < 2) {
-        plan.tooShort++;
-        continue;
+  }
+
+  // ── Pauses: silence between two words as the timeline plays them, across however many clips it spans.
+  if (o.pauses) {
+    const sw = sequenceWords(p, idx);
+    const keep = o.pauseMode === "shorten" ? o.keepMs / 2 : EDGE_MS;
+    let endSeq = -Infinity;
+    for (let i = 0; i + 1 < sw.length; i++) {
+      endSeq = Math.max(endSeq, sw[i]!.seqEndMs);
+      const nextSeq = sw[i + 1]!.seqStartMs;
+      const gap = nextSeq - endSeq;
+      if (gap < o.pauseMs || gap <= 2 * keep) continue;
+      const A = endSeq + keep, B = nextSeq - keep;
+      const parts: RemovalPart[] = [];
+      let why: "across" | "fight" | "locked" | "voice" | null = null;
+      let srcA = NaN, srcB = NaN;
+      for (const x of L) {
+        const s0 = f2ms(x.start, p.seq.fps), s1 = f2ms(x.end, p.seq.fps);
+        if (s1 <= A || s0 >= B || x.item.kind !== "clip") continue;
+        const c = x.item.clip;
+        const m = media.get(c.mediaKey);
+        if (!m) continue;
+        const inMs = f2ms(c.inF, m.fps);
+        const k = (s1 - s0) / Math.max(1e-9, f2ms(c.outF, m.fps) - inMs);
+        const toSrc = (ms: number) => inMs + (ms - s0) / k;
+        const toSeq = (ms: number) => s0 + (ms - inMs) * k;
+        let pa = toSrc(Math.max(A, s0)), pb = toSrc(Math.min(B, s1));
+        // A fight between two words isn't a pause (the panel shows the fight there, not a pause chip).
+        if (isFight(c)) {
+          why = "across";
+          break;
+        }
+        if (g.activity(c.mediaKey, pa, pb)) why = "fight";
+        else if (c.locked) why ??= "locked";
+        // Voice in the silence (someone the speech engine didn't write down): leave it. Skip the detector's hangover.
+        const va = toSrc(Math.max(s0, endSeq + HANGOVER_MS)), vb = toSrc(Math.min(s1, nextSeq - 50));
+        if (vb > va && g.voiced(c.mediaKey, va, vb)) why ??= "voice";
+        if (why === "fight" || !inScope(c)) continue;
+        // A word cut off at the clip's edge (its middle is off the timeline) is still heard: never cut into it.
+        for (const w of overlapping(idx, c.mediaKey, pa, pb)) {
+          if (w.srcStartMs <= pa) pa = Math.max(pa, w.srcEndMs + EDGE_MS);
+          else pb = Math.min(pb, w.srcStartMs - EDGE_MS);
+        }
+        const inF = Math.max(x.start, Math.ceil(toSeq(pa) * r - 1e-6));
+        const outF = Math.min(x.end, Math.floor(toSeq(pb) * r + 1e-6));
+        if (outF <= inF) continue;
+        if (Number.isNaN(srcA)) srcA = pa;
+        srcB = pb;
+        parts.push({ clipId: c.id, mediaKey: c.mediaKey, inF, outF });
       }
-      plan.removals.push(x2);
-      plan.savedMs += f2ms(x2.outF - x2.inF, p.seq.fps);
-      if (x2.kind === "pause") plan.pauses++;
-      else plan.fillers += x2.text.split(" + ").filter((t) => !t.startsWith("pause")).length;
+      if (why === "fight") plan.protectedFight++;
+      else if (why === "locked") plan.protectedLocked++;
+      if (why || !parts.length) continue;
+      const first = parts[0]!, last = parts[parts.length - 1]!;
+      all.push({ id: uid("r"), kind: "pause", clipId: first.clipId, mediaKey: first.mediaKey, srcStartMs: srcA, srcEndMs: srcB, inF: first.inF, outF: last.outF, text: `pause ${(gap / 1000).toFixed(1)} s`, parts });
     }
+  }
+
+  // ── Merge removals under 100 ms apart (so "um, [pause]" goes as one cut, with no sliver left between).
+  all.sort((a, b) => a.inF - b.inF);
+  const merged: Removal[] = [];
+  for (const x of all) {
+    const last = merged[merged.length - 1];
+    if (last && x.inF - last.outF < Math.ceil(100 * r)) {
+      const byClip = new Map<string, RemovalPart>();
+      for (const pt of [...last.parts, ...x.parts]) {
+        const had = byClip.get(pt.clipId);
+        byClip.set(pt.clipId, had ? { ...had, inF: Math.min(had.inF, pt.inF), outF: Math.max(had.outF, pt.outF) } : pt);
+      }
+      last.parts = [...byClip.values()].sort((a, b) => a.inF - b.inF);
+      last.outF = Math.max(last.outF, x.outF);
+      last.srcEndMs = x.srcEndMs;
+      last.text = `${last.text} + ${x.text}`;
+      if (x.kind === "filler") last.kind = "filler";
+      continue;
+    }
+    merged.push({ ...x });
+  }
+  for (const x of merged) {
+    const frames = x.parts.reduce((t, pt) => t + pt.outF - pt.inF, 0);
+    if (frames < 2) {
+      plan.tooShort++;
+      continue;
+    }
+    plan.removals.push(x);
+    plan.savedMs += f2ms(frames, p.seq.fps);
+    if (x.kind === "pause") plan.pauses++;
+    else plan.fillers += x.text.split(" + ").filter((t) => !t.startsWith("pause")).length;
   }
   return plan;
 }
@@ -432,28 +505,31 @@ export function cleanupPlan(p: Project, idx: WordIndex, o: CleanupOpts, g: Clean
  * Re-checks on the way: never a fight clip, never a locked clip.
  */
 export function applyCleanup(p: Project, rs: Removal[]): { p: Project; applied: number; savedMs: number } {
-  const sorted = [...rs].sort((a, b) => b.inF - a.inF);
+  // Back to front, so the frames of the pieces still to cut stay where they were.
+  const pieces = rs.flatMap((r) => r.parts.map((pt) => ({ r, pt }))).sort((a, b) => b.pt.inF - a.pt.inF);
   let q = p;
-  let applied = 0, savedF = 0;
+  const done = new Set<string>();
+  let savedF = 0;
   const pile: CutEntry[] = [];
-  for (const r of sorted) {
-    const host = layout(q).find((x) => x.item.kind === "clip" && x.start <= r.inF && x.end >= r.outF);
+  for (const { r, pt } of pieces) {
+    const host = layout(q).find((x) => x.item.kind === "clip" && x.start <= pt.inF && x.end >= pt.outF);
     if (!host || host.item.kind !== "clip") continue;
     const hc = host.item.clip;
-    if (isFight(hc) || hc.locked || hc.mediaKey !== r.mediaKey) continue;
-    q = razor(q, r.inF).p;
-    q = razor(q, r.outF).p;
+    if (isFight(hc) || hc.locked || hc.mediaKey !== pt.mediaKey) continue;
+    q = razor(q, pt.inF).p;
+    q = razor(q, pt.outF).p;
     const L = layout(q);
-    const at = L.find((x) => x.item.kind === "clip" && x.start === r.inF && x.end === r.outF);
+    const at = L.find((x) => x.item.kind === "clip" && x.start === pt.inF && x.end === pt.outF);
     if (!at || at.item.kind !== "clip") continue;
     const c: Clip = (at.item as ClipItem).clip;
     const items = [...q.seq.items];
     items.splice(at.index, 1);
     pile.push({ clip: { ...c, auto: true }, at: at.start, auto: true, when: Date.now(), why: r.kind === "pause" ? "pause" : "filler" });
     q = { ...q, seq: { ...q.seq, items: normaliseGaps(items) } };
-    applied++;
-    savedF += r.outF - r.inF;
+    done.add(r.id);
+    savedF += pt.outF - pt.inF;
   }
+  const applied = done.size;
   if (!applied) return { p, applied: 0, savedMs: 0 };
   const savedMs = f2ms(savedF, p.seq.fps);
   const what = `Clean up (AUTO): removed ${applied} piece${applied === 1 ? "" : "s"} of silence and filler, saved ${(savedMs / 1000).toFixed(1)} s`;

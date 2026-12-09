@@ -4,7 +4,7 @@
  * chips walk READING → PLAYABLE → PROXY % → ANALYSING % → READY; saved files and exports stay in memory and are
  * exposed on window.__ff for the tests. Same-origin only: it makes no outside requests either.
  */
-import type { AppSettings, Backend, Job, MediaView } from "./types";
+import type { AppSettings, Backend, Job, MediaView, TranscribeParams } from "./types";
 
 interface Fixture {
   view: MediaView;
@@ -12,7 +12,7 @@ interface Fixture {
 
 declare global {
   interface Window {
-    __ff?: { files: Record<string, string>; exports: Record<string, string>; jobsSpeed: number; pick?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[] };
+    __ff?: { files: Record<string, string>; exports: Record<string, string>; jobsSpeed: number; pick?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean };
   }
 }
 
@@ -24,11 +24,16 @@ export function mockBackend(): Backend {
     /* private mode */
   }
   let fixtures: Record<string, Fixture> | null = null;
+  const extra = new Map<string, Fixture>();
+  const all = async () => ({ ...(await load()), ...Object.fromEntries(extra) });
   const load = async () => {
     if (fixtures) return fixtures;
     const r = await fetch("mock-media/index.json");
     const list = (await r.json()) as MediaView[];
     fixtures = Object.fromEntries(list.map((v) => [v.path, { view: v }]));
+    // Callout's spoken test recording (transcribed by the real engine): only picked when a test asks for it.
+    const c = await fetch("mock-media/callout-index.json").catch(() => null);
+    if (c?.ok) for (const v of (await c.json()) as MediaView[]) extra.set(v.path, { view: v });
     return fixtures;
   };
   const views = new Map<string, MediaView>();
@@ -51,7 +56,7 @@ export function mockBackend(): Backend {
         j.status = { state: "done" };
         j.etaS = null;
         const v = views.get(j.key);
-        const full = Object.values(fixtures ?? {}).find((f) => f.view.key === j.key)?.view;
+        const full = [...Object.values(fixtures ?? {}), ...extra.values()].find((f) => f.view.key === j.key)?.view;
         if (v && full) {
           if (j.kind === "playable") v.done.playable = full.done.playable;
           if (j.kind === "audio") v.done.audio = full.done.audio;
@@ -60,6 +65,11 @@ export function mockBackend(): Backend {
             v.done.filmstrip = full.done.filmstrip;
           }
           if (j.kind === "proxy") v.done.proxy = full.done.proxy;
+          if (j.kind === "transcribe") {
+            // Like the real job: a recording with no talking still gets a transcript, with a note per track.
+            v.done.transcript = full.done.transcript ?? "empty";
+            j.result = v.done.transcript === "empty" ? "0 words" : "words ready";
+          }
         }
         if (j.kind === "remux") j.result = (views.get(j.key)?.path ?? "").replace(/\.mkv$/i, ".mp4");
         if (j.kind === "render") j.result = j.label;
@@ -71,6 +81,7 @@ export function mockBackend(): Backend {
       timer = null;
     }
   };
+  const asked = new Map<string, TranscribeParams>();
   const push = (kind: Job["kind"], key: string, label: string) => {
     if (jobs.some((j) => j.kind === kind && j.key === key && ["queued", "running"].includes(j.status.state))) return "";
     const id = `job${jobs.length + 1}`;
@@ -95,10 +106,10 @@ export function mockBackend(): Backend {
   return {
     kind: "mock",
     async appInfo() {
-      return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows" };
+      return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows", ...(g.speech ? { speech: { engineOk: true, accurateOk: true, fastOk: true } } : {}) };
     },
     async importMedia(paths) {
-      const fx = await load();
+      const fx = await all();
       const media: MediaView[] = [];
       const failed: { path: string; message: string }[] = [];
       for (const p of paths) {
@@ -108,7 +119,7 @@ export function mockBackend(): Backend {
           continue;
         }
         const existing = views.get(f.view.key);
-        const v: MediaView = existing ?? { ...f.view, done: { playable: f.view.done.playable === "source" ? "source" : null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null } };
+        const v: MediaView = existing ?? { ...f.view, done: { playable: f.view.done.playable === "source" ? "source" : null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null, transcript: null } };
         views.set(v.key, v);
         enqueue(v, f.view);
         media.push({ ...v, done: { ...v.done } });
@@ -122,7 +133,7 @@ export function mockBackend(): Backend {
       });
     },
     async ensureMedia(key, path) {
-      const fx = await load();
+      const fx = await all();
       const f = Object.values(fx).find((x) => x.view.key === key) ?? fx[path];
       if (!f) return null;
       if (!views.has(f.view.key)) views.set(f.view.key, { ...f.view, done: { ...f.view.done } });
@@ -163,7 +174,7 @@ export function mockBackend(): Backend {
       return null;
     },
     async pathsExist(paths) {
-      const fx = await load();
+      const fx = await all();
       return paths.map((p) => !!fx[p] || !!g.files[p]);
     },
     async projectSave(path, json) {
@@ -225,6 +236,23 @@ export function mockBackend(): Backend {
     async setTitle(t) {
       document.title = t;
     },
+    async transcribeStart(key, params) {
+      if (!g.speech) throw new Error("Speech model missing, reinstall Firefight");
+      if (!params.tracks.length) throw new Error("No voice tracks to transcribe.");
+      asked.set(key, params);
+      return push("transcribe", key, `Words: ${views.get(key)?.name ?? key}`);
+    },
+    async transcriptGet(key) {
+      const v = views.get(key);
+      if (!v?.done.transcript) return null;
+      if (v.done.transcript === "empty") {
+        const tracks = (asked.get(key)?.tracks ?? []).map((t) => ({ index: t.index, role: t.role, words: [], note: "No talking found on this track", speechMs: 0, droppedNoVoice: 0, droppedRepeats: 0, droppedAbsurd: 0 }));
+        return { version: 1, mediaId: key, model: asked.get(key)?.model ?? "accurate", device: "cpu", tracks, seconds: 0, mediaMs: v.probe.durationMs };
+      }
+      const r = await fetch(`mock-media/${key}/transcript.json`);
+      return r.ok ? r.json() : null;
+    },
+    async calloutPrefs() {},
     onFileDrop() {
       return () => {};
     },

@@ -86,7 +86,7 @@ export function Dialogs() {
         </Modal>
       );
     case "fightCut":
-      return <FightCut ids={d.ids} ripple={d.ripple} range={d.range} />;
+      return <FightCut ids={d.ids} ripple={d.ripple} range={d.range} words={d.words} />;
     case "help":
       return <Help />;
     case "palette":
@@ -159,10 +159,10 @@ export function Dialogs() {
   }
 }
 
-function FightCut({ ids, ripple, range }: { ids: string[]; ripple: boolean; range?: [number, number] }) {
+function FightCut({ ids, ripple, range, words }: { ids: string[]; ripple: boolean; range?: [number, number]; words?: { fights: number; go: () => void } }) {
   const [dontAsk, setDontAsk] = useState(false);
   const p = project();
-  const fights = range ? ops.rangePlan(p, range[0], range[1]).fights : ids.filter((id) => ops.findClip(p, id)?.label === "FIGHT").length;
+  const fights = words ? words.fights : range ? ops.rangePlan(p, range[0], range[1]).fights : ids.filter((id) => ops.findClip(p, id)?.label === "FIGHT").length;
   return (
     <Modal
       title="Cut a fight?"
@@ -181,7 +181,8 @@ function FightCut({ ids, ripple, range }: { ids: string[]; ripple: boolean; rang
             onClick={() => {
               closeDialog();
               if (dontAsk) edit((q) => ({ ...q, dontAskFightRipple: true, log: [...q.log, { at: Date.now(), what: "Turned off the fight confirm for this project" }] }), "Stop asking about fights");
-              if (range) doRemoveRange(range[0], range[1], true);
+              if (words) words.go();
+              else if (range) doRemoveRange(range[0], range[1], true);
               else doRemove(ids, ripple, true);
             }}
             data-testid="fight-go"
@@ -192,7 +193,7 @@ function FightCut({ ids, ripple, range }: { ids: string[]; ripple: boolean; rang
       }
     >
       <p className="lead">
-        {fights === 1 ? "This clip is a fight." : `${fights} of these clips are fights.`} Fights are protected: Firefight never cuts them on its own.
+        {words ? (fights === 1 ? "These words are inside a fight." : `These words run through ${fights} fights.`) : fights === 1 ? "This clip is a fight." : `${fights} of these clips are fights.`} Fights are protected: Firefight never cuts them on its own.
       </p>
       <p className="dim">You can still cut it. It goes to the Cut pile (restore it any time) and it's written in the project log.</p>
     </Modal>

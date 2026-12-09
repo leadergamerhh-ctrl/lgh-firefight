@@ -10,8 +10,68 @@ import { hms, MAX_TAGS } from "../../edit/model";
 import { ACTIONS, comboOf, conflicts, defaultKeymap, prettyKey, type Action } from "../../state/keys";
 import { closeDialog, edit, previewSettings, project, saveSettings, setKeymap, setPrefs, setSettings, toast, useApp } from "../../state/store";
 import { Modal } from "./Modal";
+import { FAST_BELOW, resolvedModel, setCalloutSettings, useCalloutSettings } from "../../state/callout";
 
-type Tab = "analysis" | "keys" | "app" | "cache";
+/** The one sentence about AI, shown in Settings → Callout and in the README (rule 6). */
+export const AI_RULE = "No cloud AI, no cost. The only model is the local speech-to-text model for Callout, bundled with the app.";
+
+function CalloutTab() {
+  const c = useCalloutSettings();
+  const speech = useApp((s) => s.info?.speech);
+  const using = resolvedModel(c);
+  return (
+    <div className="settings-grid" data-testid="callout-settings">
+      <div className="col">
+        <p className="dim">
+          Callout writes down what you and your party say, on this PC, after each recording is analysed. Your audio and words never leave the PC.
+        </p>
+        {!speech ? <p className="callout-note bad">This edition has no speech engine: Callout's words need Firefight for Windows.</p> : !speech.engineOk || (!speech.accurateOk && !speech.fastOk) ? <p className="callout-note bad">Speech model missing, reinstall Firefight.</p> : null}
+        <label className="setting check">
+          <input type="checkbox" checked={c.auto} onChange={(e) => setCalloutSettings({ auto: e.target.checked })} />
+          <span>Write down the words of every recording automatically</span>
+        </label>
+        <div className="setting">
+          <span>Speech model</span>
+          <div className="row seg" role="radiogroup" aria-label="Speech model">
+            {(
+              [
+                ["auto", "Automatic"],
+                ["accurate", "Accurate"],
+                ["fast", "Fast"],
+              ] as const
+            ).map(([v, n]) => (
+              <button key={v} className={`btn small ${c.model === v ? "on" : ""}`} role="radio" aria-checked={c.model === v} onClick={() => setCalloutSettings({ model: v })}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="hint">
+          Accurate (small.en) hears more; Fast (base.en) is about twice as quick. Automatic uses Accurate unless it ran slower than ×{FAST_BELOW} real time on this PC.
+          {c.accurateSpeed !== null ? ` Measured here: Accurate at ×${c.accurateSpeed}.` : ""} New recordings use <b>{using === "accurate" ? "Accurate" : "Fast"}</b>.
+        </p>
+        <label className="setting check">
+          <input type="checkbox" checked={c.pauseWhilePlaying} onChange={(e) => setCalloutSettings({ pauseWhilePlaying: e.target.checked })} data-testid="pause-while-playing" />
+          <span>Pause while I'm playing video</span>
+        </label>
+      </div>
+      <div className="col">
+        <label className="setting check">
+          <input type="checkbox" checked={c.captions} onChange={(e) => setCalloutSettings({ captions: e.target.checked })} data-testid="swipe-captions" />
+          <span>Show captions on Swipe review cards</span>
+        </label>
+        <label className="setting check">
+          <input type="checkbox" checked={c.srtSpeakers} onChange={(e) => setCalloutSettings({ srtSpeakers: e.target.checked })} />
+          <span>Put the speaker (YOU, PARTY) before each subtitle line</span>
+        </label>
+        <h3 className="sub">About</h3>
+        <p className="dim" data-testid="ai-rule">{AI_RULE}</p>
+      </div>
+    </div>
+  );
+}
+
+type Tab = "analysis" | "keys" | "app" | "callout" | "cache";
 
 export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial ?? "analysis");
@@ -24,6 +84,7 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
             ["analysis", "Analysis"],
             ["keys", "Keyboard"],
             ["app", "Look, sound & tags"],
+            ["callout", "Callout"],
             ["cache", "Storage"],
           ] as [Tab, string][]
         ).map(([t, n]) => (
@@ -32,7 +93,7 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
           </button>
         ))}
       </div>
-      {tab === "analysis" && hasProject ? <Analysis /> : tab === "keys" ? <Keys /> : tab === "app" ? <AppTab /> : tab === "cache" ? <Cache /> : null}
+      {tab === "analysis" && hasProject ? <Analysis /> : tab === "keys" ? <Keys /> : tab === "app" ? <AppTab /> : tab === "callout" ? <CalloutTab /> : tab === "cache" ? <Cache /> : null}
     </Modal>
   );
 }
@@ -374,6 +435,7 @@ function Cache() {
             <li>{info.ffmpeg}</li>
             {WEB ? null : <li>Hardware video encoding (AMD): {info.hasAmf ? "available" : "not available, using the CPU"}</li>}
             <li>Backups: {info.backupsDir}</li>
+            <li>{AI_RULE}</li>
           </ul>
         </details>
       ) : null}

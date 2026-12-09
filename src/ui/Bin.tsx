@@ -14,6 +14,7 @@ import { FilterBar } from "./FilterBar";
 import { sheetFile, spriteStyle, thumbAt } from "./thumbs";
 import { startDrag, useDrop, type DropDetail } from "./dnd";
 import * as engine from "./playback/engine";
+import { saidIn } from "../state/callout";
 
 export function Bin() {
   const h = useApp((s) => s.h);
@@ -299,7 +300,7 @@ function ClipBin({ p, binId }: { p: Project; binId: string }) {
     return [...fromTimeline, ...fromSubs];
   }, [bin, p]);
   if (!bin) return null;
-  const shown = all.filter((c) => matches(c, filter));
+  const shown = all.filter((c) => matches(c, filter, saidIn));
   const L = layout(p);
   const startOf = (id: string) => L.find((x) => x.item.kind === "clip" && x.item.clip.id === id)?.start;
   const open = (c: Clip) => {

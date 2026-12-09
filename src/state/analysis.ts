@@ -4,6 +4,8 @@ import type { WorkerIn, WorkerOut } from "../analysis/worker";
 
 export interface Safety {
   hitTimes: Float64Array;
+  /** Talking per 50 ms frame (the voice detector, unpadded). */
+  voice: Uint8Array;
   voicePad: Uint8Array;
   active: Uint8Array;
   gameSt: Float32Array | null;
@@ -35,6 +37,11 @@ function w(): Worker {
 export function sendLanes(key: string, buf: ArrayBuffer) {
   w().postMessage({ type: "lanes", key, buf } satisfies WorkerIn, [buf]);
   loaded.add(key);
+}
+
+/** Callout: words heard per 50 ms frame, as TALK evidence for this recording's next classifications. */
+export function sendTalk(key: string, frames: Uint8Array | null) {
+  w().postMessage({ type: "talk", key, frames } satisfies WorkerIn, frames ? [frames.buffer] : []);
 }
 
 export const lanesLoaded = (key: string) => loaded.has(key);

@@ -39,7 +39,7 @@ export function SwipeReview() {
   const prefs = useApp((s) => s.prefs);
   const rtAll = useApp((s) => s.media);
   const p = h.present;
-  const [filter, setFilter] = useState<Filter>("suggested");
+  const [filter, setFilter] = useState<Filter | "callout">(() => (useApp.getState().swipeDeck ? "callout" : "suggested"));
   const [skipShort, setSkipShort] = useState(() => {
     try {
       return localStorage.getItem(SKIP_KEY) === "1" || p.settings.skipShortMs > 0;
@@ -47,7 +47,8 @@ export function SwipeReview() {
       return p.settings.skipShortMs > 0;
     }
   });
-  const [deck, setDeck] = useState<string[]>(() => buildDeck(p, "suggested", skipShort ? 2000 : 0));
+  // Callout's "Swipe this" hands over a ready deck (the clips under the words being read).
+  const [deck, setDeck] = useState<string[]>(() => useApp.getState().swipeDeck ?? buildDeck(p, "suggested", skipShort ? 2000 : 0));
   const [index, setIndex] = useState(0);
   const [totals, setTotals] = useState<Totals>(emptyTotals);
   const [drag, setDrag] = useState<DragView | null>(null);
@@ -107,7 +108,7 @@ export function SwipeReview() {
 
   const close = useCallback(() => {
     pool.pauseAll();
-    useApp.setState({ swipe: false });
+    useApp.setState({ swipe: false, swipeDeck: null });
     if (!current) return;
     const at = layout(project()).find((x) => x.item.kind === "clip" && x.item.clip.id === current.id);
     if (!at) return;
@@ -303,6 +304,7 @@ export function SwipeReview() {
         <select
           value={filter}
           onChange={(e) => {
+            if (e.target.value === "callout") return;
             const f = e.target.value as Filter;
             setFilter(f);
             rebuild(f, skipShort);
@@ -310,6 +312,7 @@ export function SwipeReview() {
           aria-label="Which clips"
           data-testid="swipe-filter"
         >
+          {filter === "callout" ? <option value="callout">From Callout</option> : null}
           {FILTERS.map((f) => (
             <option key={f.id} value={f.id}>
               {f.name}
@@ -327,7 +330,7 @@ export function SwipeReview() {
               } catch {
                 /* private mode */
               }
-              rebuild(filter, e.target.checked);
+              if (filter !== "callout") rebuild(filter, e.target.checked);
             }}
           />
           Skip clips &lt; 2 s

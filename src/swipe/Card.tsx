@@ -6,6 +6,21 @@ import { suggestion } from "../edit/ops";
 import type { Dir } from "./deck";
 import type { DragView } from "./gestures";
 import type { Player } from "./preload";
+import { caption, wordsOfClip } from "../callout/core";
+import { useCallout, useCalloutSettings, wordIndex } from "../state/callout";
+
+/** Callout: the first words said in this clip (Settings → Callout → captions). */
+function CardCaption({ p, clip, media }: { p: Project; clip: Clip; media: Media | undefined }) {
+  const transcripts = useCallout((s) => s.transcripts);
+  const on = useCalloutSettings().captions;
+  if (!on || !media || !transcripts[clip.mediaKey]) return null;
+  const text = caption(wordsOfClip(clip, media.fps, wordIndex(transcripts)), p.wordEdits ?? {});
+  return text ? (
+    <div className="card-caption" data-testid="card-caption">
+      {text}
+    </div>
+  ) : null;
+}
 
 export const STAMP: Record<Dir, { text: string; cls: string }> = {
   right: { text: "KEEP", cls: "keep" },
@@ -101,6 +116,7 @@ export function Card({ p, clip, media, player, role, drag, bounce, playing, prog
           </span>
         </div>
         {clip.note ? <div className="card-note">“{clip.note}”</div> : null}
+        <CardCaption p={p} clip={clip} media={media} />
         {role === "current" ? (
           <div className="card-progress" aria-hidden>
             <span style={{ width: `${Math.round((progress ?? 0) * 100)}%` }} />

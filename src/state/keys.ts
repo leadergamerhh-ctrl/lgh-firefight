@@ -9,11 +9,12 @@ export type Action =
   | "zoomIn" | "zoomOut" | "zoomFit" | "marker" | "undo" | "redo" | "save" | "palette"
   | "nextSuggestion" | "prevSuggestion" | "nextAuto" | "accept" | "reject" | "keepLock" | "trimAction" | "fightReel" | "swipe"
   | "tag1" | "tag2" | "tag3" | "tag4" | "tag5" | "tag6" | "tag7" | "tag8" | "insert" | "overwrite" | "snapping" | "maximise" | "help"
-  | "newBin" | "rename" | "import" | "export" | "autoRoughCut" | "newProject" | "openProject" | "saveAs";
+  | "newBin" | "rename" | "import" | "export" | "autoRoughCut" | "newProject" | "openProject" | "saveAs"
+  | "callout" | "cleanUp" | "restoreWords";
 
 export interface ActionInfo {
   name: string;
-  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "App";
+  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "Callout" | "App";
   keys: string[];
 }
 
@@ -83,6 +84,10 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   rename: { name: "Rename", group: "App", keys: ["F2"] },
   import: { name: "Add recordings…", group: "App", keys: ["Ctrl+I"] },
   export: { name: "Export…", group: "App", keys: ["Ctrl+E"] },
+  // Callout. Ctrl+E is already Export (kept as it was), so the panel toggles with Ctrl+T ("transcript").
+  callout: { name: "Show / hide Callout (the words)", group: "Callout", keys: ["Ctrl+T"] },
+  cleanUp: { name: "Clean up pauses and fillers…", group: "Callout", keys: ["Ctrl+Shift+C"] },
+  restoreWords: { name: "Put back the removed words nearest the playhead", group: "Callout", keys: ["Alt+R"] },
 };
 
 export type Keymap = Record<Action, string[]>;

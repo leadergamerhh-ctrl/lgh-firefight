@@ -10,15 +10,29 @@ import { f2ms, hms, type Clip, type Project } from "../edit/model";
 import * as ops from "../edit/ops";
 import { choosePreset, edit, openDialog, useApp } from "../state/store";
 import { acceptTargets, keepLock, rejectTargets, run, setStar, toggleTag, trimToAction, moveToSafe } from "./commands";
+import { openCallout, useCallout, wordIndex } from "../state/callout";
+import { caption, wordsOfClip } from "../callout/core";
+import { prettyKey } from "../state/keys";
+import { CalloutPanel } from "./callout/CalloutPanel";
 
 export function Inspector() {
   const h = useApp((s) => s.h);
   const sel = useApp((s) => s.sel);
+  const tab = useCallout((s) => s.tab);
   const p = h?.present;
   if (!p) return null;
   const clips = sel.map((id) => ops.findClip(p, id)).filter((c): c is Clip => !!c);
   return (
     <div className="panel panel-inspector" data-panel="inspector" onPointerEnter={() => useApp.setState({ hoverPanel: "inspector" })}>
+      <PanelTabs tab={tab} />
+      {tab === "callout" ? <CalloutPanel /> : <InspectorBody p={p} clips={clips} />}
+    </div>
+  );
+}
+
+function InspectorBody({ p, clips }: { p: Project; clips: Clip[] }) {
+  return (
+    <>
       <div className="panel-head">
         <h2>{clips.length ? (clips.length === 1 ? "Clip" : `${clips.length} clips`) : "Suggestions"}</h2>
         <span className="grow" />
@@ -33,6 +47,49 @@ export function Inspector() {
         )}
       </div>
       <div className="panel-body pad">{clips.length === 1 ? <ClipInfo p={p} c={clips[0]!} /> : clips.length ? <Multi p={p} clips={clips} /> : <Suggestions p={p} />}</div>
+    </>
+  );
+}
+
+/** Inspector | Callout, in the same panel (Ctrl+T switches). */
+function PanelTabs({ tab }: { tab: "inspector" | "callout" }) {
+  const km = useApp((s) => s.keymap);
+  const busy = useApp((s) => s.jobs.some((j) => j.kind === "transcribe" && j.status.state === "running"));
+  const set = (t: "inspector" | "callout") => useCallout.setState({ tab: t });
+  const key = km.callout[0] ? prettyKey(km.callout[0]) : "";
+  return (
+    <div className="panel-tabs" role="tablist" aria-label="Inspector or Callout">
+      <button role="tab" aria-selected={tab === "inspector"} className={`ptab ${tab === "inspector" ? "on" : ""}`} onClick={() => set("inspector")} data-testid="tab-inspector">
+        Inspector
+      </button>
+      <button role="tab" aria-selected={tab === "callout"} className={`ptab ${tab === "callout" ? "on" : ""}`} onClick={() => set("callout")} title={key ? `Callout: the words (${key})` : "Callout: the words"} data-testid="tab-callout">
+        Callout{busy ? <span className="ptab-dot" aria-label="writing down words" /> : null}
+      </button>
+    </div>
+  );
+}
+
+/** The words of one clip, with a jump into Callout. */
+function WordsExcerpt({ c }: { c: Clip }) {
+  const transcripts = useCallout((s) => s.transcripts);
+  const p = useApp((s) => s.h?.present);
+  const m = p?.media.find((x) => x.key === c.mediaKey);
+  if (!m || !transcripts[c.mediaKey]) return null;
+  const ws = wordsOfClip(c, m.fps, wordIndex(transcripts));
+  const edits = p?.wordEdits ?? {};
+  return (
+    <div className="words-excerpt" data-testid="words-excerpt">
+      <h3 className="sub">Words</h3>
+      {ws.length ? (
+        <>
+          <p className="excerpt">“{caption(ws, edits, 40)}”</p>
+          <button className="btn small ghost" onClick={() => openCallout(ws[0]!.id)} data-testid="open-in-callout">
+            Open in Callout →
+          </button>
+        </>
+      ) : (
+        <p className="faint">Nobody talks in this clip.</p>
+      )}
     </div>
   );
 }
@@ -86,6 +143,7 @@ function ClipInfo({ p, c }: { p: Project; c: Clip }) {
           </>
         )}
       </dl>
+      <WordsExcerpt c={c} />
       {c.unsafe ? (
         <div className="warnbox">
           ⚠ The {c.unsafe.side === "in" ? "start" : "end"} of this clip lands in the middle of {c.unsafe.reason === "word" ? "a word" : "the action"}.

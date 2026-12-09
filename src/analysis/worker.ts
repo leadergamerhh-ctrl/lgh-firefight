@@ -10,14 +10,17 @@ import { parseLanes } from "./lanes";
 export type WorkerIn =
   | { type: "lanes"; key: string; buf: ArrayBuffer }
   | { type: "classify"; id: number; key: string; roles: Role[]; settings: AnalysisSettings; fps: number; preview?: boolean }
-  | { type: "drop"; key: string };
+  | { type: "drop"; key: string }
+  /** Callout: per-frame "words heard" for a recording (null clears it). Used by every later classify. */
+  | { type: "talk"; key: string; frames: Uint8Array | null };
 
 export type WorkerOut =
-  | { type: "classified"; id: number; key: string; segments: Segment[]; safety: { hitTimes: Float64Array; voicePad: Uint8Array; active: Uint8Array; gameSt: Float32Array | null; gameBase: Float32Array | null; gameBleed: Uint8Array | null; durationMs: number }; ms: number }
+  | { type: "classified"; id: number; key: string; segments: Segment[]; safety: { hitTimes: Float64Array; voice: Uint8Array; voicePad: Uint8Array; active: Uint8Array; gameSt: Float32Array | null; gameBase: Float32Array | null; gameBleed: Uint8Array | null; durationMs: number }; ms: number }
   | { type: "preview"; id: number; key: string; segments: Segment[] }
   | { type: "error"; id: number; key: string; message: string };
 
 const lanes = new Map<string, Lanes>();
+const talk = new Map<string, Uint8Array>();
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 ctx.onmessage = (e: MessageEvent<WorkerIn>) => {
@@ -32,6 +35,12 @@ ctx.onmessage = (e: MessageEvent<WorkerIn>) => {
   }
   if (m.type === "drop") {
     lanes.delete(m.key);
+    talk.delete(m.key);
+    return;
+  }
+  if (m.type === "talk") {
+    if (m.frames) talk.set(m.key, m.frames);
+    else talk.delete(m.key);
     return;
   }
   const l = lanes.get(m.key);
@@ -41,7 +50,7 @@ ctx.onmessage = (e: MessageEvent<WorkerIn>) => {
   }
   const t0 = performance.now();
   try {
-    const r = classify(l, m.roles, m.settings, m.fps);
+    const r = classify(l, m.roles, m.settings, m.fps, talk.get(m.key));
     if (m.preview) {
       ctx.postMessage({ type: "preview", id: m.id, key: m.key, segments: r.segments } satisfies WorkerOut);
       return;
@@ -52,10 +61,10 @@ ctx.onmessage = (e: MessageEvent<WorkerIn>) => {
       id: m.id,
       key: m.key,
       segments: r.segments,
-      safety: { hitTimes: new Float64Array(f.hitTimes), voicePad: f.voicePad, active: f.active, gameSt: f.game ? new Float32Array(f.game.st) : null, gameBase: f.game ? new Float32Array(f.game.base) : null, gameBleed: f.game ? new Uint8Array(f.game.bleed) : null, durationMs: l.durationMs },
+      safety: { hitTimes: new Float64Array(f.hitTimes), voice: f.voice, voicePad: f.voicePad, active: f.active, gameSt: f.game ? new Float32Array(f.game.st) : null, gameBase: f.game ? new Float32Array(f.game.base) : null, gameBleed: f.game ? new Uint8Array(f.game.bleed) : null, durationMs: l.durationMs },
       ms: performance.now() - t0,
     };
-    ctx.postMessage(out, [out.safety.voicePad.buffer, out.safety.active.buffer, out.safety.hitTimes.buffer, ...(out.safety.gameSt ? [out.safety.gameSt.buffer, out.safety.gameBase!.buffer, out.safety.gameBleed!.buffer] : [])]);
+    ctx.postMessage(out, [out.safety.voice.buffer, out.safety.voicePad.buffer, out.safety.active.buffer, out.safety.hitTimes.buffer, ...(out.safety.gameSt ? [out.safety.gameSt.buffer, out.safety.gameBase!.buffer, out.safety.gameBleed!.buffer] : [])]);
   } catch (err) {
     ctx.postMessage({ type: "error", id: m.id, key: m.key, message: String(err) } satisfies WorkerOut);
   }

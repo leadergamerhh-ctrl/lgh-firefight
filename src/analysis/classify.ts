@@ -389,7 +389,65 @@ export interface ClassifyResult {
   frames: Frames;
 }
 
-export function classify(l: Lanes, roles: Role[], s: AnalysisSettings, fps = 60): ClassifyResult {
+/**
+ * Callout: frames where the speech engine heard words turn parts of non-fight segments into TALK (padded like the
+ * voice detector: 0.4 s before, 0.6 s after). It runs on the finished segments, so every FIGHT segment is exactly
+ * what it was without words. New edges get the usual safe-edge treatment, kept inside the segment they split.
+ */
+function addWordTalk(segs: Segment[], talk: Uint8Array, l: Lanes, fs: Frames, s: AnalysisSettings, mo: boolean, ctx: EdgeCtx, fps: number): Segment[] {
+  const pre = Math.round(400 / FRAME_MS);
+  const post = Math.round(600 / FRAME_MS);
+  const n = Math.min(talk.length, l.frames);
+  const pad = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (talk[i]) for (let k = Math.max(0, i - pre); k <= Math.min(n - 1, i + post); k++) pad[k] = 1;
+  const frameMs = 1000 / fps;
+  const out: Segment[] = [];
+  segs.forEach((g, gi) => {
+    if (g.label === "FIGHT" || g.label === "TALK") return void out.push(g);
+    const a = Math.max(0, Math.floor(g.startMs / FRAME_MS));
+    const b = Math.min(n, Math.ceil(g.endMs / FRAME_MS));
+    const pieces: Raw[] = [];
+    let t = g.startMs;
+    for (let i = a; i < b; ) {
+      if (!pad[i]) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < b && pad[j]) j++;
+      const snap = (ms: number, dir: -1 | 1, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Math.round(safeEdge(ms, dir, ctx, 1500).t / frameMs) * frameMs)));
+      // A talk piece's edges move outward (keep more talk), never past the segment or the previous piece.
+      const s0 = i * FRAME_MS <= g.startMs ? g.startMs : snap(i * FRAME_MS, -1, t, g.endMs);
+      const e0 = j * FRAME_MS >= g.endMs ? g.endMs : snap(j * FRAME_MS, 1, s0, g.endMs);
+      if (e0 - s0 >= s.minSegmentMs) {
+        if (s0 - t >= s.minSegmentMs) pieces.push({ startMs: t, endMs: s0, label: g.label });
+        else if (pieces.length && pieces[pieces.length - 1]!.label === "TALK") pieces[pieces.length - 1]!.endMs = s0;
+        else if (s0 > t) pieces.push({ startMs: t, endMs: s0, label: g.label });
+        pieces.push({ startMs: s0, endMs: e0, label: "TALK" });
+        t = e0;
+      }
+      i = Math.max(j, Math.ceil(t / FRAME_MS));
+    }
+    if (!pieces.length) return void out.push(g);
+    if (g.endMs - t >= s.minSegmentMs || pieces[pieces.length - 1]!.label !== "TALK") pieces.push({ startMs: t, endMs: g.endMs, label: g.label });
+    else pieces[pieces.length - 1]!.endMs = g.endMs;
+    for (const [k, r] of pieces.entries()) {
+      if (r.endMs <= r.startMs) continue;
+      const d = describe(r, gi, l, fs, s, mo);
+      out.push({ ...d, id: `s${gi}w${k}_${Math.round(r.startMs)}`, edgeMovedMs: [0, 0] });
+    }
+  });
+  for (const g of out) {
+    let w = 0;
+    for (let k = Math.floor(g.startMs / FRAME_MS); k < Math.min(n, Math.ceil(g.endMs / FRAME_MS)); k++) w += talk[k]!;
+    if (w && !g.evidence.some((e) => e.includes("(Callout)"))) g.evidence = [g.evidence[0]!, `words heard for ${sec(w * FRAME_MS)} (Callout)`, ...g.evidence.slice(1)];
+    if (g.label === "TALK" && !g.talkMs) g.talkMs = w * FRAME_MS;
+  }
+  return out;
+}
+
+/** `talk` (optional, Callout): per-frame "words heard" evidence (see addWordTalk). Without it nothing changes. */
+export function classify(l: Lanes, roles: Role[], s: AnalysisSettings, fps = 60, talk?: Uint8Array): ClassifyResult {
   const fs = frameStates(l, roles, s);
   const minF = Math.max(1, Math.round(s.minSegmentMs / FRAME_MS));
   const runs = fold(runsOf(fs.labels), minF);
@@ -437,7 +495,8 @@ export function classify(l: Lanes, roles: Role[], s: AnalysisSettings, fps = 60)
   if (merged[0]) merged[0].startMs = 0;
   const last = merged[merged.length - 1];
   if (last) last.endMs = dur;
-  const segs = merged.filter((r) => r.endMs > r.startMs).map((r, i) => ({ ...describe(r, i, l, fs, s, !!(s.useMotion && l.motion)), edgeMovedMs: moved[i] }));
+  let segs: Segment[] = merged.filter((r) => r.endMs > r.startMs).map((r, i) => ({ ...describe(r, i, l, fs, s, !!(s.useMotion && l.motion)), edgeMovedMs: moved[i] }));
+  if (talk) segs = addWordTalk(segs, talk, l, fs, s, !!(s.useMotion && l.motion), ctx, fps);
   // ★ REACTION
   for (let i = 0; i < segs.length; i++) {
     if (segs[i]!.label !== "FIGHT") continue;

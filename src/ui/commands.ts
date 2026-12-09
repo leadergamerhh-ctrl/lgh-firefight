@@ -8,6 +8,8 @@ import type { Action } from "../state/keys";
 import { usePlay } from "../state/playhead";
 import { doRedo, doUndo, edit, fitZoom, mediaOf, nearestSafe, openDialog, project, safety, save, toast, useApp, importDialog, newProjectAction, openProjectDialog } from "../state/store";
 import * as engine from "./playback/engine";
+import * as callout from "../state/callout";
+import { buildDoc } from "../callout/core";
 import { fx } from "./fx";
 
 const get = () => useApp.getState();
@@ -34,7 +36,7 @@ export function targets(): string[] {
 const starts = (p: Project) => new Map(layout(p).filter((x) => x.item.kind === "clip").map((x) => [(x.item as { clip: Clip }).clip.id, x.start]));
 
 /** Applies an edit that may move clips along the timeline, with the 150 ms ripple slide. */
-function rippleEdit(f: (p: Project) => Project, label: string): boolean {
+export function rippleEdit(f: (p: Project) => Project, label: string): boolean {
   const before = starts(project());
   const ok = edit(f, label);
   if (ok) fx({ kind: "ripple", at: performance.now(), from: before });
@@ -451,12 +453,28 @@ export function run(a: Action) {
     }
     case "export":
       return openDialog({ kind: "export" });
+    case "callout":
+      return callout.toggleCallout();
+    case "cleanUp":
+      return callout.openCleanup();
+    case "restoreWords":
+      return restoreNearest();
     case "autoRoughCut": {
       const plan = ops.planAuto(s.h.present);
       if (!plan.cut.length && !plan.keep.length) return toast("Nothing for Auto rough cut to decide: every clip already has your decision.");
       return openDialog({ kind: "auto", text: ops.autoText(plan, hms) });
     }
   }
+}
+
+/** Alt+R: the ✂ pill (words Callout removed) nearest the playhead goes back. */
+function restoreNearest() {
+  const p = project();
+  const f = usePlay.getState().frame;
+  let best: { ids: string[]; frame: number } | null = null;
+  for (const para of buildDoc(p, callout.seqWords(p))) for (const t of para.tokens) if (t.kind === "cut" && (!best || Math.abs(t.frame - f) < Math.abs(best.frame - f))) best = t;
+  if (!best) return toast("No removed words to put back.");
+  callout.restoreWords(best.ids, best.frame);
 }
 
 export function runAuto() {

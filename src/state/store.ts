@@ -33,9 +33,9 @@ export interface Toast {
 export type Dialog =
   | { kind: "tracks"; keys: string[] }
   | { kind: "auto"; text: string }
-  | { kind: "fightCut"; ids: string[]; ripple: boolean; range?: [number, number] }
+  | { kind: "fightCut"; ids: string[]; ripple: boolean; range?: [number, number]; words?: { fights: number; go: () => void } }
   | { kind: "bulk"; bulk: import("../edit/ops").BulkKind; count: number; ms: number }
-  | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" }
+  | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" | "callout" }
   | { kind: "export" }
   | { kind: "help" }
   | { kind: "palette" }
@@ -90,12 +90,17 @@ interface State {
   source: { key: string; inF: number | null; outF: number | null; frame: number } | null;
   monitor: "program" | "source";
   swipe: boolean;
+  /** Callout's "Swipe this": a ready deck of clip ids (null: Swipe review builds its own). */
+  swipeDeck: string[] | null;
   /** §7: one filter for the bins (hide) and the timeline (dim). */
   filter: ClipFilter;
   toasts: Toast[];
   dialog: Dialog | null;
   preview: { settings: AnalysisSettings; cutMs: number; cutCount: number } | null;
 }
+
+/** Callout plugs in here (src/state/callout.ts) without the store importing it. */
+export const hooks: { analysed: (key: string) => void; jobDone: (j: Job) => void; attached: (key: string) => void } = { analysed: () => {}, jobDone: () => {}, attached: () => {} };
 
 let toastId = 0;
 const DEFAULT_PREFS: Prefs = { uiScale: 1, reduceMotion: false, sfx: true, sfxVolume: 0.6, snapping: true, swipeHints: true };
@@ -125,6 +130,7 @@ export const useApp = create<State>(() => ({
   source: null,
   monitor: "program",
   swipe: false,
+  swipeDeck: null,
   filter: NO_FILTER,
   toasts: [],
   dialog: null,
@@ -424,6 +430,7 @@ async function attachMedia(m: Media, projectPath: string | null) {
   set((s) => ({ media: { ...s.media, [m.key]: { ...s.media[m.key], view: v ?? { key: m.key, contentId: m.contentId, path: m.path, name: m.name, probe: { container: m.container, durationMs: m.durationMs, size: 0, video: null, audio: [] }, done: { playable: null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null }, offline: true }, reading: false } } }));
   if (v && v.path !== m.path) quiet((p) => ({ ...p, media: p.media.map((x) => (x.key === m.key ? { ...x, path: v.path } : x)) }));
   if (v) void maybeAnalyse(m.key);
+  if (v) hooks.attached(m.key);
 }
 
 /** Loads a recording's analysis into the worker (once) and classifies it. */
@@ -448,6 +455,7 @@ export async function maybeAnalyse(key: string, force = false) {
     const { segments, safety: sf } = await classifyIn(key, m.roles, p.settings, fpsValue(m.fps));
     set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, safety: sf, analysing: false } } }));
     applySegments(key, segments, force);
+    hooks.analysed(key);
   } catch (e) {
     set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, analysing: false, error: String(e) } } }));
     toast(`Couldn't load the analysis for ${m.name}.`, "bad");
@@ -544,6 +552,7 @@ function onJobs(jobs: Job[]) {
       toast(`MP4 copy ready: ${j.result}`, "good", undefined, 8000);
     }
     if (j.kind === "render" && j.result) toast(`Rendered ${j.result}`, "good", undefined, 8000);
+    hooks.jobDone(j);
   }
   for (const j of failed) toast(`${j.label}: ${"detail" in j.status ? j.status.detail : "failed"}`, "bad", [{ label: "Show jobs", run: () => set({ jobsOpen: true }) }], 9000);
 }

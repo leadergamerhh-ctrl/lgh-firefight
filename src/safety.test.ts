@@ -22,7 +22,9 @@ describe("no network at runtime", () => {
   it("every fetch in app code is a reviewed local one", () => {
     const calls = SRC.flatMap(({ p, text }) => [...text.matchAll(/\bfetch\(([^;\n]*?)\)(?=[;\n.\s])/g)].map((m) => `${p}: fetch(${m[1]})`));
     expect(calls.sort()).toEqual([
+      'src/backend/mock.ts: fetch("mock-media/callout-index.json")',
       'src/backend/mock.ts: fetch("mock-media/index.json")',
+      "src/backend/mock.ts: fetch(`mock-media/${key}/transcript.json`)",
       'src/state/store.ts: fetch(backend.cacheUrl(key, "lanes.bin"))',
       'src/state/store.ts: fetch(backend.cacheUrl(key, "thumbs.json"))',
       "src/ui/dialogs/Tracks.tsx: fetch(backend.cacheUrl(mediaKey, `wave_${index}.bin`))",

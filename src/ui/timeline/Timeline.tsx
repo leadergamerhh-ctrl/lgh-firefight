@@ -13,6 +13,7 @@ import * as dnd from "../dnd";
 import { FilterBar } from "../FilterBar";
 import { draw, overviewFrame, setImageListener, type DrawState } from "./draw";
 import { frameOf, geo, rows, snapFrame, xOf, type Geo } from "./geometry";
+import { saidIn } from "../../state/callout";
 
 type Drag =
   | { kind: "scrub" }
@@ -114,7 +115,7 @@ export const Timeline = memo(function Timeline() {
       reduceMotion: s.prefs.reduceMotion,
       tool: s.tool,
       mouseX: S.mouseX,
-      keep: filterActive(s.filter) ? (c) => matches(c, s.filter) : null,
+      keep: filterActive(s.filter) ? (c) => matches(c, s.filter, saidIn) : null,
     };
     const t0 = performance.now();
     draw(ctx, g, ds);

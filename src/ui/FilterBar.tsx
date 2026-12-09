@@ -9,7 +9,7 @@ export function FilterBar({ compact = false }: { compact?: boolean }) {
   const set = (patch: Partial<typeof f>) => useApp.setState({ filter: { ...useApp.getState().filter, ...patch } });
   return (
     <div className={`filters ${compact ? "compact" : ""}`} data-testid={compact ? "timeline-filter" : "bin-filter"}>
-      <input type="search" placeholder="Search notes…" value={f.q} onChange={(e) => set({ q: e.target.value })} aria-label="Search notes" />
+      <input type="search" placeholder="Search notes and words…" value={f.q} onChange={(e) => set({ q: e.target.value })} aria-label="Search notes and spoken words" />
       <div className="row wrap">
         {LABELS.map((l) => (
           <button

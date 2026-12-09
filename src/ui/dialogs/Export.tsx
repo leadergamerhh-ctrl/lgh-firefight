@@ -13,8 +13,10 @@ import { toXmeml } from "../../export/xmeml";
 import { runtimeMs } from "../../edit/ops";
 import { closeDialog, project, toast, useApp } from "../../state/store";
 import { Modal } from "./Modal";
+import { calloutSettings, seqWords } from "../../state/callout";
+import { srt, txt } from "../../callout/export";
 
-type Kind = "xml" | "edl" | "csv" | "render";
+type Kind = "xml" | "edl" | "csv" | "render" | "srt" | "txt";
 
 /** The browser edition can hand over text files but can't run FFmpeg, so it offers no quick render or MP4 copies. */
 const WEB = import.meta.env.VITE_WEB === "1";
@@ -26,6 +28,11 @@ const ALL_KINDS: { id: Kind; name: string; blurb: string; ext: string; filter: s
   { id: "render", name: "Quick render", blurb: "An MP4 of the rough cut to watch on your phone. Not for uploading: export to Premiere for the real edit.", ext: "mp4", filter: "MP4 video" },
 ];
 const KINDS = ALL_KINDS.filter((k) => !WEB || k.id !== "render");
+/** Callout's exports: only offered when the timeline has words (without them the dialog is exactly as it was). */
+const WORD_KINDS: typeof ALL_KINDS = [
+  { id: "srt", name: "Subtitles (SRT)", blurb: "Captions of what's said in the cut, timed to the edit (not the recording). Premiere: File → Import, then drag onto the timeline.", ext: "srt", filter: "SubRip subtitles" },
+  { id: "txt", name: "Script (TXT)", blurb: "Everything said in the cut as a readable script, with the timeline time and speaker for each paragraph.", ext: "txt", filter: "Text" },
+];
 
 export function ExportDialog() {
   const p = project();
@@ -34,6 +41,8 @@ export function ExportDialog() {
   const [height, setHeight] = useState(720);
   const [busy, setBusy] = useState(false);
   const ev = events(p);
+  const sw = seqWords(p);
+  const kinds = sw.length ? [...KINDS, ...WORD_KINDS] : KINDS;
   const mkv = p.media.filter((m) => needsRemux(m) && ev.some((e) => e.media.key === m.key));
   const remuxing = jobs.filter((j) => j.kind === "remux" && ["queued", "running"].includes(j.status.state));
   const base = (p.name || "Firefight rough cut").replace(/[\\/:*?"<>|]/g, "_");
@@ -45,7 +54,7 @@ export function ExportDialog() {
   };
 
   const go = async () => {
-    const k = KINDS.find((x) => x.id === kind)!;
+    const k = kinds.find((x) => x.id === kind)!;
     const path = await backend.saveAs({ title: `Export ${k.name}`, defaultPath: `${base}.${k.ext}`, ext: k.ext, name: k.filter });
     if (!path) return;
     setBusy(true);
@@ -60,7 +69,7 @@ export function ExportDialog() {
         useApp.setState({ jobsOpen: true });
         toast("Rendering in the background. You can keep editing.", "info");
       } else {
-        const text = kind === "xml" ? toXmeml(p) : kind === "edl" ? toEdl(p) : toCsv(p);
+        const text = kind === "xml" ? toXmeml(p) : kind === "edl" ? toEdl(p) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Firefight rough cut") : toCsv(p);
         if (kind === "xml") {
           const problems = checkXmeml(text, undefined, { allowMkv: true });
           if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
@@ -98,7 +107,7 @@ export function ExportDialog() {
     >
       {!ev.length ? <div className="warnbox">The timeline is empty, so there's nothing to export yet.</div> : null}
       <div className="export-kinds" role="radiogroup" aria-label="Export type">
-        {KINDS.map((k) => (
+        {kinds.map((k) => (
           <button key={k.id} role="radio" aria-checked={kind === k.id} className={`export-kind ${kind === k.id ? "on" : ""}`} onClick={() => setKind(k.id)} data-testid={`export-${k.id}`}>
             <b>{k.name}</b>
             <span className="dim">{k.blurb}</span>
@@ -130,6 +139,7 @@ export function ExportDialog() {
         </label>
       ) : null}
       {WEB ? <p className="hint">In the browser, XML and EDL arrive as a small .zip (the browser only hands over common file types). Quick render and MP4 copies need the desktop app.</p> : null}
+      {kind === "srt" ? <p className="hint">{sw.length.toLocaleString()} words, timed to the cut. Speakers before each line: {calloutSettings().srtSpeakers ? "on" : "off"} (Settings → Callout). The Premiere XML is unchanged by Callout.</p> : null}
       {kind === "xml" ? <p className="hint">Notes on clips and timeline markers become Premiere markers. See PREMIERE_IMPORT_CHECK.md for the one-time check in Premiere.</p> : null}
     </Modal>
   );

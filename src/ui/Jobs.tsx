@@ -4,7 +4,7 @@ import { useApp } from "../state/store";
 
 const NONE: never[] = [];
 
-const KIND: Record<Job["kind"], string> = { playable: "Making it playable", remux: "MP4 copy for Premiere", audio: "Reading the audio tracks", analysis: "Analysing", render: "Quick render", proxy: "Smooth-playback copy (proxy)" };
+const KIND: Record<Job["kind"], string> = { playable: "Making it playable", remux: "MP4 copy for Premiere", audio: "Reading the audio tracks", analysis: "Analysing", render: "Quick render", proxy: "Smooth-playback copy (proxy)", transcribe: "Callout: writing down the words" };
 
 const fmtEta = (s: number | null) => (s === null ? "" : s < 60 ? `${Math.round(s)} s left` : `${Math.round(s / 60)} min left`);
 

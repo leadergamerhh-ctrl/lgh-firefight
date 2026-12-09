@@ -164,3 +164,29 @@ describe("ground truth: mix-only", () => {
     expect(share(segments, 95_000, 135_000, "FIGHT")).toBeGreaterThan(0.8);
   });
 });
+
+describe("Callout words as TALK evidence", () => {
+  for (const name of ["ff-h264-4trk", "ff-hevc-3trk", "ff-mixonly"]) {
+    it(`${name}: words never change a fight, and words in quiet play become TALK`, () => {
+      const { lanes, truth } = load(name);
+      const roles = truth.tracks.map((t) => ROLE[t]!);
+      const base = classify(lanes, roles, DEFAULT_SETTINGS, 60).segments;
+      // Words everywhere: inside fights, at fight edges and in quiet stretches (every 7th second, 1.2 s long).
+      const talk = new Uint8Array(lanes.frames);
+      for (let t = 500; t < lanes.durationMs; t += 7000) talk.fill(1, Math.floor(t / 50), Math.min(lanes.frames, Math.floor((t + 1200) / 50)));
+      const withWords = classify(lanes, roles, DEFAULT_SETTINGS, 60, talk).segments;
+      const fights = (ss: Segment[]) => ss.filter((s) => s.label === "FIGHT").map((s) => [s.startMs, s.endMs, s.intensity, s.hits]);
+      expect(fights(withWords)).toEqual(fights(base));
+      // Still one contiguous cover of the recording.
+      expect(withWords[0]!.startMs).toBe(0);
+      expect(withWords[withWords.length - 1]!.endMs).toBe(base[base.length - 1]!.endMs);
+      for (let i = 1; i < withWords.length; i++) expect(withWords[i]!.startMs).toBe(withWords[i - 1]!.endMs);
+      // More talk than before, all of it outside fights.
+      const talkMs = (ss: Segment[]) => ss.filter((s) => s.label === "TALK").reduce((a, s) => a + s.endMs - s.startMs, 0);
+      expect(talkMs(withWords)).toBeGreaterThan(talkMs(base));
+      expect(withWords.some((s) => s.evidence.some((e) => e.includes("(Callout)")))).toBe(true);
+      // No words: byte-identical to before.
+      expect(JSON.stringify(classify(lanes, roles, DEFAULT_SETTINGS, 60, undefined).segments)).toBe(JSON.stringify(base));
+    });
+  }
+});

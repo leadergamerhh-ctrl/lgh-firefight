@@ -1,5 +1,7 @@
 /** What the interface needs from the desktop side. The real one talks to Rust; the mock runs in a browser for tests. */
 import type { Role } from "../core/types";
+import type { CleanupOpts } from "../callout/core";
+import type { Transcript, VoiceTrack } from "../callout/types";
 
 export interface ProbeInfo {
   container: string;
@@ -17,6 +19,8 @@ export interface Done {
   proxy: boolean;
   proxyChunks: number[];
   proxyEncoder: string | null;
+  /** Callout: the transcript file in the cache folder, once the words are ready. */
+  transcript?: string | null;
 }
 
 export interface MediaView {
@@ -29,7 +33,7 @@ export interface MediaView {
   offline: boolean;
 }
 
-export type JobKind = "playable" | "remux" | "audio" | "analysis" | "render" | "proxy";
+export type JobKind = "playable" | "remux" | "audio" | "analysis" | "render" | "proxy" | "transcribe";
 export type JobStatus = { state: "queued" | "running" | "paused" | "done" | "cancelled" } | { state: "held" | "failed"; detail: string };
 
 export interface Job {
@@ -57,6 +61,8 @@ export interface AppInfo {
   crashed: { project: string | null; startedMs: number } | null;
   recovery: boolean;
   platform: string;
+  /** Callout: the bundled speech engine and its two models (absent: this edition can't transcribe). */
+  speech?: { engineOk: boolean; accurateOk: boolean; fastOk: boolean };
   /** GUI smoke tests only (FIREFIGHT_TEST_PICK / FIREFIGHT_TEST_SAVE_DIR): stand-ins for the native pickers. */
   testPick?: string[] | null;
   testSaveDir?: string | null;
@@ -108,6 +114,30 @@ export interface AppSettings {
   cacheCapGb?: number;
   introSeen?: boolean;
   swipeHints?: boolean;
+  callout?: Partial<CalloutSettings>;
+}
+
+/** Callout preferences (Settings → Callout). */
+export interface CalloutSettings {
+  /** Transcribe every recording automatically after its analysis. */
+  auto: boolean;
+  /** "auto": Accurate, unless it measured slower than ×8 real time on this PC (then Fast). */
+  model: "auto" | "accurate" | "fast";
+  /** The Accurate model's measured speed on this PC (× real time), once known. */
+  accurateSpeed: number | null;
+  /** Hold speech-to-text while a video is playing in Firefight. */
+  pauseWhilePlaying: boolean;
+  /** Captions on swipe cards. */
+  captions: boolean;
+  /** "YOU:" / "PARTY:" before each subtitle line. */
+  srtSpeakers: boolean;
+  /** The Clean up sheet remembers its last choices. */
+  cleanup: CleanupOpts | null;
+}
+
+export interface TranscribeParams {
+  tracks: { index: number; role: VoiceTrack }[];
+  model: "accurate" | "fast";
 }
 
 export interface Backend {
@@ -149,5 +179,10 @@ export interface Backend {
   pickProject(): Promise<string | null>;
   saveAs(opts: { title: string; defaultPath?: string; ext: string; name: string }): Promise<string | null>;
   setTitle(t: string): Promise<void>;
+  /** Callout: queue speech-to-text for a recording (after its analysis). Rejects with a plain-English reason. */
+  transcribeStart(key: string, params: TranscribeParams, pauseWhilePlaying: boolean): Promise<string>;
+  /** Callout: the finished transcript (null when there is none yet). */
+  transcriptGet(key: string): Promise<Transcript | null>;
+  calloutPrefs(pauseWhilePlaying: boolean): Promise<void>;
   onFileDrop(cb: (paths: string[]) => void): () => void;
 }

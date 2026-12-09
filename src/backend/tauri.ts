@@ -86,6 +86,9 @@ export function tauriBackend(): Backend {
       return r ?? null;
     },
     setTitle: (t) => getCurrentWindow().setTitle(t),
+    transcribeStart: (key, params, pauseWhilePlaying) => invoke("transcribe_start", { key, params, pauseWhilePlaying }),
+    transcriptGet: (key) => invoke("transcript_get", { key }),
+    calloutPrefs: (pauseWhilePlaying) => invoke("callout_prefs", { pauseWhilePlaying }),
     onFileDrop(cb) {
       let un: (() => void) | null = null;
       let dead = false;
