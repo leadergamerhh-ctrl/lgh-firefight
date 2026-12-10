@@ -701,7 +701,8 @@ function drawRuler(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: 
   ctx.fillRect(g.head, 0, g.width - g.head, g.ruler);
   ctx.fillStyle = C.line;
   ctx.fillRect(g.head, g.ruler - 1, g.width - g.head, 1);
-  const step = rulerStep(g.zoom);
+  // A full timecode label is about 8 mono characters wide: keep labels clear of each other at any interface size.
+  const step = rulerStep(g.zoom, Math.max(80, Math.ceil(8 * 0.62 * 11 * s) + 24));
   const t0 = Math.max(0, (g.scrollX / g.zoom) | 0);
   const first = Math.floor(t0 / step) * step;
   ctx.font = `500 ${Math.round(11 * s)}px "JetBrains Mono", monospace`;

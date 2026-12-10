@@ -20,6 +20,8 @@ import { clipEnd, clipFrames, clipsOn, deleteClips, moveClips, razorAudio, setCl
 import { NO_TRACKS } from "../../tracks/trackTable";
 import type { AudioClip } from "../../edit/model";
 import { saidIn } from "../../state/callout";
+import { Filter, Magnet, MousePointer2, Scissors, Swords } from "lucide-react";
+import { Ic } from "../Icon";
 
 type Drag =
   | { kind: "scrub" }
@@ -481,20 +483,20 @@ export const Timeline = memo(function Timeline() {
         <h2>Timeline</h2>
         <div className="seg-btns" role="group" aria-label="Tools">
           <button className={`btn small ${tool === "select" ? "on" : ""}`} onClick={() => run("toolSelect")} title="Selection tool (V)" aria-pressed={tool === "select"}>
-            ➤ Select
+            <Ic i={MousePointer2} /> Select
           </button>
           <button className={`btn small ${tool === "razor" ? "on" : ""}`} onClick={() => run("toolRazor")} title="Razor (C)" aria-pressed={tool === "razor"} data-testid="tool-razor">
-            ✂ Razor
+            <Ic i={Scissors} /> Razor
           </button>
         </div>
         <button className={`btn small ${snapping ? "on" : ""}`} onClick={() => run("snapping")} title="Snapping (S)" aria-pressed={snapping}>
-          ⌁ Snap
+          <Ic i={Magnet} /> Snap
         </button>
         <button className={`btn small ${fightReel ? "on" : ""}`} onClick={() => run("fightReel")} title="Fight reel: play only fights (F)" aria-pressed={fightReel}>
-          ✕ Fight reel
+          <Ic i={Swords} /> Fight reel
         </button>
         <button className={`btn small ${showFilter || filterOn ? "on" : ""}`} onClick={() => setShowFilter(!showFilter)} title="Filter: dim clips that don't match a label, tag or note" aria-pressed={showFilter} data-testid="timeline-filter-toggle">
-          ⚲ Filter{filterOn ? " ●" : ""}
+          <Ic i={Filter} /> Filter{filterOn ? " ●" : ""}
         </button>
         <span className="sep" />
         <span className="tl-sug" data-testid="suggested-cuts" title="Clips the analysis suggests cutting (hatched red)">

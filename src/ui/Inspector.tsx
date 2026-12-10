@@ -14,6 +14,8 @@ import { openCallout, useCallout, wordIndex } from "../state/callout";
 import { caption, wordsOfClip } from "../callout/core";
 import { prettyKey } from "../state/keys";
 import { CalloutPanel } from "./callout/CalloutPanel";
+import { Zap } from "lucide-react";
+import { Ic } from "./Icon";
 
 export function Inspector() {
   const h = useApp((s) => s.h);
@@ -308,7 +310,7 @@ function Suggestions({ p }: { p: Project }) {
         </button>
       </div>
       <button className="btn primary wide" onClick={() => run("autoRoughCut")} data-testid="auto-rough-cut" disabled={!plan.cut.length && !plan.keep.length}>
-        ⚡ Auto rough cut…
+        <Ic i={Zap} /> Auto rough cut…
       </button>
       <p className="hint">Keeps fights, talk and reactions; cuts downtime and dead air. One step to undo. Your own decisions stay.</p>
 

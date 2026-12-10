@@ -94,8 +94,9 @@ export function Card({ p, clip, media, player, role, drag, bounce, playing, prog
           {seg?.talkMs ? <span>· talking {hms(seg.talkMs)}</span> : null}
           {seg ? (
             <span className="intensity" aria-label={`Intensity ${seg.intensity} of 5`}>
-              {"▮".repeat(seg.intensity)}
-              <span className="faint">{"▯".repeat(5 - seg.intensity)}</span>
+              {[0, 1, 2, 3, 4].map((k) => (
+                <i key={k} className={k < seg.intensity ? "" : "off"} />
+              ))}
             </span>
           ) : null}
         </div>

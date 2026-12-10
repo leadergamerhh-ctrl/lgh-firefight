@@ -1,5 +1,5 @@
 /** Program monitor (the timeline, A/B decks) and Source monitor (one recording, with its own in/out). */
-import { FastForward, Pause, Play, Rewind, SkipBack, SkipForward, StepBack, StepForward } from "lucide-react";
+import { FastForward, Pause, Play, Rewind, Scissors, SkipBack, SkipForward, StepBack, StepForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LABEL_INFO } from "../core/types";
 import { f2ms, fpsValue, ms2f, timecode } from "../edit/model";
@@ -9,6 +9,8 @@ import { makeSubclip } from "./Bin";
 import { clipAt, run } from "./commands";
 import * as engine from "./playback/engine";
 import { videoUrl } from "./playback/sources";
+import { Ic } from "./Icon";
+import { Logo } from "./Logo";
 
 export function Viewer() {
   const monitor = useApp((s) => s.monitor);
@@ -96,7 +98,7 @@ function Program() {
         {!c ? <div className="screen-msg dim">{p.seq.items.length ? "Gap" : "Add a recording to start"}</div> : null}
         {waiting ? (
           <div className="screen-msg">
-            <div className="spinner" aria-hidden />
+            <Logo size={36} busy />
             <div>{rt?.view?.offline ? "This recording is offline. Relink it from the bin." : "Getting this recording ready to play…"}</div>
             <div className="faint">You can keep editing: the timeline already works.</div>
           </div>
@@ -267,7 +269,7 @@ function Source() {
             Overwrite <kbd>.</kbd>
           </button>
           <button className="btn small ghost" onClick={makeSubclip} title="Keep this in/out range as a subclip (goes into the open bin)" data-testid="make-subclip">
-            ✂ Subclip
+            <Ic i={Scissors} /> Subclip
           </button>
         </span>
       </div>

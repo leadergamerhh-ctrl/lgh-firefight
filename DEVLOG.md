@@ -299,6 +299,13 @@ Each entry gives what changed and why.
     `studio.lgh.firefight` identifier, updater endpoint and key, and the `LGH Firefight` data folder, so updates
     and saved settings behave exactly as before. App icons regenerated from the eclipse mark (small variant for
     16-48 px).
+    M4: screen polish. One icon set (Lucide, `src/ui/Icon.tsx`) replaces the text symbols on the top bar,
+    timeline tools, Callout header, bin view switch and Subclip; icons scale with Interface size. The eclipse ring
+    with its orbiting bead replaces the two remaining spinners. Settings has a left nav with a gold active marker
+    (falls back to top tabs under 900 px). Swipe card: hairline border in the label colour and one soft shadow
+    instead of the glow; intensity drawn as five small bars (the ▮/▯ characters showed as boxes where the font
+    lacks them). Wide dialogs 900 → 1080 px. Ruler labels no longer overlap at 150% interface size (label spacing
+    now follows the label width; unchanged at 100%). Checked at 1366×768 and 1920×1080, 90% and 150%.
 
 ## Blockers (only Hayden can clear these)
 

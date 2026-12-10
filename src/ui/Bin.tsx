@@ -16,6 +16,8 @@ import { sheetFile, spriteStyle, thumbAt } from "./thumbs";
 import { startDrag, useDrop, type DropDetail } from "./dnd";
 import * as engine from "./playback/engine";
 import { saidIn } from "../state/callout";
+import { LayoutGrid, List } from "lucide-react";
+import { Ic } from "./Icon";
 
 export function Bin() {
   const h = useApp((s) => s.h);
@@ -391,11 +393,11 @@ function ClipBin({ p, binId }: { p: Project; binId: string }) {
           <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} data-testid="group-by-tag" /> Group by tag
         </label>
         <div className="seg-btns" role="group" aria-label="View">
-          <button className={`btn small ${view === "list" ? "on" : ""}`} aria-pressed={view === "list"} onClick={() => setViewMode("list")} title="List view">
-            ☰
+          <button className={`btn small ${view === "list" ? "on" : ""}`} aria-pressed={view === "list"} onClick={() => setViewMode("list")} title="List view" aria-label="List view">
+            <Ic i={List} />
           </button>
-          <button className={`btn small ${view === "grid" ? "on" : ""}`} aria-pressed={view === "grid"} onClick={() => setViewMode("grid")} title="Grid view (large thumbnails)" data-testid="bin-grid">
-            ▦
+          <button className={`btn small ${view === "grid" ? "on" : ""}`} aria-pressed={view === "grid"} onClick={() => setViewMode("grid")} title="Grid view (large thumbnails)" data-testid="bin-grid" aria-label="Grid view">
+            <Ic i={LayoutGrid} />
           </button>
         </div>
         <span className="grow" />

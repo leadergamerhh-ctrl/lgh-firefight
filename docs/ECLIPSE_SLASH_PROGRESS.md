@@ -9,7 +9,7 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 - [x] M1 · Tokens + shared components
 - [x] M2 · Timeline + monitor (the monitor CSS in editor.css landed in the M3 commit, same file as the intro)
 - [x] M3 · Logo, icons, intro, visible rename  ← STOP POINT A (stopped here; Hayden's usage was high)
-- [ ] M4 · Screen polish pass
+- [x] M4 · Screen polish pass
 - [ ] M5 · Packaging rename + install transition + data migration (version 2.0.0)
 - [ ] M6 · Final verification
 
@@ -46,7 +46,7 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 - **M1** done: tokens + palette in `src/theme/`, components.css restyles buttons/inputs/tabs/panels/menus/dialogs/
   toasts/chips/scrollbars/focus, new logo mark (`src/ui/Logo.tsx`, `src/assets/logo/eclipse-mark.svg`), token lint,
   contrast test. vitest 217/217, lint + types clean. Screens: `npx playwright test -c playwright.shots.config.ts`
-  (after `npm run build:mock`) → build-cache/shots. Resume here: M4 (screen polish pass).
+  (after `npm run build:mock`) → build-cache/shots. Resume here: M5 (packaging rename, install transition, data migration).
 
 ## Results at Stop Point A (after M3)
 

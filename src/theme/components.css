@@ -405,3 +405,73 @@ progress {
   margin: 6px 0 2px;
   color: var(--gold);
 }
+
+/* ---------- Settings: left nav with a gold active indicator (§6.6) ---------- */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.settings-nav.tabs {
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 0 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--hairline);
+  position: sticky;
+  top: 0;
+}
+.settings-nav .tab {
+  position: relative;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 0;
+}
+.settings-nav .tab.on {
+  color: var(--gold);
+  background: var(--panel-raised);
+  border-color: transparent;
+  box-shadow: none;
+}
+.settings-nav .tab.on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--gold);
+}
+.settings-pane {
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-nav.tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--hairline);
+    position: static;
+  }
+  .settings-nav .tab.on::before {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    width: auto;
+    height: 2px;
+  }
+}
+
+/* Icons follow the interface size (16 px at 100%). */
+.ic {
+  width: calc(16px * var(--scale));
+  height: calc(16px * var(--scale));
+  flex: none;
+}

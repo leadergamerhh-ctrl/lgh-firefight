@@ -383,7 +383,7 @@ label {
   animation: pop var(--t-med) var(--ease);
 }
 .dialog.wide {
-  width: min(900px, calc(100vw - 40px));
+  width: min(1080px, calc(100vw - 40px));
 }
 .dialog header {
   display: flex;

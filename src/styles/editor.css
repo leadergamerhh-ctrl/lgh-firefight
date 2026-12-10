@@ -1142,11 +1142,12 @@
 .card {
   position: absolute;
   inset: 0;
-  border-radius: 16px;
+  border-radius: 10px;
   overflow: hidden;
   background: var(--black);
-  border: 1px solid color-mix(in srgb, var(--white) 8%, transparent);
-  box-shadow: 0 0 0 2px var(--label), 0 40px 90px -30px var(--black), 0 0 60px -20px var(--label);
+  /* Eclipse: a hairline in the clip's label colour, one soft floating shadow, no glow. */
+  border: 1px solid var(--label);
+  box-shadow: var(--shadow-float);
   touch-action: none;
   cursor: grab;
   transition: transform 180ms var(--ease), opacity 180ms var(--ease);
@@ -1255,6 +1256,20 @@
   font-size: calc(15px * var(--scale));
   font-weight: 600;
 }
+.intensity {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.intensity i {
+  width: 4px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--gold);
+}
+.intensity i.off {
+  background: color-mix(in srgb, var(--text) 25%, transparent);
+}
 .card-note {
   font-style: italic;
   color: var(--text);
@@ -1338,8 +1353,8 @@
   transform: translate(-50%, -50%) rotate(0);
 }
 .stamp.later {
-  color: var(--violet);
-  border-color: var(--violet);
+  color: var(--label-quiet);
+  border-color: var(--label-quiet);
   transform: translate(-50%, -50%) rotate(0);
 }
 .bounce-msg {
