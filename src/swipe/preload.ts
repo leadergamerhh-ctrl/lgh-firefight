@@ -5,7 +5,8 @@
  */
 import { backend } from "../backend";
 import { f2ms, type Clip, type Media } from "../edit/model";
-import type { MediaRt } from "../state/store";
+import { useApp, type MediaRt } from "../state/store";
+import { NO_TRACKS } from "../tracks/trackTable";
 import { audioTracks, videoUrl } from "../ui/playback/sources";
 
 export const POOL_SIZE = 3;
@@ -40,7 +41,7 @@ export class Player {
     const url = videoUrl(m, rt);
     if (url && this.video.getAttribute("src") !== url) this.video.src = url;
     if (!url) this.video.removeAttribute("src");
-    const tracks = audioTracks(m, rt);
+    const tracks = audioTracks(m, rt, useApp.getState().h?.present.tracks ?? NO_TRACKS);
     const key = tracks.map((t) => t.url).join("|");
     if (key !== this.audioKey) {
       for (const a of this.audio) {

@@ -15,7 +15,7 @@ export type WorkerIn =
   | { type: "talk"; key: string; frames: Uint8Array | null };
 
 export type WorkerOut =
-  | { type: "classified"; id: number; key: string; segments: Segment[]; safety: { hitTimes: Float64Array; voice: Uint8Array; voicePad: Uint8Array; active: Uint8Array; gameSt: Float32Array | null; gameBase: Float32Array | null; gameBleed: Uint8Array | null; durationMs: number }; ms: number }
+  | { type: "classified"; id: number; key: string; segments: Segment[]; safety: { hitTimes: Float64Array; voice: Uint8Array; voicePad: Uint8Array; active: Uint8Array; gameSt: Float32Array | null; gameBase: Float32Array | null; gameBleed: Uint8Array | null; durationMs: number; bad: number[] }; ms: number }
   | { type: "preview"; id: number; key: string; segments: Segment[] }
   | { type: "error"; id: number; key: string; message: string };
 
@@ -61,7 +61,7 @@ ctx.onmessage = (e: MessageEvent<WorkerIn>) => {
       id: m.id,
       key: m.key,
       segments: r.segments,
-      safety: { hitTimes: new Float64Array(f.hitTimes), voice: f.voice, voicePad: f.voicePad, active: f.active, gameSt: f.game ? new Float32Array(f.game.st) : null, gameBase: f.game ? new Float32Array(f.game.base) : null, gameBleed: f.game ? new Uint8Array(f.game.bleed) : null, durationMs: l.durationMs },
+      safety: { hitTimes: new Float64Array(f.hitTimes), voice: f.voice, voicePad: f.voicePad, active: f.active, gameSt: f.game ? new Float32Array(f.game.st) : null, gameBase: f.game ? new Float32Array(f.game.base) : null, gameBleed: f.game ? new Uint8Array(f.game.bleed) : null, durationMs: l.durationMs, bad: l.tracks.flatMap((t, i) => (t.error ? [i] : [])) },
       ms: performance.now() - t0,
     };
     ctx.postMessage(out, [out.safety.voice.buffer, out.safety.voicePad.buffer, out.safety.active.buffer, out.safety.hitTimes.buffer, ...(out.safety.gameSt ? [out.safety.gameSt.buffer, out.safety.gameBase!.buffer, out.safety.gameBleed!.buffer] : [])]);

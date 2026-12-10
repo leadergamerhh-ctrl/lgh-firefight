@@ -25,7 +25,7 @@ export function readXmeml(xml: string, parse: (s: string) => Document = (s) => n
     tracks.forEach((tr, i) => {
       for (const c of Array.from(tr.children).filter((x) => x.nodeName === "clipitem")) {
         const st = child(c, "sourcetrack")!;
-        clips.push({ track: `${kind === "video" ? "V" : "A"}${i + 1}`, start: +t(c, "start"), end: +t(c, "end"), in: +t(c, "in"), out: +t(c, "out"), file: paths.get(child(c, "file")!.getAttribute("id")!) ?? "", sourceTrack: +t(st, "trackindex"), label: t(child(c, "labels")!, "label2") });
+        clips.push({ track: `${kind === "video" ? "V" : "A"}${i + 1}`, start: +t(c, "start"), end: +t(c, "end"), in: +t(c, "in"), out: +t(c, "out"), file: paths.get(child(c, "file")!.getAttribute("id")!) ?? "", sourceTrack: +t(st, "trackindex"), label: (() => { const l = child(c, "labels"); return l ? t(l, "label2") : ""; })() });
       }
     });
   }

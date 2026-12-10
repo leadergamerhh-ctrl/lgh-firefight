@@ -1,0 +1,42 @@
+/**
+ * Saved OBS layouts (§3.1): "Save this layout as…" names a recording's track setup (roles, which tracks come in,
+ * the timeline track names). A recording with the same tracks (count and OBS track names) gets it automatically.
+ */
+import { guessRoles, layoutKey, normRole, type TrackDesc } from "../analysis/roles";
+import type { AppSettings, ObsLayout } from "../backend/types";
+import type { Role } from "../core/types";
+
+/** Every remembered layout's roles by key: the named ones win over pre-1.2 "Remember this layout" entries. */
+export function rememberedRoles(s: Pick<AppSettings, "layouts" | "obsLayouts">): Record<string, Role[]> {
+  const out: Record<string, Role[]> = {};
+  for (const [k, r] of Object.entries(s.layouts ?? {})) out[k] = r.map(normRole);
+  for (const [k, l] of Object.entries(s.obsLayouts ?? {})) out[k] = l.roles.map(normRole);
+  return out;
+}
+
+export interface Guess {
+  roles: Role[];
+  how: "remembered" | "titles" | "layout";
+  include?: boolean[];
+  trackNames?: string[];
+  layoutName?: string;
+}
+
+/** Roles (and, from a saved layout, which tracks come in and their names) for a new recording's tracks. */
+export function guessLayout(tracks: TrackDesc[], s: Pick<AppSettings, "layouts" | "obsLayouts">): Guess {
+  const saved = s.obsLayouts?.[layoutKey(tracks)];
+  if (saved && saved.roles.length === tracks.length) return { roles: saved.roles.map(normRole), how: "remembered", include: saved.include.length === tracks.length ? [...saved.include] : undefined, trackNames: saved.names.length === tracks.length ? [...saved.names] : undefined, layoutName: saved.name };
+  return guessRoles(tracks, rememberedRoles(s));
+}
+
+/** Saves (or replaces) a named layout for these tracks. */
+export function saveLayout(s: Pick<AppSettings, "obsLayouts">, tracks: TrackDesc[], l: Omit<ObsLayout, "savedAt">, now = Date.now()): Record<string, ObsLayout> {
+  return { ...(s.obsLayouts ?? {}), [layoutKey(tracks)]: { ...l, name: l.name.trim() || `${tracks.length}-track layout`, savedAt: now } };
+}
+
+/** Plain English for a layout key: "4 tracks: Mix, Mic, Game, Party" or "4 tracks without names". */
+export function describeKey(key: string): string {
+  const [n, rest = ""] = key.split(/:(.*)/s);
+  const names = rest.split("|").filter(Boolean);
+  return `${n} track${n === "1" ? "" : "s"}${names.length ? `: ${rest.split("|").map((x) => x || "untitled").join(", ")}` : " without names"}`;
+}

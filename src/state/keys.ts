@@ -10,7 +10,7 @@ export type Action =
   | "nextSuggestion" | "prevSuggestion" | "nextAuto" | "accept" | "reject" | "keepLock" | "trimAction" | "fightReel" | "swipe"
   | "tag1" | "tag2" | "tag3" | "tag4" | "tag5" | "tag6" | "tag7" | "tag8" | "insert" | "overwrite" | "snapping" | "maximise" | "help"
   | "newBin" | "rename" | "import" | "export" | "autoRoughCut" | "newProject" | "openProject" | "saveAs"
-  | "callout" | "cleanUp" | "restoreWords";
+  | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "importAudio";
 
 export interface ActionInfo {
   name: string;
@@ -81,6 +81,8 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   maximise: { name: "Maximise the panel under the mouse", group: "App", keys: ["`"] },
   help: { name: "Keyboard shortcuts", group: "App", keys: ["?"] },
   newBin: { name: "New bin", group: "App", keys: ["Ctrl+B"] },
+  addTrack: { name: "Add an audio track (music, SFX, voiceover…)", group: "Timeline", keys: ["Ctrl+Shift+T"] },
+  importAudio: { name: "Import audio (music, sound effects…)…", group: "App", keys: ["Ctrl+Alt+I"] },
   rename: { name: "Rename", group: "App", keys: ["F2"] },
   import: { name: "Add recordings…", group: "App", keys: ["Ctrl+I"] },
   export: { name: "Export…", group: "App", keys: ["Ctrl+E"] },

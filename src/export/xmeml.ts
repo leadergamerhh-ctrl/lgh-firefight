@@ -1,28 +1,91 @@
 /**
- * Premiere Pro XML (xmeml v4, "Final Cut Pro XML"). One sequence: V1 plus A1 Game / A2 Mic / A3 Party, every clip
- * linked across its tracks, label colours by type, sequence markers, and always the original recordings (or their
- * lossless MP4 copies for MKV). Timebase 60 with ntsc TRUE for 59.94.
+ * Premiere Pro XML (xmeml v4, "Final Cut Pro XML"). One sequence: V1 plus one audio track per timeline track, in
+ * Hayden's order: every recording's audio streams (Mix included) and his own tracks. Recording clips are linked
+ * across V1 and all their audio tracks; free clips (music, SFX…) are separate clips. Label colours by type,
+ * sequence markers, and always the original recordings (or their lossless MP4 copies for MKV). Timebase 60 with
+ * ntsc TRUE for 59.94.
+ *
+ * A pre-1.2 project whose track table hasn't changed (`tracksLegacy`) exports exactly the bytes it always did.
  */
 import { LABEL_INFO, type Label } from "../core/types";
-import { fpsValue, type Media, type Project } from "../edit/model";
-import { events, isNtsc, pathUrl, premierePath, roleTrack, timebase, xmlEscape as x, type Event } from "./common";
+import { fpsValue, type AudioClip, type AudioFile, type Media, type Project, type TimelineTrack } from "../edit/model";
+import { dbToGain, legacyTable, streamOn, tracksOf } from "../tracks/trackTable";
+import { events, isNtsc, pathUrl, premierePath, timebase, xmlEscape as x, type Event } from "./common";
 
 export const PREMIERE_LABEL: Record<Label, string> = { FIGHT: "Mango", TALK: "Caribbean", QUIET: "Lavender", DOWNTIME: "Tan", DEAD_AIR: "Brown", UNSURE: "Purple" };
-const ROLES = ["game", "mic", "party"] as const;
+
+export interface XmlOpts {
+  /** Tracks Hayden switched off for this export (on top of tracks switched off on the timeline). */
+  exclude?: string[];
+  /** Leave out tracks with nothing on them (off by default: an empty Music track arrives ready to use). */
+  skipEmpty?: boolean;
+  /** Stereo streams as one stereo clip per track (default), or split into two mono tracks. */
+  stereo?: "stereo" | "mono";
+}
 
 const rate = (fps: Media["fps"]) => `<rate><timebase>${timebase(fps)}</timebase><ntsc>${isNtsc(fps) ? "TRUE" : "FALSE"}</ntsc></rate>`;
 
-export function toXmeml(p: Project, name = p.name || "Firefight rough cut"): string {
+/** One audio track in the sequence: a timeline track, or one channel of it when stereo is split into mono. */
+interface SeqTrack {
+  t: TimelineTrack;
+  /** null: the whole stream; 0/1: left/right of a stereo stream split into two mono tracks. */
+  part: 0 | 1 | null;
+}
+
+/** Which tracks go to Premiere with these options, and which don't (switched off, or empty and skipped). */
+export function exportTracks(p: Project, opts: XmlOpts = {}): { on: TimelineTrack[]; off: TimelineTrack[] } {
+  const all = p.tracks ? tracksOf(p) : legacyTable(p.media);
+  const ev = events(p);
+  const clips = p.audioClips ?? [];
+  const empty = (t: TimelineTrack) => (t.kind === "free" ? !clips.some((c) => c.trackId === t.id) : !ev.some((e) => streamOn(t, e.media.key) !== null));
+  const on: TimelineTrack[] = [];
+  const off: TimelineTrack[] = [];
+  for (const t of all) (t.include && !opts.exclude?.includes(t.id) && !(opts.skipEmpty && empty(t)) ? on : off).push(t);
+  return { on, off };
+}
+
+/** True while the project still exports the pre-1.2 bytes. */
+export const isLegacyExport = (p: Project, opts: XmlOpts = {}) => (p.tracksLegacy === true || !p.tracks) && !opts.exclude?.length && !opts.skipEmpty && (opts.stereo ?? "stereo") === "stereo";
+
+export function toXmeml(p: Project, name = p.name || "Firefight rough cut", opts: XmlOpts = {}): string {
+  const legacy = isLegacyExport(p, opts);
+  const tracks = exportTracks(p, opts).on;
+  const mono = !legacy && opts.stereo === "mono";
   const ev = events(p);
   const seqFps = p.seq.fps;
-  const total = ev.length ? ev[ev.length - 1]!.end : 0;
+  const filesOf = new Map((p.audioFiles ?? []).map((f) => [f.key, f]));
+  const freeClips = (p.audioClips ?? []).filter((c) => filesOf.has(c.mediaId) && tracks.some((t) => t.id === c.trackId && t.kind === "free"));
+  const fr = (ms: number) => Math.round((ms / 1000) * fpsValue(seqFps));
+  const freeLen = (c: AudioClip) => Math.max(1, fr(c.srcOutMs - c.srcInMs));
+  const freeEnd = freeClips.reduce((mx, c) => Math.max(mx, c.seqStartFrames + freeLen(c)), 0);
+  const total = Math.max(ev.length ? ev[ev.length - 1]!.end : 0, freeEnd);
   const first = new Set<string>();
   const fileIds = new Map(p.media.map((m, i) => [m.key, `file-${i + 1}`]));
   const media0 = ev[0]?.media ?? p.media[0];
   const width = media0?.width ?? 1920;
   const height = media0?.height ?? 1080;
-  // Clip item ids: V = clipitem-v-N, A1..A3 = clipitem-a{t}-N (N = event index + 1).
-  const aTracks = ROLES.map((r) => ev.map((e) => roleTrack(e.media, r)));
+  const chans = (m: Media, s: number) => Math.max(1, m.tracks[s]?.channels ?? 2);
+  const freeOf = (t: TimelineTrack) => freeClips.filter((c) => c.trackId === t.id).sort((a, b) => a.seqStartFrames - b.seqStartFrames);
+  const mediaBy = new Map(p.media.map((m) => [m.key, m]));
+  const channelsOn = (t: TimelineTrack): number[] => (t.kind === "source" ? t.sources.flatMap((s) => (mediaBy.get(s.mediaKey) ? [chans(mediaBy.get(s.mediaKey)!, s.stream)] : [])) : freeOf(t).map((c) => Math.max(1, filesOf.get(c.mediaId)?.channels ?? 2)));
+
+  // The sequence's audio tracks. Splitting to mono turns a track that carries stereo into two tracks (L, R).
+  const seqTracks: SeqTrack[] = [];
+  for (const t of tracks) {
+    if (mono && channelsOn(t).some((c) => c >= 2)) seqTracks.push({ t, part: 0 }, { t, part: 1 });
+    else seqTracks.push({ t, part: null });
+  }
+  /** The file's audio "track" Premiere reads: one per stream, or one per channel when splitting to mono. */
+  const srcIndex = (m: Media, stream: number, part: 0 | 1 | null) => {
+    if (!mono) return stream + 1;
+    let n = 0;
+    for (let i = 0; i < stream; i++) n += chans(m, i);
+    return n + 1 + Math.min(part ?? 0, chans(m, stream) - 1);
+  };
+  const aOn = seqTracks.map((st) => (st.t.kind === "source" ? ev.map((e) => streamOn(st.t, e.media.key)) : ev.map(() => null)));
+
+  const oneAudio = (c: number) => `<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>${c}</channelcount></audio>`;
+  const audioOf = (channels: number[]) => (mono ? channels.map((c) => new Array<string>(Math.max(1, c)).fill(oneAudio(1)).join("")).join("") : channels.map((c) => oneAudio(Math.max(1, c))).join(""));
   const fileDef = (m: Media) => {
     const id = fileIds.get(m.key)!;
     if (first.has(id)) return `<file id="${id}"/>`;
@@ -30,43 +93,74 @@ export function toXmeml(p: Project, name = p.name || "Firefight rough cut"): str
     const dur = Math.round((m.durationMs / 1000) * fpsValue(m.fps));
     const path = premierePath(m);
     const fname = path.split(/[\\/]/).pop()!;
-    const audio = m.tracks.map((t) => `<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>${Math.max(1, t.channels)}</channelcount></audio>`).join("");
-    return `<file id="${id}"><name>${x(fname)}</name><pathurl>${x(pathUrl(path))}</pathurl>${rate(m.fps)}<duration>${dur}</duration><timecode>${rate(m.fps)}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode><media><video><samplecharacteristics>${rate(m.fps)}<width>${m.width}</width><height>${m.height}</height><anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></video>${audio}</media></file>`;
+    return `<file id="${id}"><name>${x(fname)}</name><pathurl>${x(pathUrl(path))}</pathurl>${rate(m.fps)}<duration>${dur}</duration><timecode>${rate(m.fps)}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode><media><video><samplecharacteristics>${rate(m.fps)}<width>${m.width}</width><height>${m.height}</height><anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></video>${audioOf(m.tracks.map((t) => t.channels))}</media></file>`;
   };
-  const links = (i: number, e: Event) => {
+  const links = (i: number) => {
     const out = [`<link><linkclipref>clipitem-v-${i + 1}</linkclipref><mediatype>video</mediatype><trackindex>1</trackindex><clipindex>${i + 1}</clipindex></link>`];
-    ROLES.forEach((_, t) => {
-      if (aTracks[t]![i] === null) return;
-      const clipindex = aTracks[t]!.slice(0, i + 1).filter((v) => v !== null).length;
+    seqTracks.forEach((_, t) => {
+      if (aOn[t]![i] === null) return;
+      const clipindex = aOn[t]!.slice(0, i + 1).filter((v) => v !== null).length;
       out.push(`<link><linkclipref>clipitem-a${t + 1}-${i + 1}</linkclipref><mediatype>audio</mediatype><trackindex>${t + 1}</trackindex><clipindex>${clipindex}</clipindex></link>`);
     });
-    void e;
     return out.join("");
   };
   const labelOf = (e: Event) => (e.clip.starred ? "Yellow" : PREMIERE_LABEL[e.clip.label]);
   const clipName = (e: Event) => `${LABEL_INFO[e.clip.label].name}${e.clip.reaction ? " ★" : ""} · ${e.media.name}`;
   const durOf = (m: Media) => Math.round((m.durationMs / 1000) * fpsValue(m.fps));
   const notes = (e: Event) => (e.clip.note ? `<comments><mastercomment1>${x(e.clip.note)}</mastercomment1></comments>` : "");
+  /** Audio Levels (linear gain), written only when a level isn't 0 dB, so unchanged projects keep their bytes. */
+  const levels = (db: number) =>
+    Math.abs(db) < 0.01 ? "" : `<filter><effect><name>Audio Levels</name><effectid>audiolevels</effectid><effectcategory>audiolevels</effectcategory><effecttype>audiolevels</effecttype><mediatype>audio</mediatype><parameter><parameterid>level</parameterid><name>Level</name><valuemin>0</valuemin><valuemax>3.98109</valuemax><value>${dbToGain(db).toFixed(5)}</value></parameter></effect></filter>`;
   const vItems = ev
     .map((e, i) => {
       const f = fileDef(e.media);
-      return `<clipitem id="clipitem-v-${i + 1}"><masterclipid>masterclip-${fileIds.get(e.media.key)}</masterclipid><name>${x(clipName(e))}</name><enabled>TRUE</enabled><duration>${durOf(e.media)}</duration>${rate(e.media.fps)}<start>${e.start}</start><end>${e.end}</end><in>${e.clip.inF}</in><out>${e.clip.outF}</out><alphatype>none</alphatype>${f}<sourcetrack><mediatype>video</mediatype><trackindex>1</trackindex></sourcetrack>${links(i, e)}<labels><label2>${labelOf(e)}</label2></labels>${notes(e)}</clipitem>`;
+      return `<clipitem id="clipitem-v-${i + 1}"><masterclipid>masterclip-${fileIds.get(e.media.key)}</masterclipid><name>${x(clipName(e))}</name><enabled>TRUE</enabled><duration>${durOf(e.media)}</duration>${rate(e.media.fps)}<start>${e.start}</start><end>${e.end}</end><in>${e.clip.inF}</in><out>${e.clip.outF}</out><alphatype>none</alphatype>${f}<sourcetrack><mediatype>video</mediatype><trackindex>1</trackindex></sourcetrack>${links(i)}<labels><label2>${labelOf(e)}</label2></labels>${notes(e)}</clipitem>`;
     })
     .join("");
-  const aTrack = (t: number) =>
-    ev
+
+  // Hayden's audio files: defined once (at first use), at the sequence rate.
+  const afIds = new Map<string, string>();
+  const afDef = (f: AudioFile): { id: string; xml: string } => {
+    const have = afIds.get(f.key);
+    if (have) return { id: have, xml: `<file id="${have}"/>` };
+    const id = `afile-${afIds.size + 1}`;
+    afIds.set(f.key, id);
+    return { id, xml: `<file id="${id}"><name>${x(f.name)}</name><pathurl>${x(pathUrl(f.path))}</pathurl>${rate(seqFps)}<duration>${fr(f.durationMs)}</duration><media>${audioOf([f.channels])}</media></file>` };
+  };
+  const freeItem = (c: AudioClip, st: SeqTrack, ti: number, k: number) => {
+    const f = filesOf.get(c.mediaId)!;
+    const def = afDef(f);
+    const inF = fr(c.srcInMs);
+    const len = freeLen(c);
+    // Fades go across as clip markers: Premiere's import of keyframed levels from XML isn't reliable enough.
+    const fade = [c.fadeInMs > 0 ? `fade in ${(c.fadeInMs / 1000).toFixed(1)} s` : "", c.fadeOutMs > 0 ? `fade out ${(c.fadeOutMs / 1000).toFixed(1)} s` : ""].filter(Boolean).join(", ");
+    const marker = fade ? `<marker><comment>${x(fade)}</comment><name>${x(fade)}</name><in>${inF}</in><out>-1</out></marker>` : "";
+    return `<clipitem id="clipitem-a${ti + 1}-f${k + 1}"><masterclipid>masterclip-${def.id}</masterclipid><name>${x(f.name)}</name><enabled>TRUE</enabled><duration>${fr(f.durationMs)}</duration>${rate(seqFps)}<start>${c.seqStartFrames}</start><end>${c.seqStartFrames + len}</end><in>${inF}</in><out>${inF + len}</out>${def.xml}<sourcetrack><mediatype>audio</mediatype><trackindex>${st.part === null ? 1 : Math.min(st.part, Math.max(1, f.channels) - 1) + 1}</trackindex></sourcetrack>${levels(c.gainDb + st.t.volumeDb)}${marker}</clipitem>`;
+  };
+  const aTrack = (t: number) => {
+    const st = seqTracks[t]!;
+    if (st.t.kind === "free") return freeOf(st.t).map((c, k) => freeItem(c, st, t, k)).join("");
+    return ev
       .map((e, i) => {
-        const src = aTracks[t]![i];
+        const src = aOn[t]![i];
         if (src === null || src === undefined) return "";
-        return `<clipitem id="clipitem-a${t + 1}-${i + 1}"><masterclipid>masterclip-${fileIds.get(e.media.key)}</masterclipid><name>${x(clipName(e))}</name><enabled>TRUE</enabled><duration>${durOf(e.media)}</duration>${rate(e.media.fps)}<start>${e.start}</start><end>${e.end}</end><in>${e.clip.inF}</in><out>${e.clip.outF}</out><file id="${fileIds.get(e.media.key)}"/><sourcetrack><mediatype>audio</mediatype><trackindex>${src + 1}</trackindex></sourcetrack>${links(i, e)}<labels><label2>${labelOf(e)}</label2></labels></clipitem>`;
+        return `<clipitem id="clipitem-a${t + 1}-${i + 1}"><masterclipid>masterclip-${fileIds.get(e.media.key)}</masterclipid><name>${x(clipName(e))}</name><enabled>TRUE</enabled><duration>${durOf(e.media)}</duration>${rate(e.media.fps)}<start>${e.start}</start><end>${e.end}</end><in>${e.clip.inF}</in><out>${e.clip.outF}</out><file id="${fileIds.get(e.media.key)}"/><sourcetrack><mediatype>audio</mediatype><trackindex>${srcIndex(e.media, src, st.part)}</trackindex></sourcetrack>${levels(st.t.volumeDb)}${links(i)}<labels><label2>${labelOf(e)}</label2></labels></clipitem>`;
       })
       .join("");
+  };
   const markers = p.seq.markers.map((m) => `<marker><comment>${x(m.note)}</comment><name>${x(m.name)}</name><in>${m.frame}</in><out>-1</out></marker>`).join("");
   const clipNoteMarkers = ev
     .filter((e) => e.clip.note)
     .map((e) => `<marker><comment>${x(e.clip.note)}</comment><name>${x(clipName(e))}</name><in>${e.start}</in><out>-1</out></marker>`)
     .join("");
-  const trackNames = ["Game", "Mic", "Party"];
+  const side = (st: SeqTrack) => (st.part === null ? "" : st.part === 0 ? " L" : " R");
+  // Premiere may not show track names from XML, so a marker at 0 lists them (legacy exports keep their bytes).
+  const nameMarker = legacy || !seqTracks.length ? "" : `<marker><comment>${x(seqTracks.map((st, i) => `A${i + 1} = ${st.t.name}${side(st)}`).join(", "))}</comment><name>Audio tracks</name><in>0</in><out>-1</out></marker>`;
+  const isMono = (t: TimelineTrack) => {
+    const c = channelsOn(t);
+    return c.length > 0 && c.every((n) => n === 1);
+  };
+  const trackAttrs = (st: SeqTrack) => (legacy ? "" : st.part !== null ? ` currentExplodedTrackIndex="${st.part}" totalExplodedTrackCount="2" premiereTrackType="Mono"` : ` currentExplodedTrackIndex="0" totalExplodedTrackCount="1" premiereTrackType="${isMono(st.t) ? "Mono" : "Stereo"}"`);
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<!DOCTYPE xmeml>`,
@@ -76,9 +170,9 @@ export function toXmeml(p: Project, name = p.name || "Firefight rough cut"): str
     `<media><video><format><samplecharacteristics>${rate(seqFps)}<width>${width}</width><height>${height}</height><anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></format>`,
     `<track>${vItems}<enabled>TRUE</enabled><locked>FALSE</locked></track></video>`,
     `<audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>`,
-    ...ROLES.map((_, t) => `<track>${aTrack(t)}<enabled>TRUE</enabled><locked>FALSE</locked><name>${trackNames[t]}</name><outputchannelindex>${(t % 2) + 1}</outputchannelindex></track>`),
+    ...seqTracks.map((st, t) => `<track${trackAttrs(st)}>${aTrack(t)}<enabled>TRUE</enabled><locked>FALSE</locked><name>${x(st.t.name)}${side(st)}</name><outputchannelindex>${st.part === null ? (t % 2) + 1 : st.part + 1}</outputchannelindex></track>`),
     `</audio></media>`,
-    markers + clipNoteMarkers,
+    nameMarker + markers + clipNoteMarkers,
     `</sequence>`,
     `</xmeml>`,
     ``,

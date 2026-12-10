@@ -21,9 +21,14 @@ export const LABEL_INFO: Record<Label, LabelInfo> = {
   UNSURE: { name: "UNSURE", color: "#8b8b99", glyph: "?", suggest: "none", plain: "Firefight can't tell from the audio it has (never cut automatically)" },
 };
 
-export type Role = "game" | "mic" | "party" | "mix" | "ignore";
-export const ROLES: Role[] = ["game", "mic", "party", "mix", "ignore"];
-export const ROLE_NAME: Record<Role, string> = { game: "Game", mic: "Mic", party: "Party", mix: "Mix", ignore: "Ignore" };
+/**
+ * What a recording's audio track carries. Roles only tell the analysis and Callout what's on a track: every track
+ * reaches the timeline and Premiere whatever its role. "ignore" is the old (pre-1.2) name for "other"; projects and
+ * remembered layouts that still say it are read as "other".
+ */
+export type Role = "game" | "mic" | "party" | "mix" | "music" | "other" | "ignore";
+export const ROLES: Role[] = ["game", "mic", "party", "mix", "music", "other"];
+export const ROLE_NAME: Record<Role, string> = { game: "Game", mic: "Mic", party: "Party", mix: "Mix", music: "Music", other: "Other", ignore: "Other" };
 
 export interface TrackLane {
   index: number;

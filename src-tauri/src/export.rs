@@ -30,6 +30,10 @@ pub fn guard_output(p: &Path) -> Result<(), String> {
     if pipeline::is_media(p) && p.exists() {
         return Err(format!("{} already exists. Firefight never replaces a video file; pick a new name.", p.display()));
     }
+    // Nor an audio file: it might be Hayden's music or a sound effect.
+    if pipeline::is_audio(p) && p.exists() {
+        return Err(format!("{} already exists. Firefight never replaces an audio file; pick a new name.", p.display()));
+    }
     Ok(())
 }
 

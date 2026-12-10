@@ -10,6 +10,7 @@ import { backend } from "../../backend";
 import { usePlay } from "../../state/playhead";
 import { useApp, mediaOf } from "../../state/store";
 import { audioTracks, videoUrl } from "./sources";
+import { NO_TRACKS } from "../../tracks/trackTable";
 
 interface Deck {
   video: HTMLVideoElement;
@@ -79,6 +80,19 @@ export function detach() {
     d.video.load();
   }
   decks.length = 0;
+}
+
+const tracksNow = () => useApp.getState().h?.present.tracks ?? NO_TRACKS;
+
+/** Track volume, mute or solo changed: set every loaded deck's gains without reloading anything. */
+export function refreshGains() {
+  for (const d of decks) {
+    if (!d.clipId) continue;
+    const c = placed().find((x) => x.item.kind === "clip" && x.item.clip.id === d.clipId);
+    const clip = clipOf(c);
+    const m = clip ? mediaOf(clip.mediaKey) : undefined;
+    if (m) ensureAudio(d, audioTracks(m, useApp.getState().media[m.key], tracksNow()));
+  }
 }
 
 function placed(): Placed[] {
@@ -155,7 +169,7 @@ function load(d: Deck, p: Placed, sec: number) {
     d.url = null;
     d.video.removeAttribute("src");
   }
-  ensureAudio(d, audioTracks(m, rt));
+  ensureAudio(d, audioTracks(m, rt, tracksNow()));
   if (url && Math.abs(d.video.currentTime - sec) > 0.5 / fpsValue(m.fps)) d.video.currentTime = sec;
   for (const a of d.audio) if (Math.abs(a.currentTime - sec) > DRIFT_S) a.currentTime = sec;
 }

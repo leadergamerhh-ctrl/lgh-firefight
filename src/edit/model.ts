@@ -1,7 +1,9 @@
 /**
  * The edit model. One sequence of items (clips and gaps) whose start times are derived, so a ripple is just an
  * array edit. Clip in/out points are source frames at the recording's own rate; sequence positions are frames at
- * the sequence rate. Every clip is linked: V1 plus its audio tracks (Game / Mic / Party) move together.
+ * the sequence rate. Every clip is linked: V1 plus every audio track of its recording move together. Which
+ * timeline track each recording's audio stream lands on is the project's track table (`tracks`, src/tracks/).
+ * Hayden's own tracks (music, SFX, voiceover…) hold free audio clips at fixed sequence frames (`audioClips`).
  */
 import type { AnalysisSettings, Label, Role } from "../core/types";
 
@@ -37,6 +39,10 @@ export interface Media {
   mp4Copy?: string | null;
   /** Track preview gains per track (0–1.5). */
   gains: number[];
+  /** Which of the file's audio streams come into the project (absent: all of them). Added in project format 4. */
+  include?: boolean[];
+  /** Names for the timeline tracks this recording's streams start on (from a saved OBS layout). */
+  trackNames?: string[];
   addedAt: number;
 }
 
@@ -113,6 +119,65 @@ export interface LogEntry {
   what: string;
 }
 
+export type TrackHeight = "S" | "M" | "L";
+
+/** One of a recording's audio streams on a timeline track. A track holds at most one stream per recording. */
+export interface TrackSource {
+  mediaKey: string;
+  /** 0-based audio stream index in the file (OBS track N is stream N − 1). */
+  stream: number;
+}
+
+/**
+ * An audio track on the timeline (V1 is always the picture, pinned on top). `source` tracks carry recordings'
+ * audio streams and follow V1's clips; `free` tracks are Hayden's own (music, SFX, voiceover), holding AudioClips.
+ * The array order is the order on the timeline and in Premiere (A1, A2…).
+ */
+export interface TimelineTrack {
+  id: string;
+  name: string;
+  colour: string;
+  kind: "source" | "free";
+  sources: TrackSource[];
+  /** Goes to Premiere and plays. Off only when Hayden switches it off. */
+  include: boolean;
+  mute: boolean;
+  solo: boolean;
+  volumeDb: number;
+  /** Locked: its clips can't be moved, trimmed or deleted. */
+  locked: boolean;
+  /** Sync lock (free tracks): ripple edits on the recording move this track's clips with the action. */
+  syncLock: boolean;
+  height: TrackHeight;
+  collapsed: boolean;
+}
+
+/** An audio file Hayden imported for his own tracks (read in place, never changed). */
+export interface AudioFile {
+  key: string;
+  contentId: string;
+  path: string;
+  relPath?: string | null;
+  name: string;
+  durationMs: number;
+  channels: number;
+  codec: string;
+  addedAt: number;
+}
+
+/** A clip of an audio file on a free track. Times in the file are ms; its place on the timeline is a sequence frame. */
+export interface AudioClip {
+  id: string;
+  trackId: string;
+  mediaId: string;
+  srcInMs: number;
+  srcOutMs: number;
+  seqStartFrames: number;
+  gainDb: number;
+  fadeInMs: number;
+  fadeOutMs: number;
+}
+
 export interface Project {
   version: number;
   id: string;
@@ -131,6 +196,17 @@ export interface Project {
   log: LogEntry[];
   /** Callout: Hayden's fixes to words (word id → text). Added in project format 3. */
   wordEdits?: Record<string, string>;
+  /** The audio track table (format 4). Absent only in projects older than format 4 before migration. */
+  tracks?: TimelineTrack[];
+  /** Clips on Hayden's own tracks (format 4). */
+  audioClips?: AudioClip[];
+  /** Audio files imported for those clips (format 4). */
+  audioFiles?: AudioFile[];
+  /**
+   * The track table is still exactly what a pre-1.2 project exported (A1 Game, A2 Mic, A3 Party): such a project
+   * exports byte-identically until its table changes (DEVLOG 38). Cleared by any change to the table.
+   */
+  tracksLegacy?: boolean;
 }
 
 export const DEFAULT_TAGS: TagDef[] = [
@@ -143,7 +219,8 @@ export const DEFAULT_TAGS: TagDef[] = [
   { id: 7, name: "Ending", color: "#f472b6" },
   { id: 8, name: "Maybe", color: "#9a98a8" },
 ];
-export const MAX_TAGS = 12;
+/** Tags are unlimited since 1.2 (keys 1–9 and Shift+1–9 reach the first 18). Kept as a soft cap for the UI. */
+export const MAX_TAGS = 99;
 
 let idc = 0;
 export function uid(p = "c"): string {

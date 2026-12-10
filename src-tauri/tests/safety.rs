@@ -118,6 +118,12 @@ fn guards_refuse_recordings_and_existing_videos() {
     // Exports: never over an existing video (seen or not), never over a known recording, text files are fine.
     assert!(firefight::export::write_text(&rec, "x").is_err());
     assert!(firefight::export::guard_output(&footage.join("new.mp4")).is_ok());
+    // Hayden's music and sound effects (1.2) are never written over either.
+    let song = footage.join("theme.wav");
+    std::fs::write(&song, b"pretend song").unwrap();
+    assert!(firefight::export::write_text(&song, "x").is_err());
+    assert_eq!(std::fs::read(&song).unwrap(), b"pretend song");
+    assert!(firefight::media::pipeline::is_audio(&song) && !firefight::media::pipeline::is_media(&song));
     let xml = footage.join("cut.xml");
     firefight::export::write_text(&xml, "<xmeml/>").unwrap();
     assert_eq!(std::fs::read_to_string(&xml).unwrap(), "<xmeml/>");

@@ -12,7 +12,7 @@ interface Fixture {
 
 declare global {
   interface Window {
-    __ff?: { files: Record<string, string>; exports: Record<string, string>; jobsSpeed: number; pick?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string };
+    __ff?: { files: Record<string, string>; exports: Record<string, string>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string };
   }
 }
 
@@ -223,6 +223,11 @@ export function mockBackend(): Backend {
     async pickMedia() {
       const fx = await load();
       return g.pick ?? Object.keys(fx);
+    },
+    audioFiles: true,
+    async pickAudio() {
+      await load();
+      return g.pickAudio ?? [...extra.keys()].filter((k) => /\.(wav|mp3|m4a|aac|flac|ogg)$/i.test(k));
     },
     async pickFolder() {
       return "E:\\VIDEO DIRECTOR\\Recordings";

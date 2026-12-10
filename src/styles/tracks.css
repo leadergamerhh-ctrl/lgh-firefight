@@ -1,0 +1,253 @@
+/* Tracks (1.2): every OBS track, Hayden's own tracks, the track headers and the old-project banner. Night Drop. */
+
+/* On/off switch (Include, M/S chips use .tchip). */
+.toggle {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  cursor: pointer;
+  padding: 0;
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+.toggle > span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: transform var(--t-med) var(--ease), background var(--t-fast) var(--ease);
+}
+.toggle.on {
+  background: rgba(255, 90, 31, 0.25);
+  border-color: var(--orange);
+}
+.toggle.on > span {
+  transform: translateX(16px);
+  background: var(--orange);
+  box-shadow: 0 0 8px rgba(255, 90, 31, 0.7);
+}
+.toggle:hover {
+  border-color: var(--orange-hi);
+}
+.toggle:active > span {
+  width: 15px;
+}
+.tracks tr.off td {
+  opacity: 0.45;
+}
+.tracks tr.off td:nth-child(4) {
+  opacity: 1;
+}
+.tracks .input {
+  min-width: 120px;
+}
+.warnbox.orange {
+  border-color: rgba(255, 90, 31, 0.6);
+  background: rgba(255, 90, 31, 0.1);
+  color: #ffc2a8;
+}
+
+/* Old-project banner. */
+.track-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(255, 90, 31, 0.5);
+  background: linear-gradient(90deg, rgba(255, 90, 31, 0.16), rgba(162, 141, 255, 0.08));
+  color: var(--text);
+  animation: banner-in var(--t-med) var(--ease);
+}
+.track-banner b {
+  color: var(--orange-hi);
+}
+.track-banner .spacer {
+  flex: 1;
+}
+@keyframes banner-in {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+}
+
+/* Track headers (DOM, left of the canvas lanes). */
+.theads {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+  z-index: 2;
+  pointer-events: none;
+}
+.thead {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  pointer-events: auto;
+  overflow: hidden;
+  transition: background var(--t-fast) var(--ease);
+  animation: thead-in var(--t-med) var(--ease);
+}
+.thead:hover {
+  background: var(--raised);
+}
+.thead.sel {
+  background: var(--hover);
+}
+.thead.off .tname {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+@keyframes thead-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+.thead .tbar {
+  align-self: stretch;
+  width: 4px;
+  flex: none;
+}
+.thead .tgrip {
+  cursor: grab;
+  color: var(--faint);
+  font-size: 10px;
+  flex: none;
+  padding: 0 1px;
+}
+.thead .tgrip:active {
+  cursor: grabbing;
+}
+.thead .tlabel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.15;
+}
+.thead .tid {
+  font: 600 calc(10px * var(--scale)) var(--mono);
+  color: var(--faint);
+}
+.thead .tname {
+  font: 600 calc(11px * var(--scale)) var(--ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thead input.tname {
+  background: var(--bg);
+  border: 1px solid var(--cyan);
+  border-radius: 3px;
+  color: var(--text);
+  padding: 0 3px;
+  width: 100%;
+}
+.thead .tbtns {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.tchip {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--dim);
+  font: 700 9px var(--mono);
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+.tchip:hover {
+  color: var(--text);
+  border-color: var(--dim);
+}
+.tchip:active {
+  transform: scale(0.9);
+}
+.tchip.m.on {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+.tchip.s.on {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #000;
+}
+.tchip.l.on {
+  background: var(--slate);
+  color: #fff;
+}
+.tchip.y.on {
+  background: var(--violet);
+  border-color: var(--violet);
+  color: #000;
+}
+.thead .tvol {
+  width: 46px;
+  accent-color: var(--orange);
+  flex: none;
+}
+.thead.small .tvol,
+.thead.small .tid {
+  display: none;
+}
+.thead.collapsed .tbtns,
+.thead.collapsed .tvol {
+  display: none;
+}
+/* Glowing insertion line while dragging a track header. */
+.tdrop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--orange);
+  box-shadow: 0 0 8px var(--orange), 0 0 18px rgba(255, 90, 31, 0.6);
+  pointer-events: none;
+  z-index: 3;
+}
+.taddbtn {
+  position: absolute;
+  left: 4px;
+  height: 20px;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  font: 600 11px var(--ui);
+  cursor: pointer;
+  pointer-events: auto;
+  padding: 0 8px;
+}
+.taddbtn:hover {
+  border-color: var(--orange);
+  color: var(--orange-hi);
+}
+.vscroll {
+  position: absolute;
+  right: 0;
+  width: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  z-index: 3;
+  pointer-events: none;
+}

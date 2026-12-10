@@ -70,6 +70,13 @@ export function checkXmeml(xml: string, parse: (s: string) => Document = (s) => 
           if (!f || !files.has(f.getAttribute("id") ?? "")) out.push(`${id} points to a file that isn't defined.`);
           const st = Array.from(c.children).find((x) => x.nodeName === "sourcetrack");
           if (!st || txt(st, "mediatype") !== type || !(num(st, "trackindex") >= 1)) out.push(`${id} needs a ${type} sourcetrack.`);
+          else if (type === "audio" && f) {
+            // The audio track it reads must exist in the file (Premiere shows silence otherwise).
+            const def = files.get(f.getAttribute("id") ?? "");
+            const fm = def ? Array.from(def.children).find((x) => x.nodeName === "media") : undefined;
+            const n = fm ? Array.from(fm.children).filter((x) => x.nodeName === "audio").length : 0;
+            if (fm && num(st, "trackindex") > n) out.push(`${id} reads audio track ${num(st, "trackindex")}, but its file only has ${n}.`);
+          }
           if (!rateOf(c)) out.push(`${id} has no rate.`);
         });
     });

@@ -3,10 +3,11 @@
  * relative to the project file, so a project folder moved together with its recordings still opens.
  */
 import { DEFAULT_SETTINGS } from "../analysis/presets";
-import { DEFAULT_TAGS, uid, type Project } from "./model";
+import { legacyTable } from "../tracks/trackTable";
+import { DEFAULT_TAGS, uid, type Media, type Project } from "./model";
 
 export const FORMAT = "lgh-firefight-project";
-export const VERSION = 3;
+export const VERSION = 4;
 
 /** Each migration takes version N to N+1. */
 const MIGRATIONS: Record<number, (p: Record<string, unknown>) => Record<string, unknown>> = {
@@ -14,10 +15,22 @@ const MIGRATIONS: Record<number, (p: Record<string, unknown>) => Record<string, 
   1: (p) => ({ ...p, tags: p.tags ?? DEFAULT_TAGS, settings: { ...DEFAULT_SETTINGS, ...(p.settings as object) }, version: 2 }),
   // v2 → v3 (Callout): only adds Hayden's word fixes. Nothing else changes; the transcripts live in the cache.
   2: (p) => ({ ...p, wordEdits: p.wordEdits ?? {}, version: 3 }),
+  // v3 → v4 (tracks): adds the audio track table, Hayden's own tracks and their clips. An old project gets the
+  // table it always had (A1 Game, A2 Mic, A3 Party) and keeps exporting byte-identically until he adds the
+  // tracks it was missing (the banner offers them). Old "ignore" roles are read as "other".
+  3: (p) => ({
+    ...p,
+    media: ((p.media as Media[]) ?? []).map((m) => ({ ...m, roles: m.roles.map((r) => (r === "ignore" ? "other" : r)) })),
+    tracks: p.tracks ?? legacyTable((p.media as Media[]) ?? []),
+    audioClips: p.audioClips ?? [],
+    audioFiles: p.audioFiles ?? [],
+    tracksLegacy: p.tracks ? (p.tracksLegacy ?? false) : true,
+    version: 4,
+  }),
 };
 
 export function newProject(name = "Untitled"): Project {
-  return { version: VERSION, id: uid("p"), name, createdAt: Date.now(), media: [], segments: {}, seq: { fps: [60, 1], items: [], markers: [] }, cutPile: [], bins: defaultBins(), tags: DEFAULT_TAGS.map((t) => ({ ...t })), subclips: [], settings: { ...DEFAULT_SETTINGS }, dontAskFightRipple: false, log: [], wordEdits: {} };
+  return { version: VERSION, id: uid("p"), name, createdAt: Date.now(), media: [], segments: {}, seq: { fps: [60, 1], items: [], markers: [] }, cutPile: [], bins: defaultBins(), tags: DEFAULT_TAGS.map((t) => ({ ...t })), subclips: [], settings: { ...DEFAULT_SETTINGS }, dontAskFightRipple: false, log: [], wordEdits: {}, tracks: [], audioClips: [], audioFiles: [], tracksLegacy: false };
 }
 
 export function defaultBins(): Project["bins"] {
@@ -56,7 +69,8 @@ export function resolveRelative(projectPath: string, rel: string): string {
 
 export function serialise(p: Project, projectPath: string | null): string {
   const media = p.media.map((m) => ({ ...m, relPath: projectPath ? relativePath(projectPath, m.path) : (m.relPath ?? null) }));
-  return JSON.stringify({ format: FORMAT, savedAt: new Date().toISOString(), ...p, version: VERSION, media });
+  const audioFiles = (p.audioFiles ?? []).map((f) => ({ ...f, relPath: projectPath ? relativePath(projectPath, f.path) : (f.relPath ?? null) }));
+  return JSON.stringify({ format: FORMAT, savedAt: new Date().toISOString(), ...p, version: VERSION, media, audioFiles });
 }
 
 export class ProjectError extends Error {}
@@ -86,5 +100,8 @@ export function parseProject(text: string): Project {
   p.segments ??= {};
   p.seq.markers ??= [];
   p.wordEdits ??= {};
+  p.tracks ??= legacyTable(p.media);
+  p.audioClips ??= [];
+  p.audioFiles ??= [];
   return p;
 }

@@ -1,4 +1,5 @@
 /** Renders whichever dialog is open. Each one is small; the big ones live in their own files. */
+import { setTrack } from "../../tracks/ops";
 import { useMemo, useState } from "react";
 import { calibrate } from "../../analysis/calibrate";
 import { backend, type Backup } from "../../backend";
@@ -461,7 +462,7 @@ function Backups() {
   );
 }
 
-function Rename({ what, id, value }: { what: "project" | "bin" | "tag" | "marker"; id?: string; value: string }) {
+function Rename({ what, id, value }: { what: "project" | "bin" | "tag" | "marker" | "track"; id?: string; value: string }) {
   const [v, setV] = useState(value);
   const ok = () => {
     const name = v.trim();
@@ -470,6 +471,7 @@ function Rename({ what, id, value }: { what: "project" | "bin" | "tag" | "marker
     if (what === "project") edit((p) => ({ ...p, name }), "Rename project");
     else if (what === "bin") edit((p) => ({ ...p, bins: p.bins.map((b) => (b.id === id ? { ...b, name } : b)) }), "Rename bin");
     else if (what === "marker") edit((p) => ({ ...p, seq: { ...p.seq, markers: p.seq.markers.map((m) => (m.id === id ? { ...m, name } : m)) } }), "Rename marker");
+    else if (what === "track" && id) edit((p) => setTrack(p, id, { name }), "Rename track");
   };
   return (
     <Modal

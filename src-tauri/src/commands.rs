@@ -108,7 +108,8 @@ fn expand(paths: Vec<String>) -> (Vec<PathBuf>, Vec<PathBuf>) {
                 v.sort();
                 out.extend(v);
             }
-        } else if pipeline::is_media(&p) {
+        } else if pipeline::is_media(&p) || pipeline::is_audio(&p) {
+            // A folder brings its recordings; an audio file is added only when picked or dropped on its own.
             out.push(p);
         } else {
             skipped.push(p);

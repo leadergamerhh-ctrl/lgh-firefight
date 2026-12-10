@@ -7,6 +7,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AppInfo, Backend, UpdateProgress } from "./types";
 
 const MEDIA_EXTS = ["mkv", "mp4", "mov", "m4v", "flv", "ts", "webm", "avi"];
+export const AUDIO_EXTS = ["wav", "mp3", "m4a", "aac", "flac", "ogg"];
 
 export function tauriBackend(): Backend {
   let base = "";
@@ -66,6 +67,13 @@ export function tauriBackend(): Backend {
       const t = (await ready).testPick;
       if (t) return t;
       const r = await open({ multiple: true, title: "Add recordings", filters: [{ name: "Recordings", extensions: MEDIA_EXTS }] });
+      return r === null ? null : Array.isArray(r) ? r : [r];
+    },
+    audioFiles: true,
+    async pickAudio() {
+      const t = (await ready).testPick?.filter((p) => AUDIO_EXTS.includes(p.split(".").pop()!.toLowerCase()));
+      if (t?.length) return t;
+      const r = await open({ multiple: true, title: "Import audio", filters: [{ name: "Audio", extensions: AUDIO_EXTS }] });
       return r === null ? null : Array.isArray(r) ? r : [r];
     },
     async pickFolder() {

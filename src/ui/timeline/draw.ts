@@ -1,17 +1,20 @@
 /**
  * Draws the whole timeline on one canvas: ruler with markers and in/out, V1 clips (label colour, filmstrip,
- * chips for AUTO / locked / ★ / later, red hatching on suggested cuts, ⚠ on unsafe edges, tag dots), the linked
- * audio lanes (A1 Game loudness with shot ticks, A2 Mic voice, A3 Party), the playhead and the overview strip.
+ * chips for AUTO / locked / ★ / later, red hatching on suggested cuts, ⚠ on unsafe edges, tag dots), one audio
+ * lane per timeline track (every OBS track, any number: waveform, shot ticks on Game, voice on Mic/Party), Hayden's
+ * own audio clips on his tracks, the playhead and the overview strip. V1 stays pinned; the audio tracks scroll.
  * Only the visible clips are drawn, so a 1,000-clip timeline stays at 60 fps.
  */
 import { FRAME_MS, LABEL_INFO } from "../../core/types";
-import { f2ms, timecode, type Clip, type Media, type Placed, type Project } from "../../edit/model";
+import { f2ms, timecode, type AudioClip, type Clip, type Media, type Placed, type Project } from "../../edit/model";
+import { audible, roleOf, streamOn } from "../../tracks/trackTable";
+import { peakAt, wave } from "./waves";
 import { suggestion } from "../../edit/ops";
 import type { MediaRt } from "../../state/store";
 import { backend } from "../../backend";
 import { sheetFile } from "../thumbs";
 import { FX_MS, type Fx } from "../fx";
-import { firstVisible, frameOf, rows, rulerStep, xOf, type Geo } from "./geometry";
+import { firstVisible, frameOf, rows, rulerStep, xOf, type Geo, type Lane, type Rows } from "./geometry";
 
 export interface DrawState {
   p: Project;
@@ -30,6 +33,10 @@ export interface DrawState {
   mouseX: number | null;
   /** §7 filter: clips this returns false for are dimmed. */
   keep?: ((c: Clip) => boolean) | null;
+  /** Selected audio clips on Hayden's own tracks. */
+  aSel?: Set<string>;
+  /** An audio clip being moved/trimmed: live offset in sequence frames. */
+  aDrag?: { id: string; kind: "move" | "in" | "out"; df: number; toTrack: string | null } | null;
 }
 
 /** Opacity for the clip being drawn (dimmed when the filter doesn't match it). */
@@ -147,17 +154,23 @@ function animatedStart(st: DrawState, x: Placed): number {
 
 export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   const s = g.scale;
-  const R = rows(g);
+  const R = rows(g, st.p.tracks ?? []);
   const W = g.width;
   ctx.clearRect(0, 0, W, g.height);
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, g.height);
+  loud = audible(st.p.tracks ?? []);
 
   // Lanes
   ctx.fillStyle = C.lane;
   ctx.fillRect(g.head, R.v1, W - g.head, g.v1);
-  ctx.fillStyle = C.laneAlt;
-  for (const y of [R.a1, R.a2, R.a3]) ctx.fillRect(g.head, y, W - g.head, g.a);
+  for (const l of R.lanes) {
+    const y0 = Math.max(l.y, R.a1);
+    const y1 = Math.min(l.y + l.h, R.areaBottom);
+    if (y1 <= y0) continue;
+    ctx.fillStyle = l.t.include ? C.laneAlt : "#101015";
+    ctx.fillRect(g.head, y0, W - g.head, y1 - y0);
+  }
 
   const total = st.L.length ? st.L[st.L.length - 1]!.end : 0;
   const f0 = frameOf(g, g.head);
@@ -206,6 +219,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   }
 
   flushTiny(ctx);
+  drawFree(ctx, g, st, R);
 
   // Drop indicator while moving
   if (st.drag?.kind === "move") {
@@ -262,6 +276,14 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
 
   drawRuler(ctx, g, st, total);
   drawHeads(ctx, g, R);
+  // Vertical scroll bar for the audio tracks.
+  if (R.maxScrollY > 0) {
+    const area = R.areaBottom - R.a1;
+    const bh = Math.max(16, (area * area) / R.contentH);
+    const by = R.a1 + ((area - bh) * g.scrollY) / R.maxScrollY;
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(W - 5, by, 4, bh);
+  }
 
   // Razor ghost line
   if (st.tool === "razor" && st.mouseX !== null && st.mouseX > g.head) {
@@ -323,7 +345,7 @@ function flushTiny(ctx: CanvasRenderingContext2D) {
   ctx.globalAlpha = 1;
 }
 
-function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip, m: Media | undefined, xa: number, xb: number, R: ReturnType<typeof rows>, hp: CanvasPattern | null) {
+function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip, m: Media | undefined, xa: number, xb: number, R: Rows, hp: CanvasPattern | null) {
   const s = g.scale;
   const info = LABEL_INFO[c.label];
   const w = Math.max(1, xb - xa - 1);
@@ -340,9 +362,13 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
     tinyRect(info.color, x, y, w, g.v1);
     if (sug === "cut") tinyRect("rgba(255,59,74,0.55)", x, y + g.v1 * 0.5, w, g.v1 * 0.5);
     if (sel) tinyRect("#ffffff", x, y - 3, w, 3);
-    tinyRect(roles.includes("game") || roles.includes("mix") ? "#2a2a38" : "#18181f", x, R.a1, w, g.a);
-    tinyRect(roles.includes("mic") ? "#1f3a44" : "#18181f", x, R.a2, w, g.a);
-    tinyRect(roles.includes("party") ? "#2a2a38" : "#18181f", x, R.a3, w, g.a);
+    void roles;
+    for (const l of R.lanes) {
+      if (l.t.kind !== "source" || streamOn(l.t, c.mediaKey) === null) continue;
+      const y0 = Math.max(l.y, R.a1);
+      const y1 = Math.min(l.y + l.h, R.areaBottom);
+      if (y1 > y0) tinyRect(loud.has(l.t.id) ? "#2a2a38" : "#1a1a22", x, y0, w, y1 - y0);
+    }
     return;
   }
 
@@ -445,44 +471,74 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
     ctx.fillText("⚠", c.unsafe.side === "in" ? x + 4 : x + w - 16 * s, y + h / 2 + 4 * s);
   }
 
-  // Audio lanes (linked to V1)
+  // Audio lanes (linked to V1): one per timeline track that carries a stream of this recording.
+  if (!m) return;
   const sf = rt?.safety;
-  const lane = (yy: number, has: boolean) => {
-    rr(ctx, x, yy, w, g.a, 3);
-    ctx.fillStyle = has ? "#191923" : "#15151b";
-    ctx.fill();
-    ctx.strokeStyle = sel ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.5)";
-    ctx.lineWidth = sel ? 1.5 : 1;
-    ctx.stroke();
-  };
-  const roles = m?.roles ?? [];
-  const hasGame = roles.includes("game") || roles.includes("mix");
-  const hasMic = roles.includes("mic");
-  const hasParty = roles.includes("party");
-  lane(R.a1, hasGame);
-  lane(R.a2, hasMic);
-  lane(R.a3, hasParty);
-  if (!m || w < 3) return;
   const inMs = f2ms(c.inF, m.fps);
   const outMs = f2ms(c.outF, m.fps);
   const x0 = Math.max(x, g.head);
   const x1 = Math.min(x + w, g.width);
-  const msPerPx = (outMs - inMs) / (xb - xa);
+  const msPerPx = (outMs - inMs) / Math.max(1, xb - xa);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(x, R.a1, w, R.bottom - R.a1);
+  ctx.rect(g.head, R.a1, g.width - g.head, R.areaBottom - R.a1);
   ctx.clip();
-  if (sf?.gameSt && sf.gameBase) {
+  for (const l of R.lanes) {
+    if (l.t.kind !== "source" || l.y + l.h < R.a1 || l.y > R.areaBottom) continue;
+    const stream = streamOn(l.t, m.key);
+    if (stream === null) continue;
+    drawLane(ctx, g, l, x, w, xa, x0, x1, inMs, outMs, msPerPx, sel, m, stream, sf);
+  }
+  ctx.restore();
+}
+
+let loud = new Set<string>();
+
+function drawLane(ctx: CanvasRenderingContext2D, g: Geo, l: Lane, x: number, w: number, xa: number, x0: number, x1: number, inMs: number, outMs: number, msPerPx: number, sel: boolean, m: Media, stream: number, sf: MediaRt["safety"]) {
+  const s = g.scale;
+  const on = loud.has(l.t.id);
+  const yy = l.y;
+  const h = l.h;
+  rr(ctx, x, yy, w, h, Math.min(3, h / 3));
+  ctx.fillStyle = on ? "#191923" : "#131318";
+  ctx.fill();
+  ctx.strokeStyle = sel ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.5)";
+  ctx.lineWidth = sel ? 1.5 : 1;
+  ctx.stroke();
+  if (l.t.collapsed || w < 3 || h < 8) return;
+  const role = roleOf(m, stream);
+  const wv = wave(m.key, stream);
+  const mid = yy + h / 2;
+  const amp = (h - 4) / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, yy, w, h);
+  ctx.clip();
+  ctx.globalAlpha = A * (on ? 0.85 : 0.35);
+  if (wv) {
+    ctx.fillStyle = l.t.colour;
+    const gain = (m.gains[stream] ?? 1) * Math.pow(10, l.t.volumeDb / 20);
+    for (let px = x0; px < x1; px += 2) {
+      const a = inMs + (px - xa) * msPerPx;
+      const v = Math.min(1, peakAt(wv, a, a + 2 * msPerPx, msPerPx) * gain);
+      const hh = Math.max(0.5, v * amp);
+      ctx.fillRect(px, mid - hh, 1.5, hh * 2);
+    }
+  } else if (sf?.gameSt && sf.gameBase && (role === "game" || role === "mix")) {
+    // No waveform yet: the game loudness over its quiet level.
     ctx.fillStyle = "rgba(255,90,31,0.75)";
-    const mid = R.a1 + g.a - 3;
+    const base = yy + h - 3;
     for (let px = x0; px < x1; px += 2) {
       const a = Math.floor((inMs + (px - xa) * msPerPx) / FRAME_MS);
       const b = Math.max(a + 1, Math.floor((inMs + (px + 2 - xa) * msPerPx) / FRAME_MS));
       let v = -120;
       for (let k = a; k < b && k < sf.gameSt.length; k++) v = Math.max(v, sf.gameSt[k]! - sf.gameBase[k]!);
-      const hh = Math.max(1, Math.min(g.a - 6, ((v + 6) / 30) * (g.a - 6)));
-      ctx.fillRect(px, mid - hh, 1.5, hh);
+      const hh = Math.max(1, Math.min(h - 6, ((v + 6) / 30) * (h - 6)));
+      ctx.fillRect(px, base - hh, 1.5, hh);
     }
+  }
+  ctx.globalAlpha = A;
+  if (sf && role === "game") {
     // ≈ shot-like sounds as gold ticks
     ctx.fillStyle = C.gold;
     const ht = sf.hitTimes;
@@ -495,25 +551,119 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
     }
     for (let k = lo; k < ht.length && ht[k]! < outMs; k++) {
       const px = xa + (ht[k]! - inMs) / msPerPx;
-      if (px >= x0 && px <= x1) ctx.fillRect(px, R.a1 + 2, 1, 5 * s);
+      if (px >= x0 && px <= x1) ctx.fillRect(px, yy + 2, 1, Math.min(5 * s, h / 3));
     }
   }
-  if (sf?.voicePad && hasMic) {
-    ctx.fillStyle = "rgba(34,211,238,0.7)";
+  if (sf?.voicePad && (role === "mic" || role === "party") && h >= 14) {
+    ctx.fillStyle = "rgba(34,211,238,0.35)";
     for (let px = x0; px < x1; px += 2) {
       const k = Math.floor((inMs + (px - xa) * msPerPx) / FRAME_MS);
-      if (sf.voicePad[k]) ctx.fillRect(px, R.a2 + 6, 2, g.a - 12);
+      if (sf.voicePad[k]) ctx.fillRect(px, yy + h - 3, 2, 2);
     }
   }
-  if (w > 60) {
-    ctx.font = `600 ${Math.round(9 * s)}px "JetBrains Mono", monospace`;
-    ctx.fillStyle = C.faint;
-    ctx.textBaseline = "middle";
-    if (!hasGame) ctx.fillText("no game track", x0 + 4, R.a1 + g.a / 2);
-    if (!hasMic) ctx.fillText("no mic track", x0 + 4, R.a2 + g.a / 2);
-    ctx.fillText(hasParty ? "party" : "no party track", x0 + 4, R.a3 + g.a / 2);
+  ctx.restore();
+}
+
+/** Hayden's own audio clips (music, SFX, voiceover…) on his tracks. */
+function drawFree(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, R: Rows) {
+  const clips = st.p.audioClips;
+  if (!clips?.length) return;
+  const files = new Map((st.p.audioFiles ?? []).map((f) => [f.key, f]));
+  const sfps = st.p.seq.fps;
+  const fr = (ms: number) => (ms / 1000) * (sfps[0] / sfps[1]);
+  const laneOf = new Map(R.lanes.map((l) => [l.t.id, l]));
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(g.head, R.a1, g.width - g.head, R.areaBottom - R.a1);
+  ctx.clip();
+  for (const c of clips) {
+    let l = laneOf.get(c.trackId);
+    let start = c.seqStartFrames;
+    let len = fr(c.srcOutMs - c.srcInMs);
+    let srcIn = c.srcInMs;
+    const d = st.aDrag?.id === c.id || (st.aDrag && st.aSel?.has(c.id) && st.aDrag.kind === "move") ? st.aDrag : null;
+    if (d?.kind === "move") {
+      start += d.df;
+      if (d.toTrack && st.aDrag?.id === c.id) l = laneOf.get(d.toTrack) ?? l;
+    } else if (d?.kind === "out") len = Math.max(1, len + d.df);
+    else if (d?.kind === "in") {
+      start += d.df;
+      len = Math.max(1, len - d.df);
+      srcIn += (d.df / (sfps[0] / sfps[1])) * 1000;
+    }
+    if (!l || l.y + l.h < R.a1 || l.y > R.areaBottom) continue;
+    const xa = xOf(g, start);
+    const xb = xOf(g, start + len);
+    if (xb < g.head || xa > g.width) continue;
+    drawAudioClip(ctx, g, st, c, files.get(c.mediaId), l, xa, xb, srcIn, len);
   }
   ctx.restore();
+}
+
+function drawAudioClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: AudioClip, f: { key: string; name: string } | undefined, l: Lane, xa: number, xb: number, srcIn: number, lenF: number) {
+  const s = g.scale;
+  const w = Math.max(1, xb - xa - 1);
+  const x = xa + 0.5;
+  const on = loud.has(l.t.id);
+  const sel = !!st.aSel?.has(c.id);
+  const h = l.h;
+  ctx.globalAlpha = on ? 1 : 0.5;
+  rr(ctx, x, l.y, w, h, Math.min(4, h / 3));
+  ctx.fillStyle = l.t.colour + "33";
+  ctx.fill();
+  ctx.strokeStyle = sel ? "#ffffff" : l.t.colour;
+  ctx.lineWidth = sel ? 2 : 1;
+  ctx.stroke();
+  if (w > 4 && h >= 10 && f && !l.t.collapsed) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, l.y, w, h);
+    ctx.clip();
+    const wv = wave(f.key, 0);
+    const msLen = (lenF / (st.p.seq.fps[0] / st.p.seq.fps[1])) * 1000;
+    const msPerPx = msLen / Math.max(1, xb - xa);
+    const gain = Math.pow(10, (c.gainDb + l.t.volumeDb) / 20);
+    const x0 = Math.max(x, g.head);
+    const x1 = Math.min(x + w, g.width);
+    const mid = l.y + h / 2;
+    const amp = (h - 4) / 2;
+    if (wv) {
+      ctx.fillStyle = l.t.colour;
+      for (let px = x0; px < x1; px += 2) {
+        const t = (px - xa) * msPerPx;
+        let fade = 1;
+        if (c.fadeInMs > 0 && t < c.fadeInMs) fade = t / c.fadeInMs;
+        if (c.fadeOutMs > 0 && msLen - t < c.fadeOutMs) fade = Math.min(fade, (msLen - t) / c.fadeOutMs);
+        const v = Math.min(1, peakAt(wv, srcIn + t, srcIn + t + 2 * msPerPx, msPerPx) * gain * Math.max(0, fade));
+        const hh = Math.max(0.5, v * amp);
+        ctx.fillRect(px, mid - hh, 1.5, hh * 2);
+      }
+    }
+    // Fade ramps
+    ctx.strokeStyle = "rgba(255,255,255,0.8)";
+    ctx.lineWidth = 1;
+    if (c.fadeInMs > 0) {
+      ctx.beginPath();
+      ctx.moveTo(x, l.y + h);
+      ctx.lineTo(x + Math.min(w, c.fadeInMs / msPerPx), l.y + 1);
+      ctx.stroke();
+    }
+    if (c.fadeOutMs > 0) {
+      ctx.beginPath();
+      ctx.moveTo(x + w - Math.min(w, c.fadeOutMs / msPerPx), l.y + 1);
+      ctx.lineTo(x + w, l.y + h);
+      ctx.stroke();
+    }
+    if (w > 40 && h >= 16) {
+      ctx.font = `600 ${Math.round(9 * s)}px Inter, sans-serif`;
+      ctx.fillStyle = C.text;
+      ctx.textBaseline = "top";
+      const label = `${f.name}${Math.abs(c.gainDb) >= 0.1 ? `  ${c.gainDb > 0 ? "+" : ""}${c.gainDb.toFixed(1)} dB` : ""}`;
+      ctx.fillText(label, x0 + 4, l.y + 2, Math.max(10, x1 - x0 - 8));
+    }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawRuler(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: number) {
@@ -548,7 +698,7 @@ function drawRuler(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: 
   void st;
 }
 
-function drawHeads(ctx: CanvasRenderingContext2D, g: Geo, R: ReturnType<typeof rows>) {
+function drawHeads(ctx: CanvasRenderingContext2D, g: Geo, R: Rows) {
   const s = g.scale;
   ctx.fillStyle = "#111117";
   ctx.fillRect(0, 0, g.head, g.height);
@@ -568,9 +718,7 @@ function drawHeads(ctx: CanvasRenderingContext2D, g: Geo, R: ReturnType<typeof r
     }
   };
   head(R.v1, g.v1, "V1", "PICTURE", C.violet);
-  head(R.a1, g.a, "A1", "GAME", C.orange);
-  head(R.a2, g.a, "A2", "MIC", C.cyan);
-  head(R.a3, g.a, "A3", "PARTY", "#f472b6");
+  // Audio track headers are DOM (name, M/S/lock/sync, volume, drag): see TrackHeaders.
 }
 
 function drawOverview(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: number) {

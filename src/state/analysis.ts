@@ -12,6 +12,8 @@ export interface Safety {
   gameBase: Float32Array | null;
   gameBleed: Uint8Array | null;
   durationMs: number;
+  /** Audio streams that couldn't be decoded (kept off the timeline). */
+  bad?: number[];
 }
 
 let worker: Worker | null = null;

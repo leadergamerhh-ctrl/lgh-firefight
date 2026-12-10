@@ -573,6 +573,10 @@ export function browserBackend(): Backend {
       lastPick = fs.map((f) => register(f));
       return lastPick;
     },
+    audioFiles: false,
+    async pickAudio() {
+      return null;
+    },
     async pickFolder() {
       const fs = await pickFiles({ folder: true });
       if (!fs) return null;

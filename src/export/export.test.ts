@@ -125,3 +125,107 @@ describe("EDL and CSV", () => {
     golden("markers.csv", c);
   });
 });
+
+// ---- Every audio track (1.2): 2/4/6/8-track recordings and Hayden's own tracks ----
+import type { AudioClip, AudioFile, Project } from "../edit/model";
+import type { Role } from "../core/types";
+import { newTrack, syncTable, withTracks } from "../tracks/trackTable";
+import { exportTracks } from "./xmeml";
+
+const LAYOUTS: Record<number, Role[]> = {
+  2: ["mix", "mic"],
+  4: ["mix", "mic", "game", "party"],
+  6: ["mix", "mic", "game", "party", "music", "other"],
+  8: ["mix", "mic", "game", "party", "game", "mic", "music", "other"],
+};
+
+function sampleN(n: number): Project {
+  const roles = LAYOUTS[n]!;
+  const base = sample();
+  const m = { ...base.media[0]!, tracks: roles.map((_, index) => ({ index, codec: "aac", channels: 2 })), roles, gains: roles.map(() => 1) };
+  return syncTable({ ...base, media: [m] });
+}
+
+describe("Premiere XML: every audio track", () => {
+  for (const n of [2, 4, 6, 8]) {
+    it(`a ${n}-track recording gives ${n} audio tracks in Premiere, each reading its own stream, all linked`, () => {
+      const p = sampleN(n);
+      const xml = toXmeml(p);
+      expect(checkXmeml(xml)).toEqual([]);
+      const r = readXmeml(xml);
+      const v = r.clips.filter((c) => c.track === "V1");
+      for (let a = 1; a <= n; a++) {
+        const on = r.clips.filter((c) => c.track === `A${a}`);
+        expect(on.length).toBe(v.length);
+        expect(new Set(on.map((c) => c.sourceTrack))).toEqual(new Set([a]));
+        expect(on.map((c) => [c.in, c.out])).toEqual(v.map((c) => [c.in, c.out]));
+      }
+      expect(r.clips.some((c) => c.track === `A${n + 1}`)).toBe(false);
+      expect(r.markers[0]!.name).toBe("Audio tracks");
+      golden(`tracks-${n}.xml`, xml);
+    });
+  }
+
+  it("the 4th OBS track (Track 1 · Mix) is no longer dropped: the old bug, pinned", () => {
+    const p = sampleN(4);
+    expect(p.tracks!.map((t) => t.name)).toEqual(["Mix", "Mic", "Game", "Party"]);
+    const xml = toXmeml(p);
+    expect(xml.match(/<track /g)!.length).toBe(4);
+    expect(xml).toContain("<name>Mix</name>");
+  });
+
+  it("a track switched off for one export is left out; the others stay linked", () => {
+    const p = sampleN(4);
+    const mix = p.tracks![0]!;
+    const { on, off } = exportTracks(p, { exclude: [mix.id] });
+    expect(off.map((t) => t.name)).toEqual(["Mix"]);
+    expect(on.length).toBe(3);
+    const xml = toXmeml(p, undefined, { exclude: [mix.id] });
+    expect(checkXmeml(xml)).toEqual([]);
+    expect(new Set(readXmeml(xml).clips.filter((c) => c.track === "A1").map((c) => c.sourceTrack))).toEqual(new Set([2]));
+  });
+
+  it("splitting stereo into two mono tracks gives L/R tracks reading each channel", () => {
+    const p = sampleN(2);
+    const xml = toXmeml(p, undefined, { stereo: "mono" });
+    expect(checkXmeml(xml)).toEqual([]);
+    const r = readXmeml(xml);
+    expect([1, 2, 3, 4].map((a) => [...new Set(r.clips.filter((c) => c.track === `A${a}`).map((c) => c.sourceTrack))])).toEqual([[1], [2], [3], [4]]);
+    expect(xml).toContain("<name>Mix L</name>");
+    expect(xml).toContain('premiereTrackType="Mono"');
+  });
+
+  it("Hayden's own tracks go across with their clips, gain and fades; empty ones stay unless skipped", () => {
+    let p = sampleN(4);
+    const music = newTrack("free", "Music", "#4ade80");
+    const sfx = newTrack("free", "SFX", "#a28dff");
+    p = withTracks(p, [...p.tracks!, music, sfx]);
+    const f: AudioFile = { key: "af1", contentId: "af1c", path: "E:\\Music\\Theme song.wav", name: "Theme song.wav", durationMs: 90_000, channels: 2, codec: "pcm_s16le", addedAt: 0 };
+    const c: AudioClip = { id: "ac1", trackId: music.id, mediaId: "af1", srcInMs: 1000, srcOutMs: 31_000, seqStartFrames: 120, gainDb: -6, fadeInMs: 2000, fadeOutMs: 0 };
+    p = { ...p, audioFiles: [f], audioClips: [c], id: "00000000-0000-4000-8000-000000000002" };
+    const xml = toXmeml(p);
+    expect(checkXmeml(xml)).toEqual([]);
+    const r = readXmeml(xml);
+    const a5 = r.clips.filter((x) => x.track === "A5");
+    expect(a5).toEqual([expect.objectContaining({ start: 120, end: 1920, in: 60, out: 1860, file: "file://localhost/E%3A/Music/Theme%20song.wav" })]);
+    expect(xml).toContain("<name>SFX</name>");
+    expect(xml).toContain("fade in 2.0 s");
+    expect(xml).toContain("<value>0.50119</value>");
+    expect(exportTracks(p, { skipEmpty: true }).off.map((t) => t.name)).toEqual(["SFX"]);
+    golden("tracks-free.xml", xml);
+  });
+
+  it("an old 3-track project stays byte-identical until its track table changes", () => {
+    const old = { ...sample(), tracks: undefined, tracksLegacy: true };
+    const before = toXmeml(sample());
+    expect(toXmeml(old)).toBe(before);
+    const fixed = syncTable({ ...old, tracks: undefined });
+    expect(toXmeml(fixed)).not.toBe(before);
+    expect(toXmeml(fixed).match(/<track /g)!.length).toBe(4);
+  });
+
+  it("the checker catches an audio clip reading a track the file doesn't have", () => {
+    const xml = toXmeml(sampleN(2));
+    expect(checkXmeml(xml.replace("<trackindex>2</trackindex></sourcetrack>", "<trackindex>7</trackindex></sourcetrack>")).join(" ")).toMatch(/only has 2/);
+  });
+});

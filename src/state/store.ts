@@ -5,12 +5,17 @@
 import { create } from "zustand";
 import { NO_FILTER, type ClipFilter } from "../edit/filter";
 import { applyPreset } from "../analysis/presets";
-import { guessRoles, layoutKey } from "../analysis/roles";
+import { layoutKey } from "../analysis/roles";
+import { applyChoice, type TrackChoice } from "../tracks/apply";
+import { guessLayout, saveLayout } from "../tracks/layouts";
+import { missingStreams, nameFor, streamLabel, syncTable } from "../tracks/trackTable";
+import { syncLock } from "../tracks/syncLock";
+import { placeAudio } from "../tracks/importAudio";
 import { edgeProblem, safeEdge, type EdgeCtx } from "../analysis/edges";
 import { backend, type AppInfo, type AppSettings, type Job, type MediaView, type RecentInfo } from "../backend";
 import type { AnalysisSettings, PresetId, Role, Segment } from "../core/types";
 import { commit, redo, replace, start, undo, type History } from "../edit/history";
-import { f2ms, fpsValue, hms, layout, ms2f, type Fps, type Media, type Project } from "../edit/model";
+import { f2ms, fpsValue, hms, layout, ms2f, type AudioFile, type Fps, type Media, type Project } from "../edit/model";
 import { addMediaClips, allClips, relabel, runtimeMs, type Problem, type Safety as SafetyFn } from "../edit/ops";
 import { thumbAt } from "../ui/thumbs";
 import { newProject, parseProject, resolveRelative, serialise } from "../edit/projectfile";
@@ -42,7 +47,7 @@ export type Dialog =
   | { kind: "calibrate"; key: string }
   | { kind: "relink"; key: string }
   | { kind: "restore"; json: string; from: string }
-  | { kind: "rename"; what: "project" | "bin" | "tag" | "marker"; id?: string; value: string }
+  | { kind: "rename"; what: "project" | "bin" | "tag" | "marker" | "track"; id?: string; value: string }
   | { kind: "backups" }
   | { kind: "confirm"; title: string; body: string; ok: string; danger?: boolean; run: () => void };
 
@@ -82,6 +87,10 @@ interface State {
   tool: Tool;
   zoom: number; // px per second
   scrollX: number;
+  /** Vertical scroll of the audio tracks (V1 stays put). */
+  scrollY: number;
+  /** The timeline track whose header was clicked last (F2 renames it, Delete removes a free one). */
+  selTrack: string | null;
   maximised: Panel | null;
   hoverPanel: Panel | null;
   inF: number | null;
@@ -122,6 +131,8 @@ export const useApp = create<State>(() => ({
   tool: "select",
   zoom: 4,
   scrollX: 0,
+  scrollY: 0,
+  selTrack: null,
   maximised: null,
   hoverPanel: null,
   inF: null,
@@ -161,8 +172,10 @@ export const closeDialog = () => set({ dialog: null });
 export function edit(f: (p: Project) => Project, label: string): boolean {
   const h = get().h;
   if (!h) return false;
-  const next = f(h.present);
+  let next = f(h.present);
   if (next === h.present) return false;
+  // Sync lock: Hayden's own audio follows the recordings it was lined up with.
+  next = syncLock(h.present, next);
   set({ h: commit(h, next, label), dirty: true });
   scheduleAutosave();
   return true;
@@ -258,6 +271,7 @@ export function startProject(p: Project, path: string | null) {
   usePlay.getState().set({ frame: 0, playing: false });
   void backend.setOpenKeys(p.media.map((m) => m.key));
   for (const m of p.media) void attachMedia(m, path);
+  for (const f of p.audioFiles ?? []) void attachAudio(f, path);
   fitZoomSoon();
 }
 
@@ -367,11 +381,12 @@ export function restoreFrom(json: string) {
 
 // ------------------------------------------------------------------ recordings
 
-export function mediaFromView(v: MediaView, remembered?: Record<string, Role[]>): Media {
+export function mediaFromView(v: MediaView, s: Pick<AppSettings, "layouts" | "obsLayouts"> = {}): Media {
   const fps: Fps = v.probe.video ? [v.probe.video.fpsNum, v.probe.video.fpsDen] : [60, 1];
   const tracks = v.probe.audio.map((a, i) => ({ index: i, codec: a.codec, channels: a.channels, title: a.title }));
-  const g = guessRoles(tracks, remembered);
-  return { key: v.key, contentId: v.contentId, path: v.path, name: v.name, durationMs: v.probe.durationMs, fps, width: v.probe.video?.width ?? 1920, height: v.probe.video?.height ?? 1080, container: v.probe.container, videoCodec: v.probe.video?.codec ?? null, tracks, roles: g.roles, rolesHow: g.how, gains: tracks.map(() => 1), addedAt: Date.now() };
+  const g = guessLayout(tracks, s);
+  const include = tracks.map((_, i) => g.include?.[i] ?? true);
+  return { key: v.key, contentId: v.contentId, path: v.path, name: v.name, durationMs: v.probe.durationMs, fps, width: v.probe.video?.width ?? 1920, height: v.probe.video?.height ?? 1080, container: v.probe.container, videoCodec: v.probe.video?.codec ?? null, tracks, roles: g.roles, rolesHow: g.how, gains: tracks.map(() => 1), include, ...(g.trackNames ? { trackNames: g.trackNames } : {}), addedAt: Date.now() };
 }
 
 export async function importPaths(paths: string[]) {
@@ -387,11 +402,16 @@ export async function importPaths(paths: string[]) {
       for (const v of r.media) media[v.key] = { ...media[v.key], view: v, reading: false };
       return { media };
     });
+    // Audio files (no picture) dropped or picked with recordings go on Hayden's own tracks.
+    const audioOnly = r.media.filter((v) => !v.probe.video && v.probe.audio.length);
+    if (audioOnly.length) placeAudio(audioOnly);
+    r.media = r.media.filter((v) => !audioOnly.includes(v));
     const known = new Set(project().media.map((m) => m.key));
     const added = r.media.filter((v) => !known.has(v.key));
     if (added.length) {
-      const ms = added.map((v) => mediaFromView(v, get().settings.layouts));
-      edit((p) => ({ ...p, media: [...p.media, ...ms] }), `Added ${ms.length} recording${ms.length === 1 ? "" : "s"}`);
+      const ms = added.map((v) => mediaFromView(v, get().settings));
+      // Every audio stream of the new recordings goes on a timeline track (old recordings' tracks are left alone).
+      edit((p) => syncTable({ ...p, media: [...p.media, ...ms] }, ms.map((m) => m.key)), `Added ${ms.length} recording${ms.length === 1 ? "" : "s"}`);
       void backend.setOpenKeys(project().media.map((m) => m.key));
       // The Tracks dialog only for layouts Firefight hasn't been told to remember (§4).
       const fresh = ms.filter((m) => m.tracks.length > 1 && m.rolesHow !== "remembered");
@@ -433,6 +453,19 @@ async function attachMedia(m: Media, projectPath: string | null) {
   if (v) hooks.attached(m.key);
 }
 
+/** Hayden's own audio files: found again (by path or next to the project) so they play and show waveforms. */
+async function attachAudio(f: AudioFile, projectPath: string | null) {
+  let path = f.path;
+  const [exists] = await backend.pathsExist([path]);
+  if (!exists && f.relPath && projectPath) {
+    const alt = resolveRelative(projectPath, f.relPath);
+    const [ok] = await backend.pathsExist([alt]);
+    if (ok) path = alt;
+  }
+  const v = await backend.ensureMedia(f.key, path).catch(() => null);
+  set((s) => ({ media: { ...s.media, [f.key]: { ...s.media[f.key], view: v ?? { key: f.key, contentId: f.contentId, path: f.path, name: f.name, probe: { container: "", durationMs: f.durationMs, size: 0, video: null, audio: [] }, done: { playable: null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null }, offline: true }, reading: false } } }));
+}
+
 /** Loads a recording's analysis into the worker (once) and classifies it. */
 export async function maybeAnalyse(key: string, force = false) {
   const rt = get().media[key];
@@ -455,6 +488,7 @@ export async function maybeAnalyse(key: string, force = false) {
     const { segments, safety: sf } = await classifyIn(key, m.roles, p.settings, fpsValue(m.fps));
     set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, safety: sf, analysing: false } } }));
     applySegments(key, segments, force);
+    dropUnreadable(key, sf?.bad ?? []);
     hooks.analysed(key);
   } catch (e) {
     set((s) => ({ media: { ...s.media, [key]: { ...s.media[key]!, analysing: false, error: String(e) } } }));
@@ -517,6 +551,36 @@ export function setRoles(key: string, roles: Role[], rememberLayout: boolean) {
   if (!m) return;
   quiet((p) => ({ ...p, media: p.media.map((x) => (x.key === key ? { ...x, roles, rolesHow: "set" as const } : x)) }));
   if (rememberLayout) void saveSettings({ layouts: { ...(get().settings.layouts ?? {}), [layoutKey(m.tracks)]: roles } });
+}
+
+/** The Tracks dialog's answer for one recording: roles, included streams, names and target tracks (one undo step). */
+export function applyTrackChoice(key: string, c: TrackChoice, saveAs: string | null): boolean {
+  const m = mediaOf(key);
+  if (!m) return false;
+  const rolesChanged = c.roles.join() !== m.roles.join();
+  edit((p) => applyChoice(p, key, c), "Changed audio tracks");
+  if (saveAs !== null) {
+    const names = c.names.map((n, i) => n.trim() || nameFor(m, i));
+    void saveSettings({ layouts: { ...(get().settings.layouts ?? {}), [layoutKey(m.tracks)]: c.roles }, obsLayouts: saveLayout(get().settings, m.tracks, { name: saveAs, roles: c.roles, include: c.include, names }) });
+  }
+  return rolesChanged;
+}
+
+/** A stream that couldn't be decoded is left off the timeline (it would only be silence), and Hayden is told. */
+function dropUnreadable(key: string, bad: number[]) {
+  const m = mediaOf(key);
+  const off = m ? bad.filter((i) => i < m.tracks.length && m.include?.[i] !== false) : [];
+  if (!m || !off.length) return;
+  quiet((p) => syncTable({ ...p, media: p.media.map((x) => (x.key === key ? { ...x, include: x.tracks.map((_, i) => x.include?.[i] !== false && !off.includes(i)) } : x)) }, [key]));
+  toast(`${off.map((i) => streamLabel(m, i)).join(", ")} in ${m.name} couldn't be read, so ${off.length === 1 ? "it's" : "they're"} left off the timeline.`, "warn", undefined, 9000);
+}
+
+/** Old-project banner: puts every stream that isn't on the timeline yet on a track. */
+export function addMissingTracks() {
+  const n = missingStreams(project()).length;
+  if (!n) return;
+  edit((p) => syncTable(p), n === 1 ? "Added the missing audio track" : `Added ${n} missing audio tracks`);
+  toast(n === 1 ? "Added it. It's on the timeline and goes to Premiere." : `Added them. All ${n} are on the timeline and go to Premiere.`, "good");
 }
 
 export async function reclassifyMedia(key: string) {

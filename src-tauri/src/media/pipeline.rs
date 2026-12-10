@@ -39,6 +39,13 @@ pub fn is_media(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).map(|e| MEDIA_EXTS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false)
 }
 
+/// Audio files Hayden can put on his own tracks (music, sound effects, voiceover). Read in place, like recordings.
+pub const AUDIO_EXTS: &[&str] = &["wav", "mp3", "m4a", "aac", "flac", "ogg"];
+
+pub fn is_audio(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).map(|e| AUDIO_EXTS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false)
+}
+
 /// READING: fingerprint and probe (read-only), and create or refresh the cache entry.
 pub fn import(tools: &Tools, path: &Path) -> Result<cache::Entry, String> {
     let fp = cache::fingerprint(path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;

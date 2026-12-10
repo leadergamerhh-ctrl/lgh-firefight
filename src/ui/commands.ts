@@ -2,6 +2,8 @@
  * Every keyboard action and button goes through `run(action)`, so a shortcut and its button always do the same
  * thing. Edits are one undo step each; fights are never removed without Hayden's confirm.
  */
+import { addTrack } from "../tracks/ops";
+import { importAudioDialog } from "../tracks/importAudio";
 import { hms, layout, ms2f, f2ms, type Clip, type Placed, type Project } from "../edit/model";
 import * as ops from "../edit/ops";
 import type { Action } from "../state/keys";
@@ -447,12 +449,26 @@ export function run(a: Action) {
       return openDialog({ kind: "rename", what: "bin", id, value: project().bins.find((b) => b.id === id)!.name });
     }
     case "rename": {
+      const tr = s.selTrack ? s.h.present.tracks?.find((t) => t.id === s.selTrack) : undefined;
+      if (tr) return openDialog({ kind: "rename", what: "track", id: tr.id, value: tr.name });
       const bin = s.h.present.bins.find((b) => b.id === s.binTab && b.kind === "custom");
       if (bin) return openDialog({ kind: "rename", what: "bin", id: bin.id, value: bin.name });
       return openDialog({ kind: "rename", what: "project", value: s.h.present.name });
     }
     case "export":
       return openDialog({ kind: "export" });
+    case "addTrack": {
+      let id = "";
+      edit((p) => {
+        const r = addTrack(p, "Music");
+        id = r.id;
+        return r.p;
+      }, "Add track");
+      set({ selTrack: id });
+      return toast("Added a Music track. Right-click its name for templates, colour and more; drop audio files on it.", "good", undefined, 5000);
+    }
+    case "importAudio":
+      return void importAudioDialog();
     case "callout":
       return callout.toggleCallout();
     case "cleanUp":

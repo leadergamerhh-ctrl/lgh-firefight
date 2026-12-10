@@ -1,11 +1,15 @@
 /**
- * Tracks dialog: which audio track is Game / Mic / Party / Mix, guessed from titles or a remembered layout. Each
- * track has a 5-second preview so Hayden can hear it before deciding. "Remember this layout" applies it next time.
+ * Tracks dialog (§3.1): every audio track in the file, with its role (Game / Mic / Party / Mix / Music / Other), an
+ * Include switch (on by default), the timeline track it lands on and that track's name. Each track has a 5-second
+ * preview. "Save this layout as…" names the setup and applies it to recordings with the same OBS tracks.
  */
 import { useEffect, useRef, useState } from "react";
 import { backend } from "../../backend";
 import { ROLE_NAME, ROLES, type Role } from "../../core/types";
-import { closeDialog, mediaOf, reclassifyMedia, setRoles, useApp } from "../../state/store";
+import { applyTrackChoice, closeDialog, mediaOf, reclassifyMedia, useApp } from "../../state/store";
+import { AUTO, type TrackChoice } from "../../tracks/apply";
+import { layoutKey } from "../../analysis/roles";
+import { nameFor, NO_TRACKS, trackOfStream } from "../../tracks/trackTable";
 import { Modal } from "./Modal";
 import { changeRole } from "../../analysis/roles";
 
@@ -54,8 +58,23 @@ function MiniWave({ mediaKey, index, ready }: { mediaKey: string; index: number;
 export function TracksDialog({ keys }: { keys: string[] }) {
   const media = keys.map((k) => mediaOf(k)).filter((m): m is NonNullable<typeof m> => !!m);
   const rt = useApp((s) => s.media);
+  const table = useApp((s) => s.h?.present.tracks ?? NO_TRACKS);
+  const obsLayouts = useApp((s) => s.settings.obsLayouts);
   const [roles, setR] = useState<Record<string, Role[]>>(() => Object.fromEntries(media.map((m) => [m.key, [...m.roles]])));
-  const [remember, setRemember] = useState(true);
+  const [choice, setChoice] = useState<Record<string, Omit<TrackChoice, "roles">>>(() =>
+    Object.fromEntries(
+      media.map((m) => [
+        m.key,
+        {
+          include: m.tracks.map((_, i) => m.include?.[i] !== false),
+          names: m.tracks.map((_, i) => trackOfStream(table, m.key, i)?.name ?? nameFor(m, i)),
+          targets: m.tracks.map((_, i) => trackOfStream(table, m.key, i)?.id ?? AUTO),
+        },
+      ]),
+    ),
+  );
+  const [save, setSave] = useState(true);
+  const [layoutName, setLayoutName] = useState(() => (media[0] && obsLayouts?.[layoutKey(media[0].tracks)]?.name) ?? "");
   const [playing, setPlaying] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const timer = useRef(0);
@@ -86,22 +105,41 @@ export function TracksDialog({ keys }: { keys: string[] }) {
       setPlaying(null);
     }, 5000);
   };
+  const patch = (key: string, i: number, f: (c: Omit<TrackChoice, "roles">) => Partial<Omit<TrackChoice, "roles">>) =>
+    setChoice((all) => {
+      // Recordings with the same OBS layout change together: one setup, one answer.
+      const lk = layoutKey(mediaOf(key)!.tracks);
+      const next = { ...all };
+      for (const m of media)
+        if (m.key === key || layoutKey(m.tracks) === lk) {
+          const c = next[m.key]!;
+          const ch = f(c);
+          next[m.key] = {
+            include: ch.include ? c.include.map((v, j) => (j === i ? ch.include![i]! : v)) : c.include,
+            names: ch.names ? c.names.map((v, j) => (j === i ? ch.names![i]! : v)) : c.names,
+            targets: m.key === key && ch.targets ? c.targets.map((v, j) => (j === i ? ch.targets![i]! : v)) : c.targets,
+          };
+        }
+      return next;
+    });
   const apply = () => {
-    for (const m of media) {
-      const r = roles[m.key]!;
-      const changed = r.join() !== m.roles.join();
-      setRoles(m.key, r, remember);
+    media.forEach((m, k) => {
+      const c = choice[m.key]!;
+      const changed = applyTrackChoice(m.key, { roles: roles[m.key]!, ...c }, save && k === 0 ? layoutName : save ? (obsLayouts?.[layoutKey(m.tracks)]?.name ?? layoutName) : null);
       if (changed) void reclassifyMedia(m.key);
-    }
+    });
     closeDialog();
   };
   const problems = media.flatMap((m) => {
     const r = roles[m.key]!;
+    const inc = choice[m.key]!.include;
     const out: string[] = [];
-    if (!r.includes("game") && !r.includes("mix")) out.push(`${m.name}: no Game or Mix track, so fights can't be found.`);
-    if (r.filter((x) => x === "game").length > 1) out.push(`${m.name}: more than one Game track.`);
+    if (!r.some((x, i) => (x === "game" || x === "mix") && inc[i])) out.push(`${m.name}: no Game or Mix track, so fights can't be found.`);
+    if (!inc.some(Boolean)) out.push(`${m.name}: every track is switched off, so this recording will be silent on the timeline and in Premiere.`);
     return out;
   });
+  const off = media.reduce((n, m) => n + choice[m.key]!.include.filter((v) => !v).length, 0);
+  const sourceTracks = table.filter((t) => t.kind === "source");
   return (
     <Modal
       title="Audio tracks"
@@ -110,8 +148,9 @@ export function TracksDialog({ keys }: { keys: string[] }) {
       testId="tracks-dialog"
       footer={
         <>
-          <label className="row" style={{ marginRight: "auto" }}>
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember this layout
+          <label className="row" style={{ marginRight: "auto", gap: 8 }}>
+            <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} data-testid="tracks-save" /> Save this layout as
+            <input className="input" style={{ width: 180 }} placeholder={`${media[0]?.tracks.length ?? 0}-track layout`} value={layoutName} onChange={(e) => setLayoutName(e.target.value)} disabled={!save} aria-label="Layout name" data-testid="tracks-layout-name" />
           </label>
           <button className="btn" onClick={closeDialog}>
             Cancel
@@ -122,67 +161,102 @@ export function TracksDialog({ keys }: { keys: string[] }) {
         </>
       }
     >
-      <p className="dim">Firefight listens to each track separately: Game for fights, Mic and Party for talking. Check the guesses; press ▶ to hear 5 seconds of a track.</p>
+      <p className="dim">Every track goes on the timeline and to Premiere. Firefight listens for fights on every Game track and for talking on every Mic and Party track. Check the guesses; press ▶ to hear 5 seconds of a track.</p>
       {media.map((m) => (
         <div key={m.key} className="tracks-media">
-          <h3 className="sub">{m.name}</h3>
+          <h3 className="sub">
+            {m.name} <span className="faint">· {m.tracks.length} audio track{m.tracks.length === 1 ? "" : "s"}</span>
+          </h3>
           <table className="tracks">
             <thead>
               <tr>
                 <th>Track</th>
-                <th>Name in file</th>
                 <th>Sound</th>
                 <th>Use as</th>
+                <th>Include</th>
+                <th>Timeline track</th>
                 <th>Listen</th>
               </tr>
             </thead>
             <tbody>
-              {m.tracks.map((t, i) => (
-                <tr key={i}>
-                  <td className="mono">{i + 1}</td>
-                  <td>{t.title || <span className="faint">untitled</span>}</td>
-                  <td className="faint mono">
-                    <div className="col" style={{ gap: 2 }}>
-                      <MiniWave mediaKey={m.key} index={i} ready={!!rt[m.key]?.view?.done.analysis} />
-                      <span>
-                        {t.codec.toUpperCase()} · {t.channels === 1 ? "mono" : t.channels === 2 ? "stereo" : `${t.channels} ch`}
-                      </span>
-                    </div>
-                  </td>
-                  <td>
-                    <select
-                      value={roles[m.key]![i]}
-                      aria-label={`Track ${i + 1} role`}
-                      onChange={(e) => {
-                        // Recordings with the same track layout (count and names) change together: one OBS setup, one answer.
-                        const v = e.target.value as Role;
-                        setR((r) => changeRole(r, (k) => mediaOf(k)!.tracks, m.key, i, v));
-                      }}
-                      data-testid={`role-${i}`}
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_NAME[r]}
-                        </option>
-                      ))}
-                    </select>
-                    {m.rolesHow && m.rolesHow !== "set" && roles[m.key]![i] === m.roles[i] ? (
-                      <span className="chip guess" title={GUESS[m.rolesHow]} data-testid={`guess-${i}`}>
-                        {m.rolesHow === "remembered" ? "remembered" : "guess"}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td>
-                    <button className={`btn small ${playing === `${m.key}:${i}` ? "on" : ""}`} onClick={() => preview(m.key, i)} disabled={!rt[m.key]?.view?.done.audio[i]} title={rt[m.key]?.view?.done.audio[i] ? "Play 5 seconds" : "Available once the audio has been read"}>
-                      {playing === `${m.key}:${i}` ? "■ Stop" : "▶ 5 s"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {m.tracks.map((t, i) => {
+                const c = choice[m.key]!;
+                const on = c.include[i]!;
+                return (
+                  <tr key={i} className={on ? "" : "off"} data-testid={`track-row-${i}`}>
+                    <td>
+                      <div className="col" style={{ gap: 2 }}>
+                        <span className="mono">Track {i + 1}</span>
+                        <span className="faint small">{t.title || "untitled"}</span>
+                      </div>
+                    </td>
+                    <td className="faint mono">
+                      <div className="col" style={{ gap: 2 }}>
+                        <MiniWave mediaKey={m.key} index={i} ready={!!rt[m.key]?.view?.done.analysis} />
+                        <span>
+                          {t.codec.toUpperCase()} · {t.channels === 1 ? "mono" : t.channels === 2 ? "stereo" : `${t.channels} ch`}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <select
+                        value={roles[m.key]![i] === "ignore" ? "other" : roles[m.key]![i]}
+                        aria-label={`Track ${i + 1} role`}
+                        onChange={(e) => {
+                          const v = e.target.value as Role;
+                          setR((r) => changeRole(r, (k) => mediaOf(k)!.tracks, m.key, i, v));
+                        }}
+                        data-testid={`role-${i}`}
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_NAME[r]}
+                          </option>
+                        ))}
+                      </select>
+                      {m.rolesHow && m.rolesHow !== "set" && roles[m.key]![i] === m.roles[i] ? (
+                        <span className="chip guess" title={GUESS[m.rolesHow]} data-testid={`guess-${i}`}>
+                          {m.rolesHow === "remembered" ? "remembered" : "guess"}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td>
+                      <button className={`toggle ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={`Include track ${i + 1}`} onClick={() => patch(m.key, i, (x) => ({ include: x.include.map((v, j) => (j === i ? !v : v)) }))} data-testid={`include-${i}`}>
+                        <span />
+                      </button>
+                    </td>
+                    <td>
+                      <div className="col" style={{ gap: 4 }}>
+                        <input className="input" value={c.names[i]} disabled={!on} aria-label={`Timeline track name for track ${i + 1}`} onChange={(e) => patch(m.key, i, (x) => ({ names: x.names.map((v, j) => (j === i ? e.target.value : v)) }))} data-testid={`tname-${i}`} />
+                        {sourceTracks.length > 0 ? (
+                          <select value={c.targets[i]} disabled={!on} aria-label={`Timeline track for track ${i + 1}`} onChange={(e) => patch(m.key, i, (x) => ({ targets: x.targets.map((v, j) => (j === i ? e.target.value : v)) }))} data-testid={`target-${i}`}>
+                            <option value={AUTO}>Automatic</option>
+                            {sourceTracks.map((st) => (
+                              <option key={st.id} value={st.id}>
+                                A{table.indexOf(st) + 1} · {st.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td>
+                      <button className={`btn small ${playing === `${m.key}:${i}` ? "on" : ""}`} onClick={() => preview(m.key, i)} disabled={!rt[m.key]?.view?.done.audio[i]} title={rt[m.key]?.view?.done.audio[i] ? "Play 5 seconds" : "Available once the audio has been read"}>
+                        {playing === `${m.key}:${i}` ? "■ Stop" : "▶ 5 s"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       ))}
+      {off > 0 ? (
+        <div className="warnbox orange" data-testid="tracks-off-warn">
+          ⚠ {off === 1 ? "1 track is" : `${off} tracks are`} switched off: {off === 1 ? "it won't" : "they won't"} be on the timeline or in Premiere.
+        </div>
+      ) : null}
       {problems.map((p) => (
         <div key={p} className="warnbox">
           ⚠ {p}

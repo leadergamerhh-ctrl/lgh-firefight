@@ -18,7 +18,7 @@
  *    after a word), snapped to a video frame.
  * 8. Evidence, ≈ shot-like count, intensity and confidence for every segment.
  */
-import { FRAME_MS, type AnalysisSettings, type Label, type Lanes, type Role, type Segment } from "../core/types";
+import { FRAME_MS, type AnalysisSettings, type Label, type Lanes, type Role, type Segment, type TrackLane } from "../core/types";
 import { gameActivity, excessAt, hitWindow, motionFrames, SILENCE_DB, type GameLane } from "./activity";
 import { bleedMask } from "./bleed";
 import { safeEdge, type EdgeCtx } from "./edges";
@@ -51,6 +51,37 @@ const maxOf = (arrs: Float32Array[], n: number) => {
   return out;
 };
 
+/**
+ * Several Game tracks (1.2): one lane that, frame by frame, follows the loudest game track over its own quiet
+ * level, with hits and booms from all of them. One game track is used as it is.
+ */
+export function mergeGames(games: TrackLane[]): TrackLane | undefined {
+  if (games.length <= 1) return games[0];
+  const n = Math.max(...games.map((g) => g.db.length));
+  const pick = () => new Float32Array(n);
+  const out: TrackLane = { index: games[0]!.index, db: pick(), lowDb: pick(), base: pick(), st: pick(), vad: new Uint8Array(n), hits: new Uint8Array(n), boom: new Uint8Array(n), hitTimes: new Float64Array(0) };
+  for (let i = 0; i < n; i++) {
+    let best: TrackLane | null = null;
+    let ex = -Infinity;
+    for (const g of games) {
+      if (i >= g.db.length) continue;
+      const e = g.st[i]! - g.base[i]!;
+      if (best === null || e > ex) (best = g), (ex = e);
+      if (g.hits[i]) out.hits[i] = 1;
+      if (g.boom[i]) out.boom[i] = 1;
+      if (g.vad[i]) out.vad[i] = 1;
+    }
+    if (best) {
+      out.db[i] = best.db[i]!;
+      out.lowDb[i] = best.lowDb[i] ?? best.db[i]!;
+      out.base[i] = best.base[i]!;
+      out.st[i] = best.st[i]!;
+    } else out.db[i] = out.st[i] = out.base[i] = out.lowDb[i] = -100;
+  }
+  out.hitTimes = Float64Array.from(games.flatMap((g) => Array.from(g.hitTimes))).sort();
+  return out;
+}
+
 export function frameStates(l: Lanes, roles: Role[], s: AnalysisSettings): Frames {
   const n = l.frames;
   const pick = pickTracks(roles);
@@ -62,7 +93,7 @@ export function frameStates(l: Lanes, roles: Role[], s: AnalysisSettings): Frame
   const voiceTracks = mic.length || party.length ? [...mic, ...party] : games.length ? [] : mixes;
   const voice = new Uint8Array(n);
   for (const t of voiceTracks) for (let i = 0; i < Math.min(n, t.vad.length); i++) if (t.vad[i]) voice[i] = 1;
-  const gt = games[0] ?? (mixes[0] && !games.length ? mixes[0] : undefined);
+  const gt = mergeGames(games) ?? (mixes[0] && !games.length ? mixes[0] : undefined);
   const mixOnly = !games.length && !!mixes.length;
   let game: GameLane | null = null;
   if (gt) {

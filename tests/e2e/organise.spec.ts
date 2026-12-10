@@ -25,7 +25,8 @@ async function clipPoint(page: Page, n: number) {
     const [a, b] = spans[n]!;
     const r = document.querySelector('[data-testid="timeline-canvas"]')!.getBoundingClientRect();
     const sc = s.prefs.uiScale;
-    const x = r.left + Math.round(104 * sc) + (((a + b) / 2 / sf) * s.zoom) - s.scrollX;
+    const head = Number((document.querySelector('[data-testid="timeline-canvas"]') as HTMLElement).dataset.head);
+    const x = r.left + head + (((a + b) / 2 / sf) * s.zoom) - s.scrollX;
     const y = r.top + Math.round(28 * sc) + 6 + Math.round(36 * sc);
     return { x, y };
   }, n);

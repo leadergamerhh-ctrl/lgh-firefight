@@ -103,7 +103,10 @@ export interface RecentInfo {
 
 export interface AppSettings {
   keymap?: Record<string, string[]>;
+  /** Pre-1.2 "Remember this layout": roles only, by layout key. Still read; new saves also go to `obsLayouts`. */
   layouts?: Record<string, Role[]>;
+  /** Saved OBS layouts (1.2): named, by layout key; applied automatically to recordings with the same tracks. */
+  obsLayouts?: Record<string, ObsLayout>;
   recent?: string[];
   /** What the start screen shows on each recent project's card (saved with the project, never read from footage). */
   recentInfo?: Record<string, RecentInfo>;
@@ -117,6 +120,15 @@ export interface AppSettings {
   callout?: Partial<CalloutSettings>;
   /** Settings → Updates. */
   updates?: Partial<UpdateSettings>;
+}
+
+/** A saved OBS track layout: what each audio track is, whether it goes on the timeline, and its track name. */
+export interface ObsLayout {
+  name: string;
+  roles: Role[];
+  include: boolean[];
+  names: string[];
+  savedAt: number;
 }
 
 /** Updates (DEVLOG 36): Firefight's one use of the internet, which Hayden can switch off. */
@@ -200,6 +212,10 @@ export interface Backend {
   /** URL of the original recording (read-only), for direct playback of H.264 MP4. */
   sourceUrl(key: string): string;
   pickMedia(): Promise<string[] | null>;
+  /** Music, sound effects, voiceover (WAV, MP3, M4A, AAC, FLAC, OGG). null: cancelled, or this edition can't. */
+  pickAudio(): Promise<string[] | null>;
+  /** Whether audio files can be imported here (the browser edition can't decode them). */
+  readonly audioFiles: boolean;
   pickFolder(): Promise<string | null>;
   pickProject(): Promise<string | null>;
   saveAs(opts: { title: string; defaultPath?: string; ext: string; name: string }): Promise<string | null>;
