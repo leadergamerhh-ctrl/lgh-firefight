@@ -68,7 +68,7 @@ export function TrackHeaders({ R, head, wrapTop, onScroll }: Props) {
         return (
           <div
             key={t.id}
-            className={`thead ${sel === t.id ? "sel" : ""} ${t.include ? "" : "off"} ${small ? "small" : ""} ${t.collapsed ? "collapsed" : ""}`}
+            className={`thead ${sel === t.id ? "sel" : ""} ${t.include ? "" : "off"} ${small ? "small" : ""} ${l.h >= 40 ? "tall" : ""} ${t.collapsed ? "collapsed" : ""}`}
             style={{ top: l.y, height: l.h, width: head, clipPath: `inset(${Math.max(0, R.a1 - l.y)}px 0 ${Math.max(0, l.y + l.h - R.areaBottom)}px 0)` }}
             onPointerDown={() => useApp.setState({ selTrack: t.id })}
             onContextMenu={(e) => {
@@ -141,7 +141,7 @@ export function TrackHeaders({ R, head, wrapTop, onScroll }: Props) {
                 </button>
               ) : null}
             </span>
-            {l.h >= 26 ? (
+            {l.h >= 40 ? (
               <input
                 type="range"
                 className="tvol"

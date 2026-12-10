@@ -86,7 +86,7 @@ export function srt(sw: SeqWord[], edits: Record<string, string>, prefix: boolea
 
 /** Plain text: one paragraph per speaker turn, each with its timeline time. */
 export function txt(sw: SeqWord[], edits: Record<string, string>, title: string): string {
-  const paras: string[] = [`${title}`, `Transcript retimed to the edit (Firefight · Callout). Times are timeline times.`, ""];
+  const paras: string[] = [`${title}`, `Transcript retimed to the edit (Eclipse Slash · Callout). Times are timeline times.`, ""];
   let speaker = "";
   let line: string[] = [];
   let at = 0, lastEnd = -Infinity;

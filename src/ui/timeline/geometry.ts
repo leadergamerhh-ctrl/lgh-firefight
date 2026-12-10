@@ -97,9 +97,10 @@ export function firstVisible(L: Placed[], frame: number): number {
 }
 
 /** A nice ruler step (seconds) so labels are ≥ 80 px apart. */
-export function rulerStep(zoom: number): number {
+/** Seconds between ruler labels: the smallest nice step at least `minPx` apart (wider at bigger interface sizes). */
+export function rulerStep(zoom: number, minPx = 80): number {
   const steps = [1 / 60, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
-  return steps.find((s) => s * zoom >= 80) ?? 3600;
+  return steps.find((s) => s * zoom >= minPx) ?? 3600;
 }
 
 export function snapFrame(frame: number, points: number[], g: Geo, px = 8): number {

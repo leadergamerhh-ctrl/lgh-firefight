@@ -52,7 +52,7 @@ export function ExportDialog() {
   const kinds = sw.length ? [...KINDS, ...WORD_KINDS] : KINDS;
   const mkv = p.media.filter((m) => needsRemux(m) && ev.some((e) => e.media.key === m.key));
   const remuxing = jobs.filter((j) => j.kind === "remux" && ["queued", "running"].includes(j.status.state));
-  const base = (p.name || "Firefight rough cut").replace(/[\\/:*?"<>|]/g, "_");
+  const base = (p.name || "Eclipse Slash rough cut").replace(/[\\/:*?"<>|]/g, "_");
 
   const makeCopies = async () => {
     for (const m of mkv) await backend.exportRemux(m.key).catch((e) => toast(String(e), "bad"));
@@ -77,7 +77,7 @@ export function ExportDialog() {
         useApp.setState({ jobsOpen: true });
         toast("Rendering in the background. You can keep editing.", "info");
       } else {
-        const text = kind === "xml" ? toXmeml(p, undefined, xopts) : kind === "edl" ? toEdl(p) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Firefight rough cut") : toCsv(p);
+        const text = kind === "xml" ? toXmeml(p, undefined, xopts) : kind === "edl" ? toEdl(p) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Eclipse Slash rough cut") : toCsv(p);
         if (kind === "xml") {
           const problems = checkXmeml(text, undefined, { allowMkv: true });
           if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
@@ -126,7 +126,7 @@ export function ExportDialog() {
         <div className="offer" data-testid="remux-offer">
           <b>Premiere and MKV don't always get along.</b>
           <p className="dim">
-            {mkv.length === 1 ? "1 recording is" : `${mkv.length} recordings are`} MKV. Firefight can make a lossless MP4 copy of each, next to the original (same quality, no re-encode, takes about a minute each). The XML then points at the MP4. The MKV is never changed or replaced.
+            {mkv.length === 1 ? "1 recording is" : `${mkv.length} recordings are`} MKV. Eclipse Slash can make a lossless MP4 copy of each, next to the original (same quality, no re-encode, takes about a minute each). The XML then points at the MP4. The MKV is never changed or replaced.
           </p>
           <div className="row">
             <button className="btn" onClick={() => void makeCopies()} disabled={remuxing.length > 0}>

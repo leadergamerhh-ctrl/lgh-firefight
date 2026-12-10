@@ -128,7 +128,7 @@ export function unzipStored(buf: ArrayBuffer): { name: string; data: Uint8Array 
     const xlen = v.getUint16(p + 28, true);
     const name = new TextDecoder().decode(new Uint8Array(buf, p + 30, nlen));
     const start = p + 30 + nlen + xlen;
-    if (method !== 0) throw new Error(`${name} is compressed inside the zip. Unzip it first, then open the .firefight file.`);
+    if (method !== 0) throw new Error(`${name} is compressed inside the zip. Unzip it first, then open the .eclipse (or .firefight) file.`);
     out.push({ name, data: new Uint8Array(buf.slice(start, start + size)) });
     p = start + size;
   }
@@ -140,7 +140,7 @@ export function pickProjectFile(): Promise<{ name: string; text: string } | null
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".firefight,.zip,.json";
+    input.accept = ".eclipse,.firefight,.zip,.json";
     input.addEventListener("cancel", () => resolve(null));
     input.addEventListener("change", () => {
       const f = input.files?.[0];
@@ -149,8 +149,8 @@ export function pickProjectFile(): Promise<{ name: string; text: string } | null
         (buf) => {
           try {
             if (/\.zip$/i.test(f.name)) {
-              const inner = unzipStored(buf).find((x) => /\.(firefight|json)$/i.test(x.name));
-              if (!inner) throw new Error("That zip has no .firefight project in it.");
+              const inner = unzipStored(buf).find((x) => /\.(eclipse|firefight|json)$/i.test(x.name));
+              if (!inner) throw new Error("That zip has no .eclipse or .firefight project in it.");
               resolve({ name: inner.name.split("/").pop()!, text: new TextDecoder().decode(inner.data) });
             } else resolve({ name: f.name, text: new TextDecoder().decode(buf) });
           } catch (e) {

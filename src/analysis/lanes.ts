@@ -17,7 +17,7 @@ interface Header {
 export function parseLanes(buf: ArrayBuffer): Lanes {
   const dv = new DataView(buf);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-  if (magic !== "FFL1") throw new Error("Not a Firefight analysis file");
+  if (magic !== "FFL1") throw new Error("Not an Eclipse Slash analysis file");
   const hlen = dv.getUint32(4, true);
   const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hlen))) as Header;
   if (h.version !== 1) throw new Error(`Analysis version ${h.version} isn't supported; it will be redone.`);

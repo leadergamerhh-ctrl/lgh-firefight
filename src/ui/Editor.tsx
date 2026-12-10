@@ -1,4 +1,5 @@
 /** The editor: top bar, the four panels (resizable, ` maximises the one under the mouse), jobs drawer. */
+import { Wordmark } from "./Wordmark";
 import { useEffect, useRef, useState } from "react";
 import { usePlay } from "../state/playhead";
 import { openDialog, save, useApp } from "../state/store";
@@ -10,6 +11,8 @@ import { Logo } from "./Logo";
 import { Timeline } from "./timeline/Timeline";
 import { Viewer } from "./Viewer";
 import { prettyKey, type Action } from "../state/keys";
+import { ArrowLeftRight, Command, Keyboard, ListChecks, Redo2, Settings, Undo2, Zap } from "lucide-react";
+import { Ic } from "./Icon";
 
 /** File ▾: New, Open, Save, Save as, Export, Backups, back to the start screen. Keyboard: Enter/Space opens, arrows move. */
 function FileMenu() {
@@ -148,8 +151,8 @@ function TopBar() {
   return (
     <header className="topbar">
       <div className="brand">
-        <Logo size={22} spin={!!running} />
-        <span>Firefight</span>
+        <Logo size={20} busy={!!running} />
+        <Wordmark size="sm" sub={null} />
       </div>
       <FileMenu />
       <button className="proj-name" onClick={() => openDialog({ kind: "rename", what: "project", value: name })} title={path ?? "Not saved yet"} data-testid="project-name">
@@ -160,22 +163,22 @@ function TopBar() {
       </span>
       <span className="sep" />
       <button className="btn small ghost" onClick={() => run("undo")} disabled={!canUndo} title={canUndo ? `Undo: ${undoLabel} (Ctrl+Z)` : "Undo (Ctrl+Z)"} aria-label="Undo">
-        ↶
+        <Ic i={Undo2} />
       </button>
       <button className="btn small ghost" onClick={() => run("redo")} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
-        ↷
+        <Ic i={Redo2} />
       </button>
       <span className="sep" />
       <button className="btn small" onClick={() => run("swipe")} title="Swipe review (R)" data-testid="open-swipe">
-        ⇆ Swipe review
+        <Ic i={ArrowLeftRight} /> Swipe review
       </button>
       <button className="btn small" onClick={() => run("autoRoughCut")} title="Auto rough cut (Ctrl+Shift+R)">
-        ⚡ Auto rough cut
+        <Ic i={Zap} /> Auto rough cut
       </button>
       {reel ? <span className="chip busy">FIGHT REEL</span> : null}
       <span className="grow" />
       <button className={`btn small ${live.length ? "on" : ""}`} onClick={() => useApp.setState((s) => ({ jobsOpen: !s.jobsOpen }))} title="Background jobs" data-testid="jobs-button">
-        {running ? <span className="spinner tiny" aria-hidden /> : "☰"} Jobs{live.length ? ` · ${live.length}` : ""}
+        {running ? <Logo size={16} busy /> : <Ic i={ListChecks} />} Jobs{live.length ? ` · ${live.length}` : ""}
         {failed ? <span className="chip bad">{failed}</span> : null}
       </button>
       <button className="btn small" onClick={() => void save()} title="Save (Ctrl+S)">
@@ -185,13 +188,13 @@ function TopBar() {
         Export
       </button>
       <button className="btn small ghost icon-btn" onClick={() => openDialog({ kind: "palette" })} title="Commands (Ctrl+P)" aria-label="Commands">
-        ⌘
+        <Ic i={Command} />
       </button>
       <button className="btn small ghost icon-btn" onClick={() => openDialog({ kind: "settings" })} title="Settings" aria-label="Settings">
-        ⚙
+        <Ic i={Settings} />
       </button>
       <button className="btn small ghost icon-btn" onClick={() => run("help")} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-        ?
+        <Ic i={Keyboard} />
       </button>
     </header>
   );

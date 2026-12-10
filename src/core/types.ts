@@ -1,3 +1,4 @@
+import { T } from "../theme/tokens";
 /** Shared types for Firefight's core. Times are milliseconds unless a name says frames. */
 export const FRAME_MS = 50;
 
@@ -13,12 +14,12 @@ export interface LabelInfo {
   plain: string;
 }
 export const LABEL_INFO: Record<Label, LabelInfo> = {
-  TALK: { name: "TALK", color: "#22d3ee", glyph: "✦", suggest: "keep", plain: "Someone is talking" },
-  FIGHT: { name: "FIGHT", color: "#ff5a1f", glyph: "✕", suggest: "keep", plain: "Game action: shot-like sounds, rumbles or loud game audio. Protected." },
-  QUIET: { name: "QUIET PLAY", color: "#a28dff", glyph: "⌖", suggest: "none", plain: "Gameplay with no talking and no action" },
-  DOWNTIME: { name: "DOWNTIME", color: "#64748b", glyph: "◌", suggest: "cut", plain: "Nobody talking, game at its quiet level, still or menu-like picture" },
-  DEAD_AIR: { name: "DEAD AIR", color: "#3f3f46", glyph: "···", suggest: "cut", plain: "Silence on the game track" },
-  UNSURE: { name: "UNSURE", color: "#8b8b99", glyph: "?", suggest: "none", plain: "Firefight can't tell from the audio it has (never cut automatically)" },
+  TALK: { name: "TALK", color: T.labelTalk, glyph: "✦", suggest: "keep", plain: "Someone is talking" },
+  FIGHT: { name: "FIGHT", color: T.labelFight, glyph: "✕", suggest: "keep", plain: "Game action: shot-like sounds, rumbles or loud game audio. Protected." },
+  QUIET: { name: "QUIET PLAY", color: T.labelQuiet, glyph: "⌖", suggest: "none", plain: "Gameplay with no talking and no action" },
+  DOWNTIME: { name: "DOWNTIME", color: T.labelDowntime, glyph: "◌", suggest: "cut", plain: "Nobody talking, game at its quiet level, still or menu-like picture" },
+  DEAD_AIR: { name: "DEAD AIR", color: T.labelDeadAir, glyph: "···", suggest: "cut", plain: "Silence on the game track" },
+  UNSURE: { name: "UNSURE", color: T.labelUnsure, glyph: "?", suggest: "none", plain: "Eclipse Slash can't tell from the audio it has (never cut automatically)" },
 };
 
 /**

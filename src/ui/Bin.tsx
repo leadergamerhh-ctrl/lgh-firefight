@@ -2,6 +2,7 @@
  * The bin: Recordings (with status chips, track roles, relink, subclips), Selects ★, the Cut pile, and Hayden's own
  * bins. Clip lists filter by label, tag and note text, can group by tag, and a whole bin can be sent to the timeline.
  */
+import { NO_TAG } from "../theme/palette";
 import { useMemo, useState } from "react";
 import { LABEL_INFO, type Label } from "../core/types";
 import { f2ms, hms, layout, ms2f, type Clip, type Project, type Subclip } from "../edit/model";
@@ -15,6 +16,8 @@ import { sheetFile, spriteStyle, thumbAt } from "./thumbs";
 import { startDrag, useDrop, type DropDetail } from "./dnd";
 import * as engine from "./playback/engine";
 import { saidIn } from "../state/callout";
+import { LayoutGrid, List } from "lucide-react";
+import { Ic } from "./Icon";
 
 export function Bin() {
   const h = useApp((s) => s.h);
@@ -65,12 +68,12 @@ function Recordings({ p }: { p: Project }) {
       <div className="empty" data-testid="bin-empty">
         <div className="empty-art" aria-hidden>
           <svg viewBox="0 0 120 80" width="120" height="80">
-            <rect x="8" y="14" width="104" height="58" rx="6" fill="none" stroke="#3a3a48" strokeWidth="2" strokeDasharray="6 5" />
-            <path d="M60 30v26M47 43h26" stroke="#ff5a1f" strokeWidth="3" strokeLinecap="round" />
+            <rect x="8" y="14" width="104" height="58" rx="6" fill="none" stroke="var(--hairline-strong)" strokeWidth="2" strokeDasharray="6 5" />
+            <path d="M60 30v26M47 43h26" stroke="var(--gold)" strokeWidth="3" strokeLinecap="round" />
           </svg>
         </div>
         <h3>Drop your recordings here</h3>
-        <p>MKV or MP4 straight from OBS. Firefight reads them where they are and never changes, moves or deletes them.</p>
+        <p>MKV or MP4 straight from OBS. Eclipse Slash reads them where they are and never changes, moves or deletes them.</p>
         <button className="btn primary" onClick={() => void importDialog()}>
           Add recordings… <kbd>Ctrl+I</kbd>
         </button>
@@ -123,7 +126,7 @@ function Recordings({ p }: { p: Project }) {
               <button className="btn small" onClick={() => useApp.setState({ source: { key: m.key, inF: null, outF: null, frame: 0 }, monitor: "source" })}>
                 Open in Source
               </button>
-              <button className="btn small ghost" onClick={() => openDialog({ kind: "calibrate", key: m.key })} disabled={!rt?.safety} title="Teach Firefight what a fight and a quiet moment sound like in this recording">
+              <button className="btn small ghost" onClick={() => openDialog({ kind: "calibrate", key: m.key })} disabled={!rt?.safety} title="Teach Eclipse Slash what a fight and a quiet moment sound like in this recording">
                 Calibrate…
               </button>
             </div>
@@ -380,7 +383,7 @@ function ClipBin({ p, binId }: { p: Project; binId: string }) {
       </div>
     );
   };
-  const groups = group ? ops.storyGroups(p.tags, shown).map((g) => ({ name: g.tag?.name ?? "No tag", color: g.tag?.color ?? "#3a3a48", items: g.items })) : [{ name: "", color: "", items: shown }];
+  const groups = group ? ops.storyGroups(p.tags, shown).map((g) => ({ name: g.tag?.name ?? "No tag", color: g.tag?.color ?? NO_TAG, items: g.items })) : [{ name: "", color: "", items: shown }];
   const sendable = groups.flatMap((g) => g.items);
   return (
     <div className="list" ref={dropRef} data-drop={`bin:${binId}`} data-bin-kind={bin.kind}>
@@ -390,11 +393,11 @@ function ClipBin({ p, binId }: { p: Project; binId: string }) {
           <input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} data-testid="group-by-tag" /> Group by tag
         </label>
         <div className="seg-btns" role="group" aria-label="View">
-          <button className={`btn small ${view === "list" ? "on" : ""}`} aria-pressed={view === "list"} onClick={() => setViewMode("list")} title="List view">
-            ☰
+          <button className={`btn small ${view === "list" ? "on" : ""}`} aria-pressed={view === "list"} onClick={() => setViewMode("list")} title="List view" aria-label="List view">
+            <Ic i={List} />
           </button>
-          <button className={`btn small ${view === "grid" ? "on" : ""}`} aria-pressed={view === "grid"} onClick={() => setViewMode("grid")} title="Grid view (large thumbnails)" data-testid="bin-grid">
-            ▦
+          <button className={`btn small ${view === "grid" ? "on" : ""}`} aria-pressed={view === "grid"} onClick={() => setViewMode("grid")} title="Grid view (large thumbnails)" data-testid="bin-grid" aria-label="Grid view">
+            <Ic i={LayoutGrid} />
           </button>
         </div>
         <span className="grow" />

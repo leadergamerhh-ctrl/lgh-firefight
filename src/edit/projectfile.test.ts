@@ -25,8 +25,8 @@ describe("project file", () => {
     delete v1.tags;
     const q = parseProject(JSON.stringify(v1));
     expect(q.tags.length).toBe(8);
-    expect(() => parseProject(JSON.stringify({ ...v1, version: 99 }))).toThrow(/newer Firefight/);
+    expect(() => parseProject(JSON.stringify({ ...v1, version: 99 }))).toThrow(/newer Eclipse Slash/);
     expect(() => parseProject("{}")).toThrow(ProjectError);
-    expect(() => parseProject("nope")).toThrow(/isn't a Firefight project/);
+    expect(() => parseProject("nope")).toThrow(/isn't an Eclipse Slash project/);
   });
 });

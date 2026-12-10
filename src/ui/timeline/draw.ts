@@ -6,6 +6,7 @@
  * Only the visible clips are drawn, so a 1,000-clip timeline stays at 60 fps.
  */
 import { FRAME_MS, LABEL_INFO } from "../../core/types";
+import { alpha, GLOW, T } from "../../theme/tokens";
 import { f2ms, timecode, type AudioClip, type Clip, type Media, type Placed, type Project } from "../../edit/model";
 import { audible, roleOf, streamOn } from "../../tracks/trackTable";
 import { peakAt, wave } from "./waves";
@@ -43,18 +44,18 @@ export interface DrawState {
 let A = 1;
 
 const C = {
-  bg: "#0e0e13",
-  lane: "#14141b",
-  laneAlt: "#121219",
-  line: "#2a2a35",
-  text: "#ecebf2",
-  dim: "#9a98a8",
-  faint: "#6c6a7c",
-  orange: "#ff5a1f",
-  gold: "#f5c451",
-  violet: "#a28dff",
-  cyan: "#22d3ee",
-  red: "#ff3b4a",
+  bg: T.tlBg,
+  lane: T.tlBg,
+  laneAlt: T.tlTrackAlt,
+  line: T.tlGrid,
+  text: T.text,
+  dim: T.textMuted,
+  faint: T.textMuted,
+  orange: T.gold,
+  gold: T.gold,
+  violet: T.gold,
+  cyan: T.labelTalk,
+  red: T.danger,
 };
 
 let hatch: CanvasPattern | null = null;
@@ -64,7 +65,7 @@ function hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   c.width = c.height = 10;
   const x = c.getContext("2d");
   if (!x) return null;
-  x.strokeStyle = "rgba(255,59,74,0.55)";
+  x.strokeStyle = alpha(T.danger, 0.55);
   x.lineWidth = 2.5;
   x.beginPath();
   x.moveTo(-2, 12);
@@ -168,7 +169,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
     const y0 = Math.max(l.y, R.a1);
     const y1 = Math.min(l.y + l.h, R.areaBottom);
     if (y1 <= y0) continue;
-    ctx.fillStyle = l.t.include ? C.laneAlt : "#101015";
+    ctx.fillStyle = !l.t.include ? T.tlHeader : l.i % 2 ? T.tlTrackAlt : T.tlBg;
     ctx.fillRect(g.head, y0, W - g.head, y1 - y0);
   }
 
@@ -180,8 +181,11 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   if (st.inF !== null || st.outF !== null) {
     const a = xOf(g, st.inF ?? 0);
     const b = xOf(g, st.outF ?? total);
-    ctx.fillStyle = "rgba(162,141,255,0.10)";
-    ctx.fillRect(Math.max(g.head, a), R.v1 - 4, Math.max(0, b - Math.max(g.head, a)), R.bottom - R.v1 + 2);
+    ctx.fillStyle = alpha(T.gold, 0.08);
+    ctx.fillRect(Math.max(g.head, a), 0, Math.max(0, b - Math.max(g.head, a)), R.bottom);
+    ctx.fillStyle = T.gold;
+    if (st.inF !== null && a >= g.head) ctx.fillRect(Math.round(a), 0, 1, R.bottom);
+    if (st.outF !== null && b >= g.head) ctx.fillRect(Math.round(b) - 1, 0, 1, R.bottom);
   }
 
   ctx.save();
@@ -234,13 +238,28 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   for (const f of st.fx) {
     const t = (st.now - f.at) / (f.kind === "slice" ? FX_MS.slice : f.kind === "pulse" ? FX_MS.pulse : FX_MS.ripple);
     if (t >= 1) continue;
-    if (f.kind === "slice") {
+    if (f.kind === "slice" && !st.reduceMotion) {
+      // Razor spark: one thin gold slash through the cut point that flickers out (Eclipse Slash §4.5).
       const x = xOf(g, f.frame);
-      ctx.fillStyle = `rgba(255,241,214,${1 - t})`;
-      ctx.shadowColor = C.orange;
-      ctx.shadowBlur = 16 * (1 - t);
-      ctx.fillRect(x - 1.5, R.v1 - 6, 3, R.bottom - R.v1 + 8);
-      ctx.shadowBlur = 0;
+      const k = 1 - t;
+      const top = R.v1 - 8;
+      const bot = R.v1 + g.v1 + 8;
+      const lean = (bot - top) * 0.36;
+      ctx.save();
+      ctx.shadowColor = GLOW;
+      ctx.shadowBlur = 14 * k;
+      ctx.strokeStyle = alpha(T.goldHover, k);
+      ctx.lineWidth = 2 * s;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x - lean / 2, bot);
+      ctx.lineTo(x + lean / 2, top);
+      ctx.stroke();
+      ctx.fillStyle = alpha(T.white, k);
+      ctx.beginPath();
+      ctx.arc(x, R.v1 + g.v1 / 2, 2.5 * s * (0.6 + k), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     } else if (f.kind === "pulse" && !st.reduceMotion) {
       for (const id of f.ids) {
         const x = st.L.find((y) => y.item.kind === "clip" && y.item.clip.id === id);
@@ -248,7 +267,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
         const a = xOf(g, x.start);
         const b = xOf(g, x.end);
         const grow = 10 * ease(t);
-        ctx.strokeStyle = `rgba(245,196,81,${0.9 * (1 - t)})`;
+        ctx.strokeStyle = alpha(T.gold, 0.9 * (1 - t));
         ctx.lineWidth = 2;
         rr(ctx, a - grow, R.v1 - grow, b - a + 2 * grow, g.v1 + 2 * grow, 6);
         ctx.stroke();
@@ -269,7 +288,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
     ctx.lineTo(x - 5 * s, 11 * s);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "rgba(245,196,81,0.25)";
+    ctx.fillStyle = alpha(T.gold, 0.25);
     ctx.fillRect(x, R.v1, 1, R.bottom - R.v1);
   }
   ctx.restore();
@@ -281,13 +300,13 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
     const area = R.areaBottom - R.a1;
     const bh = Math.max(16, (area * area) / R.contentH);
     const by = R.a1 + ((area - bh) * g.scrollY) / R.maxScrollY;
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillStyle = alpha(T.white, 0.18);
     ctx.fillRect(W - 5, by, 4, bh);
   }
 
   // Razor ghost line
   if (st.tool === "razor" && st.mouseX !== null && st.mouseX > g.head) {
-    ctx.strokeStyle = "rgba(255,241,214,0.8)";
+    ctx.strokeStyle = alpha(T.white, 0.8);
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
     ctx.moveTo(st.mouseX + 0.5, R.v1);
@@ -296,18 +315,28 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
     ctx.setLineDash([]);
   }
 
-  // Playhead
+  // Playhead: a 1 px gold line under a tiny eclipse ring (the brightest thing on the timeline).
   const px = xOf(g, st.frame);
   if (px >= g.head - 1 && px <= W + 1) {
-    ctx.fillStyle = C.orange;
-    ctx.fillRect(Math.round(px) - 1, 0, 2, R.bottom);
+    const x = Math.round(px) + 0.5;
+    ctx.fillStyle = T.gold;
+    ctx.fillRect(Math.round(px), 0, 1, R.bottom);
+    const cy = 8 * s;
+    const rad = 5 * s;
+    ctx.save();
+    ctx.shadowColor = GLOW;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = T.black;
     ctx.beginPath();
-    ctx.moveTo(px - 7 * s, 0);
-    ctx.lineTo(px + 7 * s, 0);
-    ctx.lineTo(px + 7 * s, 9 * s);
-    ctx.lineTo(px, 16 * s);
-    ctx.lineTo(px - 7 * s, 9 * s);
-    ctx.closePath();
+    ctx.arc(x, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = T.gold;
+    ctx.lineWidth = 1.5 * s;
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = T.white;
+    ctx.beginPath();
+    ctx.arc(x + rad * 0.64, cy - rad * 0.77, 1.3 * s, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -360,14 +389,14 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
     const y = R.v1;
     const roles = m?.roles ?? [];
     tinyRect(info.color, x, y, w, g.v1);
-    if (sug === "cut") tinyRect("rgba(255,59,74,0.55)", x, y + g.v1 * 0.5, w, g.v1 * 0.5);
-    if (sel) tinyRect("#ffffff", x, y - 3, w, 3);
+    if (sug === "cut") tinyRect(alpha(T.danger, 0.55), x, y + g.v1 * 0.5, w, g.v1 * 0.5);
+    if (sel) tinyRect(T.gold, x, y - 3, w, 3);
     void roles;
     for (const l of R.lanes) {
       if (l.t.kind !== "source" || streamOn(l.t, c.mediaKey) === null) continue;
       const y0 = Math.max(l.y, R.a1);
       const y1 = Math.min(l.y + l.h, R.areaBottom);
-      if (y1 > y0) tinyRect(loud.has(l.t.id) ? "#2a2a38" : "#1a1a22", x, y0, w, y1 - y0);
+      if (y1 > y0) tinyRect(loud.has(l.t.id) ? T.tlClipOn : T.tlClip, x, y0, w, y1 - y0);
     }
     return;
   }
@@ -376,7 +405,7 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
   const y = R.v1;
   const h = g.v1;
   rr(ctx, x, y, w, h, 4);
-  ctx.fillStyle = "#1b1b24";
+  ctx.fillStyle = T.tlClip;
   ctx.fill();
   ctx.save();
   rr(ctx, x, y, w, h, 4);
@@ -412,28 +441,28 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = info.color;
   ctx.fillRect(x, y, w, 3 * s);
-  ctx.fillStyle = "rgba(11,11,15,0.72)";
+  ctx.fillStyle = alpha(T.black, 0.72);
   ctx.fillRect(x, y + 3 * s, w, 15 * s);
   if (sug === "cut" && hp) {
     ctx.fillStyle = hp;
     ctx.fillRect(x, y, w, h);
   }
   if (c.rejected) {
-    ctx.fillStyle = "rgba(11,11,15,0.25)";
+    ctx.fillStyle = alpha(T.black, 0.25);
     ctx.fillRect(x, y, w, h);
   }
   // Text + chips
   if (w > 30) {
     ctx.fillStyle = C.text;
-    ctx.font = `700 ${Math.round(11 * s)}px "Big Shoulders Display", Inter, sans-serif`;
+    ctx.font = `700 ${Math.round(11 * s)}px "Chakra Petch", Inter, sans-serif`;
     ctx.textBaseline = "middle";
     let cx = x + 5 * s;
     const head = `${info.glyph} ${info.name}${c.reaction ? " ★" : ""}`;
     ctx.fillText(head, cx, y + 11 * s);
     cx += ctx.measureText(head).width + 6 * s;
-    if (c.auto && cx + 40 * s < x + w) cx += chip(ctx, cx, y + 4.5 * s, "AUTO", "#e4dcff", "rgba(162,141,255,0.35)", s) + 3;
-    if (c.locked && cx + 40 * s < x + w) cx += chip(ctx, cx, y + 4.5 * s, "KEPT", "#b7f7cb", "rgba(74,222,128,0.25)", s) + 3;
-    if (c.later && cx + 40 * s < x + w) chip(ctx, cx, y + 4.5 * s, "LATER", "#ffe6a8", "rgba(245,196,81,0.22)", s);
+    if (c.auto && cx + 40 * s < x + w) cx += chip(ctx, cx, y + 4.5 * s, "AUTO", T.text, alpha(T.gold, 0.35), s) + 3;
+    if (c.locked && cx + 40 * s < x + w) cx += chip(ctx, cx, y + 4.5 * s, "KEPT", T.okText, alpha(T.ok, 0.25), s) + 3;
+    if (c.later && cx + 40 * s < x + w) chip(ctx, cx, y + 4.5 * s, "LATER", T.goldHover, alpha(T.gold, 0.22), s);
     if (c.starred) {
       ctx.fillStyle = C.gold;
       ctx.font = `${Math.round(14 * s)}px Inter, sans-serif`;
@@ -458,7 +487,7 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
   // Outline / selection / hover
   rr(ctx, x, y, w, h, 4);
   ctx.lineWidth = sel ? 2 : 1;
-  ctx.strokeStyle = sel ? "#ffffff" : st.hoverId === c.id ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.6)";
+  ctx.strokeStyle = sel ? T.gold : st.hoverId === c.id ? alpha(T.white, 0.45) : alpha(T.black, 0.6);
   ctx.stroke();
   // Unsafe edge
   if (c.unsafe) {
@@ -500,9 +529,9 @@ function drawLane(ctx: CanvasRenderingContext2D, g: Geo, l: Lane, x: number, w: 
   const yy = l.y;
   const h = l.h;
   rr(ctx, x, yy, w, h, Math.min(3, h / 3));
-  ctx.fillStyle = on ? "#191923" : "#131318";
+  ctx.fillStyle = on ? T.tlClipOn : T.tlClip;
   ctx.fill();
-  ctx.strokeStyle = sel ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.5)";
+  ctx.strokeStyle = sel ? T.gold : alpha(T.black, 0.5);
   ctx.lineWidth = sel ? 1.5 : 1;
   ctx.stroke();
   if (l.t.collapsed || w < 3 || h < 8) return;
@@ -514,9 +543,9 @@ function drawLane(ctx: CanvasRenderingContext2D, g: Geo, l: Lane, x: number, w: 
   ctx.beginPath();
   ctx.rect(x, yy, w, h);
   ctx.clip();
-  ctx.globalAlpha = A * (on ? 0.85 : 0.35);
+  ctx.globalAlpha = A * (on ? 0.9 : 0.6);
   if (wv) {
-    ctx.fillStyle = l.t.colour;
+    ctx.fillStyle = T.textMuted;
     const gain = (m.gains[stream] ?? 1) * Math.pow(10, l.t.volumeDb / 20);
     for (let px = x0; px < x1; px += 2) {
       const a = inMs + (px - xa) * msPerPx;
@@ -526,7 +555,7 @@ function drawLane(ctx: CanvasRenderingContext2D, g: Geo, l: Lane, x: number, w: 
     }
   } else if (sf?.gameSt && sf.gameBase && (role === "game" || role === "mix")) {
     // No waveform yet: the game loudness over its quiet level.
-    ctx.fillStyle = "rgba(255,90,31,0.75)";
+    ctx.fillStyle = alpha(T.labelFight, 0.75);
     const base = yy + h - 3;
     for (let px = x0; px < x1; px += 2) {
       const a = Math.floor((inMs + (px - xa) * msPerPx) / FRAME_MS);
@@ -555,7 +584,7 @@ function drawLane(ctx: CanvasRenderingContext2D, g: Geo, l: Lane, x: number, w: 
     }
   }
   if (sf?.voicePad && (role === "mic" || role === "party") && h >= 14) {
-    ctx.fillStyle = "rgba(34,211,238,0.35)";
+    ctx.fillStyle = alpha(T.labelTalk, 0.35);
     for (let px = x0; px < x1; px += 2) {
       const k = Math.floor((inMs + (px - xa) * msPerPx) / FRAME_MS);
       if (sf.voicePad[k]) ctx.fillRect(px, yy + h - 3, 2, 2);
@@ -611,7 +640,7 @@ function drawAudioClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: 
   rr(ctx, x, l.y, w, h, Math.min(4, h / 3));
   ctx.fillStyle = l.t.colour + "33";
   ctx.fill();
-  ctx.strokeStyle = sel ? "#ffffff" : l.t.colour;
+  ctx.strokeStyle = sel ? T.gold : l.t.colour;
   ctx.lineWidth = sel ? 2 : 1;
   ctx.stroke();
   if (w > 4 && h >= 10 && f && !l.t.collapsed) {
@@ -640,7 +669,7 @@ function drawAudioClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: 
       }
     }
     // Fade ramps
-    ctx.strokeStyle = "rgba(255,255,255,0.8)";
+    ctx.strokeStyle = alpha(T.white, 0.8);
     ctx.lineWidth = 1;
     if (c.fadeInMs > 0) {
       ctx.beginPath();
@@ -668,20 +697,21 @@ function drawAudioClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: 
 
 function drawRuler(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: number) {
   const s = g.scale;
-  ctx.fillStyle = "#101016";
+  ctx.fillStyle = T.tlHeader;
   ctx.fillRect(g.head, 0, g.width - g.head, g.ruler);
   ctx.fillStyle = C.line;
   ctx.fillRect(g.head, g.ruler - 1, g.width - g.head, 1);
-  const step = rulerStep(g.zoom);
+  // A full timecode label is about 8 mono characters wide: keep labels clear of each other at any interface size.
+  const step = rulerStep(g.zoom, Math.max(80, Math.ceil(8 * 0.62 * 11 * s) + 24));
   const t0 = Math.max(0, (g.scrollX / g.zoom) | 0);
   const first = Math.floor(t0 / step) * step;
-  ctx.font = `500 ${Math.round(10 * s)}px "JetBrains Mono", monospace`;
+  ctx.font = `500 ${Math.round(11 * s)}px "JetBrains Mono", monospace`;
   ctx.textBaseline = "middle";
   for (let t = first; ; t += step) {
     const x = g.head + t * g.zoom - g.scrollX;
     if (x > g.width) break;
     if (x < g.head) continue;
-    ctx.fillStyle = "#3a3a48";
+    ctx.fillStyle = T.textFaint;
     ctx.fillRect(x, g.ruler - 9, 1, 8);
     for (let k = 1; k < 4; k++) ctx.fillRect(x + (k * step * g.zoom) / 4, g.ruler - 4, 1, 3);
     ctx.fillStyle = C.dim;
@@ -692,7 +722,7 @@ function drawRuler(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: 
   // End of sequence
   const ex = xOf(g, total);
   if (ex > g.head && ex < g.width) {
-    ctx.fillStyle = "rgba(255,255,255,0.15)";
+    ctx.fillStyle = alpha(T.white, 0.15);
     ctx.fillRect(ex, 0, 1, g.ruler);
   }
   void st;
@@ -700,7 +730,7 @@ function drawRuler(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: 
 
 function drawHeads(ctx: CanvasRenderingContext2D, g: Geo, R: Rows) {
   const s = g.scale;
-  ctx.fillStyle = "#111117";
+  ctx.fillStyle = T.tlHeader;
   ctx.fillRect(0, 0, g.head, g.height);
   ctx.fillStyle = C.line;
   ctx.fillRect(g.head - 1, 0, 1, g.height);
@@ -708,7 +738,7 @@ function drawHeads(ctx: CanvasRenderingContext2D, g: Geo, R: Rows) {
     ctx.fillStyle = color;
     ctx.fillRect(8, y + 4, 3, h - 8);
     ctx.fillStyle = C.text;
-    ctx.font = `700 ${Math.round(12 * s)}px "Big Shoulders Display", Inter, sans-serif`;
+    ctx.font = `700 ${Math.round(12 * s)}px "Chakra Petch", Inter, sans-serif`;
     ctx.textBaseline = "middle";
     ctx.fillText(id, 18, y + h / 2 - (name ? 6 * s : 0));
     if (name) {
@@ -725,7 +755,7 @@ function drawOverview(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, tota
   const y = g.height - g.overview;
   const x0 = g.head;
   const w = g.width - g.head - 4;
-  ctx.fillStyle = "#0b0b0f";
+  ctx.fillStyle = T.bg;
   ctx.fillRect(x0, y, w, g.overview);
   if (!total) return;
   const k = w / total;
@@ -738,7 +768,7 @@ function drawOverview(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, tota
   const fps = g.fps[0] / g.fps[1];
   const vs = ((g.scrollX / g.zoom) * fps) * k;
   const vw = (((g.width - g.head) / g.zoom) * fps) * k;
-  ctx.strokeStyle = "rgba(255,255,255,0.8)";
+  ctx.strokeStyle = alpha(T.white, 0.8);
   ctx.lineWidth = 1;
   ctx.strokeRect(x0 + vs + 0.5, y + 0.5, Math.max(4, Math.min(w, vw)), g.overview - 1);
   ctx.fillStyle = C.orange;

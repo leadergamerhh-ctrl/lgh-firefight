@@ -274,6 +274,60 @@ Each entry gives what changed and why.
       "New project from template", the 2/4/6/8-track UI fixture recordings and their UI tests, the 2-hour
       8+4-track performance run, version 1.2.0. Proven here instead by unit and golden tests for 2/4/6/8 tracks.
 
+39. **Eclipse Slash overhaul (branch `eclipse-slash`; progress in docs/ECLIPSE_SLASH_PROGRESS.md).** A reskin and
+    rename, no feature changes. M1: every colour now lives in `src/theme/` — `tokens.css`/`tokens.ts` (the look:
+    pure black panels, graphite timeline, Corona Gold as the one accent) and `palette.ts` (Hayden's tag, track and
+    marker colours, values unchanged because they are saved in projects and reach Premiere). `scripts/check-tokens.mjs`
+    (part of `npm run lint`) fails on a colour anywhere else in src/ code; tests, golden files and the brand SVG are
+    not checked. `src/theme/tokens.test.ts` keeps the CSS and TS copies equal and checks every text/background pair
+    for WCAG AA (labels and marks 3:1). The old stylesheets keep their variable names, mapped onto the tokens, so no
+    selector changed. Timeline label hues kept, lightness raised to clear 3:1 on graphite (dead air #686A73,
+    unsure #6F7074). Fonts: Chakra Petch (OFL) replaces Big Shoulders Display; the safety test's bundled-font list
+    names it instead (a list update, not a weaker check). Film grain and surface gradients removed (flat look).
+    Input borders use the spec's #2C2C2C hairline (1.5:1 on black), which is below 3:1: inputs are also marked by
+    their label and gold focus ring; raise `--hairline-strong` if that ever needs to change.
+    M2: timeline restyle only (alternating graphite rows, gold in/out wash, eclipse-ring playhead, gold razor
+    slash with a short "shing" sound, both skipped when reduce motion is on) and Lucide icons (ISC, pinned 1.77.0)
+    on the monitor transport; track volume sliders now show only on Large tracks so names stay readable.
+    M3: visible name is Eclipse Slash (window title, intro, start, top bar, About, messages, README). New projects
+    save as `.eclipse`; `.firefight` files still open and save in place (`project::is_project_file`, tested).
+    Deliberate text changes, logged as required: the project-file error messages now say "Eclipse Slash", so
+    `projectfile.test.ts` and three lines of `tests/e2e/update.spec.ts` (update card, install result, "never goes
+    on the internet") match the new wording (same checks); the export default title for an unnamed project
+    is "Eclipse Slash rough cut" and the Callout transcript note says "Eclipse Slash · Callout" (a named project's
+    exports are byte-identical). Not renamed on purpose until M5: product name, exe and installer names, the
+    `studio.lgh.firefight` identifier, updater endpoint and key, and the `LGH Firefight` data folder, so updates
+    and saved settings behave exactly as before. App icons regenerated from the eclipse mark (small variant for
+    16-48 px).
+    M4: screen polish. One icon set (Lucide, `src/ui/Icon.tsx`) replaces the text symbols on the top bar,
+    timeline tools, Callout header, bin view switch and Subclip; icons scale with Interface size. The eclipse ring
+    with its orbiting bead replaces the two remaining spinners. Settings has a left nav with a gold active marker
+    (falls back to top tabs under 900 px). Swipe card: hairline border in the label colour and one soft shadow
+    instead of the glow; intensity drawn as five small bars (the ▮/▯ characters showed as boxes where the font
+    lacks them). Wide dialogs 900 → 1080 px. Ruler labels no longer overlap at 150% interface size (label spacing
+    now follows the label width; unchanged at 100%). Checked at 1366×768 and 1920×1080, 90% and 150%.
+    M5: packaging. productName is now "Eclipse Slash" (Start menu, desktop shortcut, Apps list, installer) and the
+    version 2.0.0 (CI builds 2.0.<run>). Kept on purpose: the `studio.lgh.firefight` identifier (WebView data and
+    localStorage stay put), the updater address, key and releases repo, and the program file name
+    `lgh-firefight.exe` (no `mainBinaryName`; gui-smoke, CI and the portable step use that path, and Windows never
+    shows it). Install transition — path chosen: the NEW folder. Tauri keys the install folder and Apps entry on
+    productName, so 2.0 installs to `%LOCALAPPDATA%\Eclipse Slash`; `src-tauri/windows/hooks.nsh`
+    (NSIS_HOOK_POSTINSTALL) then reads Firefight's uninstall entry and runs its own uninstaller silently, in place,
+    without /DELETEAPPDATA, which closes the old app, removes its files, shortcuts and Apps entry and keeps all data.
+    The updater relaunches `$INSTDIR\lgh-firefight.exe`, i.e. the new folder. The fallback (keeping the old folder
+    name) was not needed. Data: on first launch `migrate.rs` renames `%LOCALAPPDATA%\LGH Firefight` to
+    `LGH Eclipse Slash` (portable: `Firefight data` to `Eclipse Slash data`); if the rename fails (a file in use) it
+    copies everything except the cache and checks each file byte for byte, leaving the old folder as it was; it
+    writes `migration.json` only after success, so it runs once and resumes after a crash. Paths saved by 1.x that
+    point into the old folder are mapped on load (settings, job list). The portable copy is now `Eclipse Slash.exe`
+    and the zip `Eclipse-Slash-<v>-portable-x64.zip`. The installer is published as `Eclipse-Slash_<v>_x64-setup.exe`
+    (CI renames Tauri's "Eclipse Slash_…" because GitHub turns spaces into dots; signing happens after the rename).
+    Test changes, as required: `paths.rs`'s portable test now expects the `Eclipse Slash data` folder (the spec's
+    rename); `scripts/release-manifest.mjs` accepts `Eclipse-Slash_` as well as `Firefight_` (the old release test is
+    unchanged and still passes). New: 8 migration tests, `src/packaging.test.ts` (4), one updater test (Firefight
+    1.1.18 finds and verifies the renamed installer). No automated Windows install test is possible here: the
+    5-minute manual check is docs/ECLIPSE_SLASH_UPDATE_CHECK.md.
+
 ## Blockers (only Hayden can clear these)
 
 - **Premiere check for every track** (PREMIERE_IMPORT_CHECK.md step 3): import an XML from a 4-track recording and

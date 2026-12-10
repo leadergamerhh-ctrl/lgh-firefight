@@ -1,9 +1,10 @@
-//! Firefight: LGH Studios' rough-cut editor. Local only; never modifies a recording.
+//! Eclipse Slash (formerly Firefight): LGH Studios' rough-cut editor. Local only; never modifies a recording.
 pub mod analysis;
 pub mod commands;
 pub mod export;
 pub mod ffmpeg;
 pub mod media;
+pub mod migrate;
 pub mod paths;
 pub mod project;
 pub mod transcribe;
@@ -15,6 +16,11 @@ use tauri::{Emitter, Manager};
 pub fn run() {
     ffmpeg::end_children_with_app();
     let _ = std::fs::create_dir_all(paths::cache_dir());
+    if let Some((from, to, outcome)) = paths::migration() {
+        if !matches!(outcome, migrate::Outcome::Fresh | migrate::Outcome::AlreadyDone) {
+            eprintln!("data folder: {} -> {}: {:?}", from.display(), to.display(), outcome);
+        }
+    }
     let crashed = project::begin_session();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

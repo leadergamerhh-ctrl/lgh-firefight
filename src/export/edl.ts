@@ -3,7 +3,7 @@ import { LABEL_INFO } from "../core/types";
 import { timecode, type Project } from "../edit/model";
 import { events, roleTrack } from "./common";
 
-export function toEdl(p: Project, title = p.name || "Firefight rough cut"): string {
+export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut"): string {
   const ev = events(p);
   const lines = [`TITLE: ${title.replace(/[^\x20-\x7e]/g, "").slice(0, 70)}`, "FCM: NON-DROP FRAME", ""];
   let n = 0;

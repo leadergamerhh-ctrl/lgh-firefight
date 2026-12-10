@@ -14,6 +14,8 @@ import { openCallout, useCallout, wordIndex } from "../state/callout";
 import { caption, wordsOfClip } from "../callout/core";
 import { prettyKey } from "../state/keys";
 import { CalloutPanel } from "./callout/CalloutPanel";
+import { Zap } from "lucide-react";
+import { Ic } from "./Icon";
 
 export function Inspector() {
   const h = useApp((s) => s.h);
@@ -109,7 +111,7 @@ function ClipInfo({ p, c }: { p: Project; c: Clip }) {
         <span className="label-pill big" style={{ background: info.color }}>
           {info.glyph} {info.name}
         </span>
-        {c.reaction ? <span className="chip" style={{ color: "var(--gold)", borderColor: "rgba(245,196,81,.5)" }}>★ REACTION</span> : null}
+        {c.reaction ? <span className="chip" style={{ color: "var(--gold)", borderColor: "color-mix(in srgb, var(--gold) 50%, transparent)" }}>★ REACTION</span> : null}
         {c.auto ? <span className="chip auto">AUTO</span> : null}
         {c.locked ? <span className="chip ok">KEPT</span> : null}
         {c.later ? <span className="chip">LATER</span> : null}
@@ -286,7 +288,7 @@ function Suggestions({ p }: { p: Project }) {
     return (
       <div className="empty">
         <h3>Suggestions show up here</h3>
-        <p>Once a recording is analysed, Firefight suggests what to cut (hatched red on the timeline). It never cuts a fight, and nothing happens until you say so.</p>
+        <p>Once a recording is analysed, Eclipse Slash suggests what to cut (hatched red on the timeline). It never cuts a fight, and nothing happens until you say so.</p>
       </div>
     );
   return (
@@ -308,7 +310,7 @@ function Suggestions({ p }: { p: Project }) {
         </button>
       </div>
       <button className="btn primary wide" onClick={() => run("autoRoughCut")} data-testid="auto-rough-cut" disabled={!plan.cut.length && !plan.keep.length}>
-        ⚡ Auto rough cut…
+        <Ic i={Zap} /> Auto rough cut…
       </button>
       <p className="hint">Keeps fights, talk and reactions; cuts downtime and dead air. One step to undo. Your own decisions stay.</p>
 

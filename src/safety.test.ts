@@ -47,7 +47,7 @@ describe("no network at runtime", () => {
   });
   it("fonts are bundled (no CDN), and the styles load nothing remote", () => {
     const main = readFileSync("src/main.tsx", "utf8");
-    for (const f of ["@fontsource/big-shoulders-display", "@fontsource/inter", "@fontsource/jetbrains-mono"]) expect(main).toContain(f);
+    for (const f of ["@fontsource/chakra-petch", "@fontsource/inter", "@fontsource/jetbrains-mono"]) expect(main).toContain(f);
     for (const { p, text } of SRC.filter((x) => x.p.endsWith(".css"))) {
       expect(text, p).not.toMatch(/@import\s+url\(\s*["']?https?:/);
       for (const m of text.matchAll(/url\(([^)]*)\)/g)) expect(m[1], p).toMatch(/^["']?(data:|#|\.|\/)/);

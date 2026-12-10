@@ -1,4 +1,5 @@
 /** Program monitor (the timeline, A/B decks) and Source monitor (one recording, with its own in/out). */
+import { FastForward, Pause, Play, Rewind, Scissors, SkipBack, SkipForward, StepBack, StepForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LABEL_INFO } from "../core/types";
 import { f2ms, fpsValue, ms2f, timecode } from "../edit/model";
@@ -8,6 +9,8 @@ import { makeSubclip } from "./Bin";
 import { clipAt, run } from "./commands";
 import * as engine from "./playback/engine";
 import { videoUrl } from "./playback/sources";
+import { Ic } from "./Icon";
+import { Logo } from "./Logo";
 
 export function Viewer() {
   const monitor = useApp((s) => s.monitor);
@@ -95,7 +98,7 @@ function Program() {
         {!c ? <div className="screen-msg dim">{p.seq.items.length ? "Gap" : "Add a recording to start"}</div> : null}
         {waiting ? (
           <div className="screen-msg">
-            <div className="spinner" aria-hidden />
+            <Logo size={36} busy />
             <div>{rt?.view?.offline ? "This recording is offline. Relink it from the bin." : "Getting this recording ready to play…"}</div>
             <div className="faint">You can keep editing: the timeline already works.</div>
           </div>
@@ -115,6 +118,9 @@ function Program() {
   );
 }
 
+/** Transport icons: one 1.5 px line set (Lucide), 16 px. */
+const IC = { size: 16, strokeWidth: 1.5, "aria-hidden": true } as const;
+
 function Transport({ frame, playing, rate, fps }: { frame: number; playing: boolean; rate: number; fps: [number, number]; total?: number }) {
   const inF = useApp((s) => s.inF);
   const outF = useApp((s) => s.outF);
@@ -125,25 +131,25 @@ function Transport({ frame, playing, rate, fps }: { frame: number; playing: bool
       </span>
       <div className="row transport-btns">
         <button className="btn ghost icon-btn" onClick={() => run("prevEdit")} title="Previous edit (↑)" aria-label="Previous edit">
-          ⏮
+          <SkipBack {...IC} />
         </button>
         <button className="btn ghost icon-btn" onClick={() => run("frameBack")} title="Back one frame (←)" aria-label="Back one frame">
-          ◂
+          <StepBack {...IC} />
         </button>
         <button className="btn ghost icon-btn" onClick={() => run("reverse")} title="Play backwards (J)" aria-label="Play backwards">
-          ◀◀
+          <Rewind {...IC} />
         </button>
         <button className="btn primary play" onClick={() => run("play")} title="Play / pause (Space)" aria-label={playing ? "Pause" : "Play"} data-testid="play">
-          {playing ? "❚❚" : "▶"}
+          {playing ? <Pause {...IC} fill="currentColor" /> : <Play {...IC} fill="currentColor" />}
         </button>
         <button className="btn ghost icon-btn" onClick={() => run("forward")} title="Play forwards (L)" aria-label="Play forwards">
-          ▶▶
+          <FastForward {...IC} />
         </button>
         <button className="btn ghost icon-btn" onClick={() => run("frameFwd")} title="Forward one frame (→)" aria-label="Forward one frame">
-          ▸
+          <StepForward {...IC} />
         </button>
         <button className="btn ghost icon-btn" onClick={() => run("nextEdit")} title="Next edit (↓)" aria-label="Next edit">
-          ⏭
+          <SkipForward {...IC} />
         </button>
       </div>
       <span className="row" style={{ gap: 6 }}>
@@ -240,13 +246,13 @@ function Source() {
         <span className="tc mono">{timecode(src.frame, fps)}</span>
         <div className="row transport-btns">
           <button className="btn ghost icon-btn" onClick={() => setFrame(src.frame - 1)} aria-label="Back one frame">
-            ◂
+            <StepBack {...IC} />
           </button>
           <button className="btn primary play" onClick={() => window.dispatchEvent(new CustomEvent("ff-source", { detail: "toggle" }))} aria-label={playing ? "Pause" : "Play"}>
-            {playing ? "❚❚" : "▶"}
+            {playing ? <Pause {...IC} fill="currentColor" /> : <Play {...IC} fill="currentColor" />}
           </button>
           <button className="btn ghost icon-btn" onClick={() => setFrame(src.frame + 1)} aria-label="Forward one frame">
-            ▸
+            <StepForward {...IC} />
           </button>
         </div>
         <span className="row" style={{ gap: 6 }}>
@@ -263,7 +269,7 @@ function Source() {
             Overwrite <kbd>.</kbd>
           </button>
           <button className="btn small ghost" onClick={makeSubclip} title="Keep this in/out range as a subclip (goes into the open bin)" data-testid="make-subclip">
-            ✂ Subclip
+            <Ic i={Scissors} /> Subclip
           </button>
         </span>
       </div>

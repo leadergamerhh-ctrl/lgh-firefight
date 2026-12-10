@@ -167,7 +167,7 @@ impl Queue {
         });
         if let Some(p) = &q.persist {
             if let Ok(s) = std::fs::read_to_string(p) {
-                if let Ok(jobs) = serde_json::from_str::<Vec<Job>>(&s) {
+                if let Ok(jobs) = serde_json::from_str::<Vec<Job>>(&crate::paths::map_moved_paths(&s)) {
                     let mut st = q.st.lock();
                     for mut j in jobs {
                         if matches!(j.status, Status::Running | Status::Held(_)) {

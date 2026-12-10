@@ -1,6 +1,6 @@
 [package]
 name = "lgh-firefight"
-version = "1.1.0"
+version = "2.0.0"
 description = "LGH Studios Firefight: rough-cut editor for FPS gameplay"
 edition = "2021"
 publish = false

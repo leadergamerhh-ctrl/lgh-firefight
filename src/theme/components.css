@@ -1,0 +1,477 @@
+/* Eclipse Slash — shared components. Loaded after the screen stylesheets, so every screen inherits this look:
+   pure black panels, 1 px hairlines, compact editor density, Corona Gold as the single accent. Flat surfaces; the
+   only shadow is --shadow-float on floating things. Every control has hover / pressed / focus / disabled states. */
+
+body {
+  font: 400 calc(13px * var(--scale)) / 1.4 var(--font-ui);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+  background: var(--bg);
+}
+::selection {
+  background: color-mix(in srgb, var(--gold) 35%, transparent);
+  color: var(--text);
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--black), 0 0 0 5px var(--gold-glow);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--hairline-strong);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-faint);
+}
+.mono,
+.kbd {
+  font-family: var(--font-mono);
+}
+.display {
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  height: calc(28px * var(--scale));
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline-strong);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-weight: 500;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--text-faint);
+}
+.btn:active {
+  transform: scale(0.98);
+  background: var(--surface-active);
+}
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.btn.primary {
+  min-height: calc(32px * var(--scale));
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--on-gold);
+  font-weight: 600;
+  box-shadow: none;
+}
+.btn.primary:hover {
+  background: var(--gold-hover);
+  border-color: var(--gold-hover);
+  box-shadow: 0 0 14px -2px var(--gold-glow);
+}
+.btn.primary:active {
+  background: var(--gold-pressed);
+  border-color: var(--gold-pressed);
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+.btn.ghost:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.btn.danger {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+.btn.danger:hover {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.btn.small {
+  height: calc(24px * var(--scale));
+  min-height: 0;
+}
+.btn.on,
+.btn[aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+}
+.icon-btn {
+  width: calc(28px * var(--scale));
+  height: calc(28px * var(--scale));
+}
+
+/* ---------- inputs ---------- */
+input[type="text"],
+input[type="number"],
+input[type="search"],
+input:not([type]),
+select,
+textarea {
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+input[type="text"]:hover,
+input[type="number"]:hover,
+input[type="search"]:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--text-faint);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--gold);
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.4;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+}
+input[type="range"],
+input[type="checkbox"],
+input[type="radio"],
+progress {
+  accent-color: var(--gold);
+}
+
+/* ---------- chips, pills, tags ---------- */
+.chip {
+  border-radius: var(--radius-sm);
+  border-color: var(--hairline-strong);
+  color: var(--text-muted);
+  font-size: calc(11px * var(--scale));
+  letter-spacing: 0.04em;
+}
+.chip.ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 50%, transparent);
+}
+.chip.busy {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+}
+.chip.bad {
+  color: var(--danger-text);
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+}
+.kbd {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline-strong);
+  background: var(--panel-raised);
+  color: var(--text-muted);
+}
+
+/* ---------- shell ---------- */
+.topbar {
+  background: var(--bg);
+  border-bottom: 1px solid var(--hairline);
+}
+.topbar .brand {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- panels (Premiere / Resolve grammar) ---------- */
+.panel {
+  background: var(--bg);
+  position: relative;
+}
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: transparent;
+  pointer-events: none;
+  z-index: 3;
+  transition: background var(--dur-base) var(--ease-out);
+}
+.panel:focus-within::before {
+  background: var(--gold);
+}
+.panel-head {
+  height: calc(28px * var(--scale));
+  background: var(--panel-raised);
+  border-bottom: 1px solid var(--hairline);
+}
+.panel-head h2 {
+  font: 600 calc(11px * var(--scale)) var(--font-display);
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+.panel:focus-within .panel-head h2 {
+  color: var(--text);
+}
+.splitter {
+  background: var(--hairline);
+  position: relative;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+.splitter:hover,
+.splitter.drag {
+  background: var(--gold);
+}
+
+/* ---------- tabs ---------- */
+.tab {
+  border-radius: 0;
+  border: 0;
+  color: var(--text-muted);
+  box-shadow: inset 0 -1px 0 transparent;
+}
+.tab:hover {
+  color: var(--text);
+  background: transparent;
+}
+.tab.on,
+.tab[aria-selected="true"] {
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  box-shadow: inset 0 -2px 0 var(--gold);
+}
+
+/* ---------- menus ---------- */
+.menu {
+  background: var(--panel-raised);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+}
+.menu-item {
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--surface-hover);
+  color: var(--gold);
+  outline: none;
+  box-shadow: none;
+}
+.menu-sep {
+  background: var(--hairline);
+}
+
+/* ---------- dialogs ---------- */
+.scrim {
+  background: var(--scrim);
+  backdrop-filter: none;
+}
+.dialog {
+  background: var(--panel-raised);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  animation: pop var(--dur-slow) var(--ease-out);
+}
+.dialog header {
+  border-bottom: 1px solid var(--hairline);
+}
+.dialog header h2 {
+  font: 600 calc(14px * var(--scale)) var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dialog footer {
+  border-top: 1px solid var(--hairline);
+}
+
+/* ---------- toasts ---------- */
+.toast {
+  background: var(--panel-raised);
+  border: 1px solid var(--hairline-strong);
+  border-left: 2px solid var(--text-muted);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+}
+.toast.good {
+  border-left-color: var(--ok);
+}
+.toast.warn {
+  border-left-color: var(--gold);
+}
+.toast.bad {
+  border-left-color: var(--danger);
+}
+
+/* ---------- empty states: faint eclipse ring watermark ---------- */
+.empty {
+  position: relative;
+}
+.empty::before {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gold) 22%, transparent), 0 0 18px -4px color-mix(in srgb, var(--gold) 18%, transparent);
+}
+.empty h3 {
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+/* ---------- busy state: the eclipse ring with an orbiting bead ---------- */
+.eclipse-busy {
+  display: inline-block;
+  position: relative;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+  vertical-align: -0.15em;
+}
+.eclipse-busy::after {
+  content: "";
+  position: absolute;
+  top: -1.5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: 0 0 6px 1px var(--gold-glow);
+  transform-origin: 2px calc(0.5em + 1.5px);
+  animation: eclipse-orbit 1s linear infinite;
+}
+@keyframes eclipse-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+:root[data-motion="reduce"] .eclipse-busy::after {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eclipse-busy::after {
+    animation: none;
+  }
+}
+
+/* ---------- the logo mark ---------- */
+.eclipse-mark {
+  flex: none;
+  overflow: visible;
+}
+.eclipse-mark .bead {
+  transform-origin: 32px 32px;
+  transform-box: view-box;
+}
+.eclipse-mark.orbit .bead {
+  animation: eclipse-orbit 1.4s linear infinite;
+}
+:root[data-motion="reduce"] .eclipse-mark.orbit .bead {
+  animation: none;
+}
+
+/* ---------- About (Settings → Updates) ---------- */
+.about {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+.about-ver {
+  margin: 6px 0 2px;
+  color: var(--gold);
+}
+
+/* ---------- Settings: left nav with a gold active indicator (§6.6) ---------- */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.settings-nav.tabs {
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 0 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--hairline);
+  position: sticky;
+  top: 0;
+}
+.settings-nav .tab {
+  position: relative;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 0;
+}
+.settings-nav .tab.on {
+  color: var(--gold);
+  background: var(--panel-raised);
+  border-color: transparent;
+  box-shadow: none;
+}
+.settings-nav .tab.on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--gold);
+}
+.settings-pane {
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-nav.tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--hairline);
+    position: static;
+  }
+  .settings-nav .tab.on::before {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    width: auto;
+    height: 2px;
+  }
+}
+
+/* Icons follow the interface size (16 px at 100%). */
+.ic {
+  width: calc(16px * var(--scale));
+  height: calc(16px * var(--scale));
+  flex: none;
+}

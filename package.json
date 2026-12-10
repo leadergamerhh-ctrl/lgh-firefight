@@ -1,7 +1,7 @@
 {
   "name": "lgh-firefight",
   "private": true,
-  "version": "1.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,18 +10,19 @@
     "build:mock": "vite build --mode mock --outDir dist-mock",
     "build:web": "vite build --mode web --outDir dist-web",
     "typecheck": "tsc --noEmit -p .",
-    "lint": "eslint src",
+    "lint": "eslint src && node scripts/check-tokens.mjs",
     "format": "prettier --write src",
     "test": "vitest run",
     "test:truth": "cross-env FF_TRUTH=1 vitest run",
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource/big-shoulders-display": "5.2.5",
+    "@fontsource/chakra-petch": "5.2.6",
     "@fontsource/inter": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-dialog": "2.9.0",
+    "lucide-react": "1.77.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "zustand": "5.1.0"

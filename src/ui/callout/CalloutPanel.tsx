@@ -15,6 +15,9 @@ import { openDialog, toast, useApp } from "../../state/store";
 import * as C from "../../state/callout";
 import { CleanupSheet } from "./CleanupSheet";
 import { SearchBar } from "./SearchBar";
+import { ArrowLeftRight, Search, Sparkles } from "lucide-react";
+import { Ic } from "../Icon";
+import { Logo } from "../Logo";
 
 const NO_EDITS: Record<string, string> = {};
 
@@ -113,20 +116,20 @@ function Header({ p, words }: { p: Project; words: number }) {
       {words ? (
       <div className="row">
         <button className="btn small ghost" onClick={() => C.useCallout.setState((s) => ({ search: { ...s.search, open: !s.search.open } }))} title="Find words (Ctrl+F)" data-testid="callout-find">
-          ⌕ Find
+          <Ic i={Search} /> Find
         </button>
         <span className="grow" />
         <button className="btn small" onClick={() => swipeThis(sel)} title="Swipe review the clips you're reading" data-testid="callout-swipe">
-          ⇆ Swipe this
+          <Ic i={ArrowLeftRight} /> Swipe this
         </button>
         <button className="btn small primary" onClick={() => C.openCleanup()} title="Clean up pauses and fillers (Ctrl+Shift+C)" data-testid="callout-cleanup">
-          ✧ Clean up
+          <Ic i={Sparkles} /> Clean up
         </button>
       </div>
       ) : null}
       {live.map((j) => (
         <div key={j.id} className="callout-job" data-testid="callout-job">
-          <span className="spinner tiny" aria-hidden />
+          <Logo size={14} busy />
           <span>
             Writing down the words of {p.media.find((m) => m.key === j.key)?.name ?? "a recording"}
             {j.status.state === "held" ? ` · ${j.status.detail}` : j.status.state === "paused" ? " · paused" : ` · ${Math.round(j.progress * 100)}%`}
@@ -518,10 +521,10 @@ function Empty() {
   let body = "Callout listens to your Mic and Party tracks after each recording is analysed, on this PC, and writes down every word. Delete words to cut them; Clean up removes pauses and ums in one step.";
   if (!info?.speech) {
     title = "Callout needs the desktop app";
-    body = "Speech-to-text runs on Firefight for Windows' own bundled engine, offline. The browser edition can still cut, swipe and export, but it can't write down words.";
+    body = "Speech-to-text runs on Eclipse Slash for Windows' own bundled engine, offline. The browser edition can still cut, swipe and export, but it can't write down words.";
   } else if (!info.speech.engineOk || (!info.speech.accurateOk && !info.speech.fastOk)) {
     title = "Speech model missing";
-    body = "Speech model missing, reinstall Firefight. Everything else keeps working.";
+    body = "Speech model missing, reinstall Eclipse Slash. Everything else keeps working.";
   } else if (!media) body = "Add a recording and Callout writes down what you say, offline, while you edit.";
   else if (jobs) title = "Listening…";
   else if (anyWords) {

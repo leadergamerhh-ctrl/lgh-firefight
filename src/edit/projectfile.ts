@@ -80,11 +80,11 @@ export function parseProject(text: string): Project {
   try {
     raw = JSON.parse(text) as Record<string, unknown>;
   } catch {
-    throw new ProjectError("This file isn't a Firefight project (it isn't readable JSON).");
+    throw new ProjectError("This file isn't an Eclipse Slash project (it isn't readable JSON).");
   }
-  if (raw.format !== FORMAT) throw new ProjectError("This file isn't a Firefight project.");
+  if (raw.format !== FORMAT) throw new ProjectError("This file isn't an Eclipse Slash project.");
   let v = Number(raw.version) || 1;
-  if (v > VERSION) throw new ProjectError(`This project was saved by a newer Firefight (format ${v}). Update Firefight to open it.`);
+  if (v > VERSION) throw new ProjectError(`This project was saved by a newer Eclipse Slash (format ${v}). Update Eclipse Slash to open it.`);
   while (v < VERSION) {
     raw = MIGRATIONS[v]!(raw);
     v++;

@@ -3,6 +3,7 @@
  * switches, a quiet change). Hayden's own ("free") tracks can be added, duplicated and deleted; a recording's
  * tracks can be renamed, recoloured, moved and switched off, but not deleted (their audio would be lost).
  */
+import { NEUTRAL } from "../theme/palette";
 import { uid, type AudioClip, type Project, type TimelineTrack } from "../edit/model";
 import { FREE_TEMPLATES, newTrack, tracksOf, withTracks } from "./trackTable";
 
@@ -30,7 +31,7 @@ export function uniqueName(tracks: TimelineTrack[], name: string): string {
 /** Adds one of Hayden's own tracks (from a template, or "Extra") at `at` (default: the end). Returns its id too. */
 export function addTrack(p: Project, template: string = "Extra", at?: number, colour?: string): { p: Project; id: string } {
   const tr = tracksOf(p);
-  const tpl = FREE_TEMPLATES.find((t) => t.name === template) ?? { name: template, colour: colour ?? "#9a98a8" };
+  const tpl = FREE_TEMPLATES.find((t) => t.name === template) ?? { name: template, colour: colour ?? NEUTRAL };
   const t = newTrack("free", uniqueName(tr, tpl.name), colour ?? tpl.colour);
   const i = at === undefined ? tr.length : Math.max(0, Math.min(tr.length, at));
   return { p: withTracks(p, [...tr.slice(0, i), t, ...tr.slice(i)]), id: t.id };

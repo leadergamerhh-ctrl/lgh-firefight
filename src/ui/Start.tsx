@@ -1,4 +1,5 @@
 /** Start screen: New, Open, Recent, and Restore when there's unsaved work from last time. */
+import { Wordmark } from "./Wordmark";
 import { useEffect, useState } from "react";
 import { backend } from "../backend";
 import { importDialog, newProjectAction, openDialog, openProjectAt, openProjectDialog, restoreFrom, saveSettings, useApp } from "../state/store";
@@ -23,22 +24,17 @@ export function Start() {
   return (
     <div className="start" data-testid="start">
       <div className="start-bg" aria-hidden>
-        <div className="storm" />
-        <div className="embers">
-          {Array.from({ length: 18 }, (_, i) => (
-            <i key={i} style={{ left: `${(i * 53) % 100}%`, animationDelay: `${(i * 0.37) % 6}s`, animationDuration: `${6 + ((i * 7) % 5)}s` }} />
-          ))}
-        </div>
+        <div className="start-ring" />
       </div>
       <div className="start-card">
         <div className="start-brand">
-          <Logo size={72} />
+          <Logo size={64} />
           <div>
-            <h1 className="display">FIREFIGHT</h1>
-            <div className="dim small-caps">LGH Studios · rough-cut editor</div>
+            <h1 className="sr-only">Eclipse Slash</h1>
+            <Wordmark size="md" sub="LGH STUDIOS · ROUGH-CUT EDITOR" />
           </div>
         </div>
-        <p className="start-lead">Drop in a session. Firefight finds the fights, the talk and the dead air, and suggests a rough cut. You decide what goes.</p>
+        <p className="start-lead">Drop in a session. Eclipse Slash finds the fights, the talk and the dead air, and suggests a rough cut. You decide what goes.</p>
         <div className="start-actions">
           <button className="btn primary big" onClick={newProjectAction} data-testid="new-project" data-autofocus>
             New project
@@ -81,7 +77,7 @@ export function Start() {
             <div className="recent-cards">
               {recent.map((r, i) => {
                 const info = infos?.[r];
-                const name = info?.name || r.split(/[\\/]/).pop()!.replace(/\.firefight$/i, "");
+                const name = info?.name || r.split(/[\\/]/).pop()!.replace(/\.(eclipse|firefight)$/i, "");
                 const missing = exists[i] === false;
                 return (
                   <div key={r} className={`recent-card ${missing ? "missing" : ""}`} data-testid="recent-card">
@@ -125,7 +121,7 @@ export function Start() {
           </button>
           <span className="mono">{info?.version ?? ""}</span>
         </div>
-        {info && !info.ffmpegOk ? <div className="warnbox">FFmpeg couldn't start, so recordings can't be read. Reinstalling Firefight usually fixes this.</div> : null}
+        {info && !info.ffmpegOk ? <div className="warnbox">FFmpeg couldn't start, so recordings can't be read. Reinstalling Eclipse Slash usually fixes this.</div> : null}
       </div>
     </div>
   );

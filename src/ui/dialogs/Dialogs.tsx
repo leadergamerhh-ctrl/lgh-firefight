@@ -122,7 +122,7 @@ export function Dialogs() {
           }
         >
           <p className="lead">{d.from}</p>
-          <p className="dim">Firefight kept your last changes. Restore them now? (Your saved project file hasn't been touched either way.)</p>
+          <p className="dim">Eclipse Slash kept your last changes. Restore them now? (Your saved project file hasn't been touched either way.)</p>
         </Modal>
       );
     case "backups":
@@ -194,7 +194,7 @@ function FightCut({ ids, ripple, range, words }: { ids: string[]; ripple: boolea
       }
     >
       <p className="lead">
-        {words ? (fights === 1 ? "These words are inside a fight." : `These words run through ${fights} fights.`) : fights === 1 ? "This clip is a fight." : `${fights} of these clips are fights.`} Fights are protected: Firefight never cuts them on its own.
+        {words ? (fights === 1 ? "These words are inside a fight." : `These words run through ${fights} fights.`) : fights === 1 ? "This clip is a fight." : `${fights} of these clips are fights.`} Fights are protected: Eclipse Slash never cuts them on its own.
       </p>
       <p className="dim">You can still cut it. It goes to the Cut pile (restore it any time) and it's written in the project log.</p>
     </Modal>
@@ -340,7 +340,7 @@ function Calibrate({ mediaKey }: { mediaKey: string }) {
         </>
       }
     >
-      <p className="dim">Pick a real fight and a stretch of quiet play from {m.name}. Firefight measures both and sets the fight threshold halfway between them.</p>
+      <p className="dim">Pick a real fight and a stretch of quiet play from {m.name}. Eclipse Slash measures both and sets the fight threshold halfway between them.</p>
       <label className="setting">
         <span>A real fight</span>
         <select value={f} onChange={(e) => setF(e.target.value)}>
@@ -416,14 +416,14 @@ function Relink({ mediaKey }: { mediaKey: string }) {
         <>
           <p className="lead">Pick {m.name} again to keep working with it.</p>
           <p className="dim">
-            Browsers forget which files a page may read when it reloads. Your edits and its analysis are kept. Firefight checks the file's content, so the wrong recording can't be linked by mistake. Tip: pick all of this project's recordings at once and every one is reconnected.
+            Browsers forget which files a page may read when it reloads. Your edits and its analysis are kept. Eclipse Slash checks the file's content, so the wrong recording can't be linked by mistake. Tip: pick all of this project's recordings at once and every one is reconnected.
           </p>
         </>
       ) : (
         <>
-          <p className="lead">Firefight can't find {m.name}.</p>
+          <p className="lead">Eclipse Slash can't find {m.name}.</p>
           <p className="dim">
-            It was at <span className="mono">{m.path}</span>. If you moved or renamed it, point Firefight at it. It checks the file's content so the wrong recording can't be linked by mistake. Your edits are safe meanwhile.
+            It was at <span className="mono">{m.path}</span>. If you moved or renamed it, point Eclipse Slash at it. It checks the file's content so the wrong recording can't be linked by mistake. Your edits are safe meanwhile.
           </p>
         </>
       )}
@@ -437,7 +437,7 @@ function Backups() {
   useMemo(() => void backend.backupsList(path).then(setList).catch(() => setList([])), [path]);
   return (
     <Modal title="Backups" onClose={closeDialog} testId="backups-dialog">
-      <p className="dim">Firefight keeps the last 20 versions of each project (about one a minute while you work). Opening one never changes your project file until you save.</p>
+      <p className="dim">Eclipse Slash keeps the last 20 versions of each project (about one a minute while you work). Opening one never changes your project file until you save.</p>
       {!list ? <p className="faint">Reading…</p> : !list.length ? <p className="faint">No backups yet.</p> : null}
       <div className="col" style={{ gap: 4 }}>
         {list?.map((b) => (

@@ -47,12 +47,12 @@ export async function checkForUpdates(manual = false): Promise<UpdateInfo | null
   try {
     info = await backend.updateCheck();
   } catch (e) {
-    info = { status: "failed", reason: "Couldn't check for updates. Firefight works the same without it.", detail: String(e) };
+    info = { status: "failed", reason: "Couldn't check for updates. Eclipse Slash works the same without it.", detail: String(e) };
   }
   const skipped = info.status === "available" && !manual && updateSettings().skip === info.version;
   uset({ phase: "idle", info, offer: info.status === "available" && !skipped, notesOpen: false });
   if (info.status !== "unsupported") setUpdateSettings({ lastCheck: Date.now() });
-  if (manual && info.status === "latest") toast(`Firefight ${info.current} is the newest version.`, "good");
+  if (manual && info.status === "latest") toast(`Eclipse Slash ${info.current} is the newest version.`, "good");
   return info;
 }
 

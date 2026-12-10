@@ -106,7 +106,7 @@ export function mockBackend(): Backend {
   return {
     kind: "mock",
     async appInfo() {
-      return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows", ...(g.speech ? { speech: { engineOk: true, accurateOk: true, fastOk: true } } : {}) };
+      return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows", ...(g.speech ? { speech: { engineOk: true, accurateOk: true, fastOk: true } } : {}) };
     },
     async importMedia(paths) {
       const fx = await all();
@@ -159,7 +159,7 @@ export function mockBackend(): Backend {
     async setPlaying() {},
     async setOpenKeys() {},
     async cacheStats() {
-      return { bytes: 1.2e9, entries: views.size, free: 220e9, capBytes: (g.settings.cacheCapGb ?? 50) * 2 ** 30, dir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\cache" };
+      return { bytes: 1.2e9, entries: views.size, free: 220e9, capBytes: (g.settings.cacheCapGb ?? 50) * 2 ** 30, dir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache" };
     },
     async cacheClear() {
       return 0;
@@ -178,7 +178,7 @@ export function mockBackend(): Backend {
       return paths.map((p) => !!fx[p] || !!g.files[p]);
     },
     async projectSave(path, json) {
-      if (!path.toLowerCase().endsWith(".firefight")) throw new Error("Projects are saved as .firefight files.");
+      if (!/\.(eclipse|firefight)$/i.test(path)) throw new Error("Projects are saved as .eclipse files.");
       g.files[path] = json;
     },
     async projectOpen(path) {
@@ -233,16 +233,16 @@ export function mockBackend(): Backend {
       return "E:\\VIDEO DIRECTOR\\Recordings";
     },
     async pickProject() {
-      return Object.keys(g.files).find((f) => f.endsWith(".firefight")) ?? null;
+      return Object.keys(g.files).find((f) => /\.(eclipse|firefight)$/.test(f)) ?? null;
     },
     async saveAs(o) {
-      return g.savePath !== undefined ? g.savePath : `E:\\VIDEO DIRECTOR\\Exports\\${o.defaultPath ?? "Firefight"}`;
+      return g.savePath !== undefined ? g.savePath : `E:\\VIDEO DIRECTOR\\Exports\\${o.defaultPath ?? "Eclipse Slash"}`;
     },
     async setTitle(t) {
       document.title = t;
     },
     async transcribeStart(key, params) {
-      if (!g.speech) throw new Error("Speech model missing, reinstall Firefight");
+      if (!g.speech) throw new Error("Speech model missing, reinstall Eclipse Slash");
       if (!params.tracks.length) throw new Error("No voice tracks to transcribe.");
       asked.set(key, params);
       return push("transcribe", key, `Words: ${views.get(key)?.name ?? key}`);
@@ -266,7 +266,7 @@ export function mockBackend(): Backend {
     },
     async updateInstall(onProgress) {
       const u = g.update;
-      if (!u || u.status !== "available" || !u.canInstall) throw new Error("This copy of Firefight can't update itself.");
+      if (!u || u.status !== "available" || !u.canInstall) throw new Error("This copy of Eclipse Slash can't update itself.");
       const total = 300 * 2 ** 20;
       for (let got = 0; got <= total; got += total / 10) {
         await new Promise((r) => setTimeout(r, 40));

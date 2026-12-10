@@ -1,27 +1,65 @@
-//! Where Firefight keeps its own files. Nothing here ever points into a footage folder.
+//! Where Eclipse Slash keeps its own files. Nothing here ever points into a footage folder.
 //!
-//! Windows: %LOCALAPPDATA%\LGH Firefight\{cache,backups,recovery,settings.json}. Elsewhere the platform's local data
-//! dir. `FIREFIGHT_HOME` overrides the root (tests and the CLI use a temporary folder).
+//! Windows: %LOCALAPPDATA%\LGH Eclipse Slash\{cache,backups,recovery,settings.json}. Elsewhere the platform's local
+//! data dir. `FIREFIGHT_HOME` overrides the root (tests and the CLI use a temporary folder; the variable keeps its
+//! old name because it is internal).
 //!
-//! Portable copy: when a file named `portable` sits next to Firefight.exe, everything lives in a `Firefight data`
+//! Portable copy: when a file named `portable` sits next to the exe, everything lives in an `Eclipse Slash data`
 //! folder beside the exe instead (so the whole app can run from a USB stick or another drive).
+//!
+//! The first launch after Firefight 1.x moves `LGH Firefight` (or `Firefight data`) to the new name: see migrate.rs.
+use crate::migrate::{self, Outcome};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
+/// The data folder, decided once per run (after the one-time move from Firefight's folder).
 pub fn root() -> PathBuf {
     if let Ok(p) = std::env::var("FIREFIGHT_HOME") {
         return PathBuf::from(p);
     }
+    ROOT.get_or_init(|| {
+        let (old, new) = data_dirs();
+        let outcome = migrate::migrate(&old, &new);
+        let use_old = matches!(outcome, Outcome::Failed(_)) && old.is_dir();
+        let _ = MOVED.set((old.clone(), new.clone(), outcome));
+        if use_old {
+            old
+        } else {
+            new
+        }
+    })
+    .clone()
+}
+static ROOT: OnceLock<PathBuf> = OnceLock::new();
+static MOVED: OnceLock<(PathBuf, PathBuf, Outcome)> = OnceLock::new();
+
+/// (Firefight's old folder, the new folder) for this install or portable copy.
+fn data_dirs() -> (PathBuf, PathBuf) {
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
         if let Some(r) = portable_root(&dir) {
-            return r;
+            return (dir.join(migrate::OLD_PORTABLE_DIR), r);
         }
     }
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("LGH Firefight")
+    let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    (base.join(migrate::OLD_DIR), base.join(migrate::NEW_DIR))
+}
+
+/// What the first launch did with Firefight's data folder (for the log and Settings → Storage).
+pub fn migration() -> Option<&'static (PathBuf, PathBuf, Outcome)> {
+    MOVED.get()
+}
+
+/// Maps paths inside Firefight's old data folder (stored in settings by 1.x) to the folder in use now.
+pub fn map_moved_paths(text: &str) -> String {
+    match MOVED.get() {
+        Some((old, new, Outcome::Renamed | Outcome::Copied { .. } | Outcome::AlreadyDone)) => migrate::map_old_paths(text, old, new),
+        _ => text.to_string(),
+    }
 }
 
 /// The data folder for a portable copy whose exe is in `exe_dir`, if it has the `portable` marker file.
 pub fn portable_root(exe_dir: &Path) -> Option<PathBuf> {
-    exe_dir.join("portable").is_file().then(|| exe_dir.join("Firefight data"))
+    exe_dir.join("portable").is_file().then(|| exe_dir.join(migrate::NEW_PORTABLE_DIR))
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -145,7 +183,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         assert_eq!(portable_root(d.path()), None);
         std::fs::write(d.path().join("portable"), "").unwrap();
-        assert_eq!(portable_root(d.path()), Some(d.path().join("Firefight data")));
+        assert_eq!(portable_root(d.path()), Some(d.path().join("Eclipse Slash data")));
     }
     #[test]
     fn refuses_to_delete_outside_own_folders() {
