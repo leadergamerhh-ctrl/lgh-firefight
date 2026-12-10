@@ -13,6 +13,7 @@ import * as engine from "./playback/engine";
 import * as callout from "../state/callout";
 import { buildDoc } from "../callout/core";
 import { fx } from "./fx";
+import { sfx } from "./sfx";
 
 const get = () => useApp.getState();
 const set = useApp.setState;
@@ -325,6 +326,7 @@ export function run(a: Action) {
       }, "Add edit");
       if (ok && r) {
         fx({ kind: "slice", frame, at: performance.now() });
+        if (!useApp.getState().prefs.reduceMotion) sfx("shing");
         const rr = r as ReturnType<typeof ops.razor>;
         problemToast(rr.problem, rr.splitId);
       }

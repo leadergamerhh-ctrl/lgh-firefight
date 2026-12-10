@@ -7,7 +7,7 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 ## Milestones
 - [x] M0 · Recon + baseline
 - [x] M1 · Tokens + shared components
-- [ ] M2 · Timeline + monitor
+- [x] M2 · Timeline + monitor (the monitor CSS in editor.css landed in the M3 commit, same file as the intro)
 - [ ] M3 · Logo, icons, intro, visible rename  ← STOP POINT A
 - [ ] M4 · Screen polish pass
 - [ ] M5 · Packaging rename + install transition + data migration (version 2.0.0)

@@ -6,7 +6,7 @@
  * Only the visible clips are drawn, so a 1,000-clip timeline stays at 60 fps.
  */
 import { FRAME_MS, LABEL_INFO } from "../../core/types";
-import { alpha, T } from "../../theme/tokens";
+import { alpha, GLOW, T } from "../../theme/tokens";
 import { f2ms, timecode, type AudioClip, type Clip, type Media, type Placed, type Project } from "../../edit/model";
 import { audible, roleOf, streamOn } from "../../tracks/trackTable";
 import { peakAt, wave } from "./waves";
@@ -169,7 +169,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
     const y0 = Math.max(l.y, R.a1);
     const y1 = Math.min(l.y + l.h, R.areaBottom);
     if (y1 <= y0) continue;
-    ctx.fillStyle = l.t.include ? C.laneAlt : T.tlHeader;
+    ctx.fillStyle = !l.t.include ? T.tlHeader : l.i % 2 ? T.tlTrackAlt : T.tlBg;
     ctx.fillRect(g.head, y0, W - g.head, y1 - y0);
   }
 
@@ -181,8 +181,11 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   if (st.inF !== null || st.outF !== null) {
     const a = xOf(g, st.inF ?? 0);
     const b = xOf(g, st.outF ?? total);
-    ctx.fillStyle = alpha(T.gold, 0.1);
-    ctx.fillRect(Math.max(g.head, a), R.v1 - 4, Math.max(0, b - Math.max(g.head, a)), R.bottom - R.v1 + 2);
+    ctx.fillStyle = alpha(T.gold, 0.08);
+    ctx.fillRect(Math.max(g.head, a), 0, Math.max(0, b - Math.max(g.head, a)), R.bottom);
+    ctx.fillStyle = T.gold;
+    if (st.inF !== null && a >= g.head) ctx.fillRect(Math.round(a), 0, 1, R.bottom);
+    if (st.outF !== null && b >= g.head) ctx.fillRect(Math.round(b) - 1, 0, 1, R.bottom);
   }
 
   ctx.save();
@@ -235,13 +238,28 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   for (const f of st.fx) {
     const t = (st.now - f.at) / (f.kind === "slice" ? FX_MS.slice : f.kind === "pulse" ? FX_MS.pulse : FX_MS.ripple);
     if (t >= 1) continue;
-    if (f.kind === "slice") {
+    if (f.kind === "slice" && !st.reduceMotion) {
+      // Razor spark: one thin gold slash through the cut point that flickers out (Eclipse Slash §4.5).
       const x = xOf(g, f.frame);
-      ctx.fillStyle = alpha(T.white, 1 - t);
-      ctx.shadowColor = C.orange;
-      ctx.shadowBlur = 16 * (1 - t);
-      ctx.fillRect(x - 1.5, R.v1 - 6, 3, R.bottom - R.v1 + 8);
-      ctx.shadowBlur = 0;
+      const k = 1 - t;
+      const top = R.v1 - 8;
+      const bot = R.v1 + g.v1 + 8;
+      const lean = (bot - top) * 0.36;
+      ctx.save();
+      ctx.shadowColor = GLOW;
+      ctx.shadowBlur = 14 * k;
+      ctx.strokeStyle = alpha(T.goldHover, k);
+      ctx.lineWidth = 2 * s;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x - lean / 2, bot);
+      ctx.lineTo(x + lean / 2, top);
+      ctx.stroke();
+      ctx.fillStyle = alpha(T.white, k);
+      ctx.beginPath();
+      ctx.arc(x, R.v1 + g.v1 / 2, 2.5 * s * (0.6 + k), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     } else if (f.kind === "pulse" && !st.reduceMotion) {
       for (const id of f.ids) {
         const x = st.L.find((y) => y.item.kind === "clip" && y.item.clip.id === id);
@@ -297,18 +315,28 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
     ctx.setLineDash([]);
   }
 
-  // Playhead
+  // Playhead: a 1 px gold line under a tiny eclipse ring (the brightest thing on the timeline).
   const px = xOf(g, st.frame);
   if (px >= g.head - 1 && px <= W + 1) {
-    ctx.fillStyle = C.orange;
-    ctx.fillRect(Math.round(px) - 1, 0, 2, R.bottom);
+    const x = Math.round(px) + 0.5;
+    ctx.fillStyle = T.gold;
+    ctx.fillRect(Math.round(px), 0, 1, R.bottom);
+    const cy = 8 * s;
+    const rad = 5 * s;
+    ctx.save();
+    ctx.shadowColor = GLOW;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = T.black;
     ctx.beginPath();
-    ctx.moveTo(px - 7 * s, 0);
-    ctx.lineTo(px + 7 * s, 0);
-    ctx.lineTo(px + 7 * s, 9 * s);
-    ctx.lineTo(px, 16 * s);
-    ctx.lineTo(px - 7 * s, 9 * s);
-    ctx.closePath();
+    ctx.arc(x, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = T.gold;
+    ctx.lineWidth = 1.5 * s;
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = T.white;
+    ctx.beginPath();
+    ctx.arc(x + rad * 0.64, cy - rad * 0.77, 1.3 * s, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -362,7 +390,7 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
     const roles = m?.roles ?? [];
     tinyRect(info.color, x, y, w, g.v1);
     if (sug === "cut") tinyRect(alpha(T.danger, 0.55), x, y + g.v1 * 0.5, w, g.v1 * 0.5);
-    if (sel) tinyRect(T.white, x, y - 3, w, 3);
+    if (sel) tinyRect(T.gold, x, y - 3, w, 3);
     void roles;
     for (const l of R.lanes) {
       if (l.t.kind !== "source" || streamOn(l.t, c.mediaKey) === null) continue;
@@ -459,7 +487,7 @@ function drawClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: Clip,
   // Outline / selection / hover
   rr(ctx, x, y, w, h, 4);
   ctx.lineWidth = sel ? 2 : 1;
-  ctx.strokeStyle = sel ? T.white : st.hoverId === c.id ? alpha(T.white, 0.45) : alpha(T.black, 0.6);
+  ctx.strokeStyle = sel ? T.gold : st.hoverId === c.id ? alpha(T.white, 0.45) : alpha(T.black, 0.6);
   ctx.stroke();
   // Unsafe edge
   if (c.unsafe) {
@@ -503,7 +531,7 @@ function drawLane(ctx: CanvasRenderingContext2D, g: Geo, l: Lane, x: number, w: 
   rr(ctx, x, yy, w, h, Math.min(3, h / 3));
   ctx.fillStyle = on ? T.tlClipOn : T.tlClip;
   ctx.fill();
-  ctx.strokeStyle = sel ? alpha(T.white, 0.7) : alpha(T.black, 0.5);
+  ctx.strokeStyle = sel ? T.gold : alpha(T.black, 0.5);
   ctx.lineWidth = sel ? 1.5 : 1;
   ctx.stroke();
   if (l.t.collapsed || w < 3 || h < 8) return;
@@ -515,9 +543,9 @@ function drawLane(ctx: CanvasRenderingContext2D, g: Geo, l: Lane, x: number, w: 
   ctx.beginPath();
   ctx.rect(x, yy, w, h);
   ctx.clip();
-  ctx.globalAlpha = A * (on ? 0.85 : 0.35);
+  ctx.globalAlpha = A * (on ? 0.9 : 0.6);
   if (wv) {
-    ctx.fillStyle = l.t.colour;
+    ctx.fillStyle = T.textMuted;
     const gain = (m.gains[stream] ?? 1) * Math.pow(10, l.t.volumeDb / 20);
     for (let px = x0; px < x1; px += 2) {
       const a = inMs + (px - xa) * msPerPx;
@@ -612,7 +640,7 @@ function drawAudioClip(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, c: 
   rr(ctx, x, l.y, w, h, Math.min(4, h / 3));
   ctx.fillStyle = l.t.colour + "33";
   ctx.fill();
-  ctx.strokeStyle = sel ? T.white : l.t.colour;
+  ctx.strokeStyle = sel ? T.gold : l.t.colour;
   ctx.lineWidth = sel ? 2 : 1;
   ctx.stroke();
   if (w > 4 && h >= 10 && f && !l.t.collapsed) {
@@ -676,13 +704,13 @@ function drawRuler(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, total: 
   const step = rulerStep(g.zoom);
   const t0 = Math.max(0, (g.scrollX / g.zoom) | 0);
   const first = Math.floor(t0 / step) * step;
-  ctx.font = `500 ${Math.round(10 * s)}px "JetBrains Mono", monospace`;
+  ctx.font = `500 ${Math.round(11 * s)}px "JetBrains Mono", monospace`;
   ctx.textBaseline = "middle";
   for (let t = first; ; t += step) {
     const x = g.head + t * g.zoom - g.scrollX;
     if (x > g.width) break;
     if (x < g.head) continue;
-    ctx.fillStyle = T.tlGrid;
+    ctx.fillStyle = T.textFaint;
     ctx.fillRect(x, g.ruler - 9, 1, 8);
     for (let k = 1; k < 4; k++) ctx.fillRect(x + (k * step * g.zoom) / 4, g.ruler - 4, 1, 3);
     ctx.fillStyle = C.dim;

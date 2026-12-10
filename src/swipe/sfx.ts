@@ -26,7 +26,7 @@ function noise(c: AudioContext, secs: number): AudioBufferSourceNode {
   return s;
 }
 
-export type Sfx = "whoosh" | "chop" | "chime" | "bounce" | "later" | "pop" | "drop";
+export type Sfx = "whoosh" | "chop" | "chime" | "bounce" | "later" | "pop" | "drop" | "shing";
 
 export function play(kind: Sfx, volume: number) {
   const c = ac();
@@ -35,6 +35,38 @@ export function play(kind: Sfx, volume: number) {
   const out = c.createGain();
   out.gain.value = volume * 0.5;
   out.connect(c.destination);
+  if (kind === "shing") {
+    // Razor: a short, soft metallic "shing" — three inharmonic partials gliding up a touch, plus a whisper of
+    // bright noise, all gone in ~0.22 s.
+    for (const [f, a, d] of [
+      [2350, 0.22, 0.2],
+      [3710, 0.14, 0.16],
+      [5230, 0.08, 0.12],
+    ] as const) {
+      const o = c.createOscillator();
+      o.type = "sine";
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * 1.04, t + d);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(a, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(out);
+      o.start(t);
+      o.stop(t + d + 0.02);
+    }
+    const n = noise(c, 0.06);
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 6500;
+    bp.Q.value = 2;
+    const ng = c.createGain();
+    ng.gain.setValueAtTime(0.12, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    n.connect(bp).connect(ng).connect(out);
+    n.start(t);
+    return;
+  }
   if (kind === "pop" || kind === "drop") {
     // UI blips (track added / moved): a short tuned click.
     const o = c.createOscillator();
