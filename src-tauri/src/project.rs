@@ -136,7 +136,7 @@ pub fn end_session() {
 }
 
 pub fn read_settings() -> serde_json::Value {
-    std::fs::read_to_string(paths::settings_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(serde_json::json!({}))
+    std::fs::read_to_string(paths::settings_file()).ok().and_then(|s| serde_json::from_str(&paths::map_moved_paths(&s)).ok()).unwrap_or(serde_json::json!({}))
 }
 
 pub fn write_settings(v: &serde_json::Value) -> Result<(), String> {

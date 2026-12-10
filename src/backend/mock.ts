@@ -106,7 +106,7 @@ export function mockBackend(): Backend {
   return {
     kind: "mock",
     async appInfo() {
-      return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows", ...(g.speech ? { speech: { engineOk: true, accurateOk: true, fastOk: true } } : {}) };
+      return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows", ...(g.speech ? { speech: { engineOk: true, accurateOk: true, fastOk: true } } : {}) };
     },
     async importMedia(paths) {
       const fx = await all();
@@ -159,7 +159,7 @@ export function mockBackend(): Backend {
     async setPlaying() {},
     async setOpenKeys() {},
     async cacheStats() {
-      return { bytes: 1.2e9, entries: views.size, free: 220e9, capBytes: (g.settings.cacheCapGb ?? 50) * 2 ** 30, dir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Firefight\\cache" };
+      return { bytes: 1.2e9, entries: views.size, free: 220e9, capBytes: (g.settings.cacheCapGb ?? 50) * 2 ** 30, dir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache" };
     },
     async cacheClear() {
       return 0;

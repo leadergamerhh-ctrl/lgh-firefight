@@ -19,16 +19,22 @@ recordings.
 
 Download from **the releases page**: https://github.com/leadergamerhh-ctrl/lgh-firefight-releases/releases/latest
 
-**Installer:** run `Firefight_<version>_x64-setup.exe`. It installs for your Windows user only, so it doesn't need
+**Installer:** run `Eclipse-Slash_<version>_x64-setup.exe`. It installs for your Windows user only, so it doesn't need
 admin. Eclipse Slash then appears in the Start menu. **From then on it updates itself:** a few seconds after it starts,
 it checks for a newer version. If there is one, a card in the bottom-left corner shows what's new. Press **Update
 now**: Eclipse Slash saves your project, downloads the update, checks its signature, installs it and reopens. **Later**
 puts it off until next time; **Skip this version** stops that version being offered. Settings → Updates has the
 switch, the version you have, and **Check now**.
 
-**Portable copy:** unzip `Firefight-<version>-portable-x64.zip` anywhere you like, for example `E:\Eclipse Slash\`, and run
-`Firefight.exe`. While the file called `portable` sits next to it, Eclipse Slash keeps its cache, backups and settings
-in a `Firefight data` folder beside the exe instead of in AppData.
+**Portable copy:** unzip `Eclipse-Slash-<version>-portable-x64.zip` anywhere you like, for example `E:\Eclipse Slash\`, and run
+`Eclipse Slash.exe`. While the file called `portable` sits next to it, Eclipse Slash keeps its cache, backups and settings
+in an `Eclipse Slash data` folder beside the exe instead of in AppData.
+
+**Coming from Firefight 1.x?** Eclipse Slash is Firefight's new name; nothing you made is lost. The update (or the
+2.0 installer) installs Eclipse Slash, removes the old Firefight app and its shortcuts, and leaves your data alone. The
+first time Eclipse Slash opens it moves `%LOCALAPPDATA%\LGH Firefight` to `%LOCALAPPDATA%\LGH Eclipse Slash` (or a
+portable copy's `Firefight data` to `Eclipse Slash data`). If something holds a file open it copies and checks
+everything instead and leaves the old folder as it was. Your `*.firefight` projects open as before.
 
 **Or use it in a browser:** the browser edition at https://claude.ai/artifact/6nYdqSd8rtxN9tBfVDWHtC is the same
 interface working on your own recordings. Press **Add recordings** (or drop files on the window) and pick your OBS
@@ -307,13 +313,13 @@ The first time, do the 3-minute check in [PREMIERE_IMPORT_CHECK.md](PREMIERE_IMP
 
 | What | Where (installed) |
 |---|---|
-| Cache: playable copies, proxies, audio tracks, analysis, thumbnails, Callout's transcripts (`transcript.json.gz`) | `%LOCALAPPDATA%\LGH Firefight\cache` |
-| Project backups: about one a minute while you work, newest 20 per project | `%LOCALAPPDATA%\LGH Firefight\backups` |
-| Crash recovery | `%LOCALAPPDATA%\LGH Firefight\recovery` |
-| Settings and keymap | `%LOCALAPPDATA%\LGH Firefight\settings.json` |
+| Cache: playable copies, proxies, audio tracks, analysis, thumbnails, Callout's transcripts (`transcript.json.gz`) | `%LOCALAPPDATA%\LGH Eclipse Slash\cache` |
+| Project backups: about one a minute while you work, newest 20 per project | `%LOCALAPPDATA%\LGH Eclipse Slash\backups` |
+| Crash recovery | `%LOCALAPPDATA%\LGH Eclipse Slash\recovery` |
+| Settings and keymap | `%LOCALAPPDATA%\LGH Eclipse Slash\settings.json` |
 | Projects | Wherever you save them (`*.eclipse`; older `*.firefight` files open and save in place) |
 
-In the portable copy, all of these are in `Firefight data\` next to `Firefight.exe`.
+In the portable copy, all of these are in `Eclipse Slash data\` next to `Eclipse Slash.exe`.
 
 **To clear the cache**, use Settings → Storage → **Clear cache**. It shows how much space the cache uses. You can
 also set a size limit there (default 50 GB). Past it, the recordings you used least recently are removed from the

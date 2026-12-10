@@ -1,5 +1,6 @@
 export const REPO: string;
 export const NO_NOTES: string;
+export const INSTALLER_NAME: RegExp;
 export function whatsNew(messages: string[]): string;
 export function checkVersion(v: string): string;
 export interface Entry { signature: string; url: string }

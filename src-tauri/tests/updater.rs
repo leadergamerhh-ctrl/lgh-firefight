@@ -116,3 +116,30 @@ async fn a_signature_that_names_no_version_is_refused() {
     let u = check(&app("1.1.5", &base, false)).await.unwrap();
     assert!(u.download(|_, _| {}, || {}).await.is_err());
 }
+
+/// Eclipse Slash 2.0 (ECLIPSE_SLASH M5): an installed Firefight 1.1.x, with the same updater settings it shipped with,
+/// finds the renamed 2.0 installer (`Eclipse-Slash_<v>_x64-setup.exe`, the name CI publishes) at the unchanged
+/// endpoint and verifies it with the unchanged key.
+#[tokio::test(flavor = "multi_thread")]
+async fn firefight_1_1_finds_and_verifies_the_renamed_eclipse_slash_installer() {
+    const NAME: &str = "Eclipse-Slash_2.0.0_x64-setup.exe";
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let mut m: Value = serde_json::from_slice(&fixture("latest.json")).unwrap();
+    for key in ["windows-x86_64-nsis", "windows-x86_64"] {
+        m["platforms"][key]["url"] = json!(format!("{base}/{NAME}"));
+    }
+    let m = m.to_string();
+    let payload = fixture("payload.bin");
+    let router = Router::new()
+        .route("/latest.json", get(move || async move { (StatusCode::OK, [("content-type", "application/json")], m) }))
+        .route(&format!("/{NAME}"), get(move || async move { payload }));
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+
+    let a = app("1.1.18", &base, false);
+    let u = check(&a).await.expect("2.0.0 is newer than 1.1.18");
+    assert_eq!(u.version, "2.0.0");
+    assert!(u.download_url.as_str().ends_with(NAME), "{}", u.download_url);
+    let bytes = u.download(|_, _| {}, || {}).await.expect("signature matches");
+    assert_eq!(bytes, fixture("payload.bin"));
+}

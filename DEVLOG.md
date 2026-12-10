@@ -306,6 +306,27 @@ Each entry gives what changed and why.
     instead of the glow; intensity drawn as five small bars (the ▮/▯ characters showed as boxes where the font
     lacks them). Wide dialogs 900 → 1080 px. Ruler labels no longer overlap at 150% interface size (label spacing
     now follows the label width; unchanged at 100%). Checked at 1366×768 and 1920×1080, 90% and 150%.
+    M5: packaging. productName is now "Eclipse Slash" (Start menu, desktop shortcut, Apps list, installer) and the
+    version 2.0.0 (CI builds 2.0.<run>). Kept on purpose: the `studio.lgh.firefight` identifier (WebView data and
+    localStorage stay put), the updater address, key and releases repo, and the program file name
+    `lgh-firefight.exe` (no `mainBinaryName`; gui-smoke, CI and the portable step use that path, and Windows never
+    shows it). Install transition — path chosen: the NEW folder. Tauri keys the install folder and Apps entry on
+    productName, so 2.0 installs to `%LOCALAPPDATA%\Eclipse Slash`; `src-tauri/windows/hooks.nsh`
+    (NSIS_HOOK_POSTINSTALL) then reads Firefight's uninstall entry and runs its own uninstaller silently, in place,
+    without /DELETEAPPDATA, which closes the old app, removes its files, shortcuts and Apps entry and keeps all data.
+    The updater relaunches `$INSTDIR\lgh-firefight.exe`, i.e. the new folder. The fallback (keeping the old folder
+    name) was not needed. Data: on first launch `migrate.rs` renames `%LOCALAPPDATA%\LGH Firefight` to
+    `LGH Eclipse Slash` (portable: `Firefight data` to `Eclipse Slash data`); if the rename fails (a file in use) it
+    copies everything except the cache and checks each file byte for byte, leaving the old folder as it was; it
+    writes `migration.json` only after success, so it runs once and resumes after a crash. Paths saved by 1.x that
+    point into the old folder are mapped on load (settings, job list). The portable copy is now `Eclipse Slash.exe`
+    and the zip `Eclipse-Slash-<v>-portable-x64.zip`. The installer is published as `Eclipse-Slash_<v>_x64-setup.exe`
+    (CI renames Tauri's "Eclipse Slash_…" because GitHub turns spaces into dots; signing happens after the rename).
+    Test changes, as required: `paths.rs`'s portable test now expects the `Eclipse Slash data` folder (the spec's
+    rename); `scripts/release-manifest.mjs` accepts `Eclipse-Slash_` as well as `Firefight_` (the old release test is
+    unchanged and still passes). New: 8 migration tests, `src/packaging.test.ts` (4), one updater test (Firefight
+    1.1.18 finds and verifies the renamed installer). No automated Windows install test is possible here: the
+    5-minute manual check is docs/ECLIPSE_SLASH_UPDATE_CHECK.md.
 
 ## Blockers (only Hayden can clear these)
 

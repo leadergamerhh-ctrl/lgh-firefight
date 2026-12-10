@@ -10,7 +10,7 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 - [x] M2 · Timeline + monitor (the monitor CSS in editor.css landed in the M3 commit, same file as the intro)
 - [x] M3 · Logo, icons, intro, visible rename  ← STOP POINT A (stopped here; Hayden's usage was high)
 - [x] M4 · Screen polish pass
-- [ ] M5 · Packaging rename + install transition + data migration (version 2.0.0)
+- [x] M5 · Packaging rename + install transition + data migration (version 2.0.0)
 - [ ] M6 · Final verification
 
 ## §5.1 facts (recorded in M0, from the code at commit 78c3e98)
@@ -54,3 +54,15 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 - e2e 37/37 (three update-card checks now expect the name Eclipse Slash; logged in DEVLOG 39)
 - Screenshots of intro, start, editor, export, settings, swipe in build-cache/shots (`npx playwright test -c playwright.shots.config.ts`)
 - Still Firefight on purpose until M5: product name, exe/installer names, identifier, updater endpoint and key, data folder.
+
+## Results after M5
+
+- Name on Windows: Eclipse Slash (installer, Start menu, desktop, Apps list), version 2.0.0; CI builds 2.0.<run>.
+  Kept: identifier, updater address + key + releases repo, program file `lgh-firefight.exe`.
+- Install transition: new folder `%LOCALAPPDATA%\Eclipse Slash`; `src-tauri/windows/hooks.nsh` silently uninstalls
+  the old Firefight (no /DELETEAPPDATA) after installing. Compiles with makensis 3.09 -WX. Fallback not needed.
+- Data: `migrate.rs` (rename, else copy + verify, `migration.json`, old paths mapped). Checked with the real release
+  binary on Linux: an `LGH Firefight` folder was renamed to `LGH Eclipse Slash` on first launch, backups intact.
+- vitest 221/221 · typecheck + lint clean · cargo 67/67 (8 new migration tests, 1 new updater test) · e2e 37/37 ·
+  `npx tauri build --no-bundle` OK. Windows install check (manual, 5 min): docs/ECLIPSE_SLASH_UPDATE_CHECK.md.
+  Resume here: M6 (final verification + report).

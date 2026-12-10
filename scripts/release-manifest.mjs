@@ -8,7 +8,7 @@
  * "What's new" comes from `What's new:` lines in commit messages (written in plain English for Hayden). A build with
  * none says "Small fixes and improvements."
  *
- * Usage (CI): node scripts/release-manifest.mjs --version 1.1.15 --installer Firefight_1.1.15_x64-setup.exe
+ * Usage (CI): node scripts/release-manifest.mjs --version 1.1.15 --installer Eclipse-Slash_2.0.15_x64-setup.exe
  *               --sig path/to/installer.exe.sig --since <sha or ""> --head <sha> --date <ISO> --out dir
  */
 import { execFileSync } from "node:child_process";
@@ -19,6 +19,12 @@ import { fileURLToPath } from "node:url";
 export const REPO = "leadergamerhh-ctrl/lgh-firefight-releases";
 export const NO_NOTES = "Small fixes and improvements.";
 const MAX_LINES = 15;
+/**
+ * The installer's file name. 2.0 renamed the app to Eclipse Slash, so CI publishes `Eclipse-Slash_<v>_x64-setup.exe`
+ * (a hyphen, not Tauri's space, which GitHub would turn into a dot). The old `Firefight_<v>_x64-setup.exe` stays valid so
+ * a rebuild of an old release still passes.
+ */
+export const INSTALLER_NAME = /^(Eclipse-Slash|Firefight)_\d+\.\d+\.\d+_x64-setup\.exe$/;
 
 /** The `What's new:` lines from commit messages, oldest first, without repeats. */
 export function whatsNew(messages) {
@@ -50,7 +56,7 @@ export function checkVersion(v) {
 /** The update manifest. Both Windows keys point at the same signed installer (the updater tries the NSIS one first). */
 export function manifest({ version, installer, signature, notes, date }) {
   checkVersion(version);
-  if (!/^Firefight_\d+\.\d+\.\d+_x64-setup\.exe$/.test(installer)) throw new Error(`unexpected installer name: ${installer}`);
+  if (!INSTALLER_NAME.test(installer)) throw new Error(`unexpected installer name: ${installer}`);
   if (!installer.includes(`_${version}_`)) throw new Error(`installer ${installer} is not version ${version}`);
   const sig = signature.trim();
   const text = Buffer.from(sig, "base64").toString("utf8");
