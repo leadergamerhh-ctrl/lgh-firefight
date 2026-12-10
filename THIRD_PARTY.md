@@ -1,6 +1,7 @@
 # Third-party software in Firefight
 
-Everything below is bundled into the app or used to build it. Firefight downloads nothing at runtime.
+Everything below is bundled into the app or used to build it. At runtime Firefight downloads only its own updates
+(when allowed in Settings → Updates), from https://github.com/leadergamerhh-ctrl/lgh-firefight-releases.
 
 ## Bundled programs
 
@@ -36,6 +37,7 @@ Everything below is bundled into the app or used to build it. Firefight download
 |---|---|---|---|
 | tauri | 2.13.0 | Apache-2.0 OR MIT | App shell, window, IPC |
 | tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT | Open/save dialogs |
+| tauri-plugin-updater | 2.14.1 | Apache-2.0 OR MIT | Update check, signed download and install (brings reqwest + rustls for HTTPS, minisign-verify for signatures) |
 | tokio, tokio-util | 1.54.1, 0.7.20 | MIT | Async runtime for the loopback media server |
 | axum | 0.8.9 | MIT | Loopback (127.0.0.1) media server with byte ranges |
 | serde, serde_json | 1.0.230, 1.0.157 | MIT OR Apache-2.0 | Project files, cache index |

@@ -4,7 +4,7 @@
  * chips walk READING → PLAYABLE → PROXY % → ANALYSING % → READY; saved files and exports stay in memory and are
  * exposed on window.__ff for the tests. Same-origin only: it makes no outside requests either.
  */
-import type { AppSettings, Backend, Job, MediaView, TranscribeParams } from "./types";
+import type { AppSettings, Backend, Job, MediaView, TranscribeParams, UpdateInfo } from "./types";
 
 interface Fixture {
   view: MediaView;
@@ -12,7 +12,7 @@ interface Fixture {
 
 declare global {
   interface Window {
-    __ff?: { files: Record<string, string>; exports: Record<string, string>; jobsSpeed: number; pick?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean };
+    __ff?: { files: Record<string, string>; exports: Record<string, string>; jobsSpeed: number; pick?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string };
   }
 }
 
@@ -253,6 +253,24 @@ export function mockBackend(): Backend {
       return r.ok ? r.json() : null;
     },
     async calloutPrefs() {},
+    // Updates: UI tests set __ff.update to what the "installers page" says; the install counts up like a download.
+    async updateCheck() {
+      g.updateChecks = (g.updateChecks ?? 0) + 1;
+      await new Promise((r) => setTimeout(r, 50));
+      return g.update ?? { status: "latest", current: "1.0.0-mock" };
+    },
+    async updateInstall(onProgress) {
+      const u = g.update;
+      if (!u || u.status !== "available" || !u.canInstall) throw new Error("This copy of Firefight can't update itself.");
+      const total = 300 * 2 ** 20;
+      for (let got = 0; got <= total; got += total / 10) {
+        await new Promise((r) => setTimeout(r, 40));
+        onProgress({ got, total, stage: "downloading" });
+      }
+      if (g.installFails) throw new Error(g.installFails);
+      onProgress({ got: total, total, stage: "installing" });
+      g.installed = u.version;
+    },
     onFileDrop() {
       return () => {};
     },

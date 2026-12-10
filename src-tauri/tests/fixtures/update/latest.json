@@ -1,0 +1,15 @@
+{
+  "version": "2.0.0",
+  "notes": "• Updates install themselves\n• Faster Callout",
+  "pub_date": "2026-12-10T00:00:00Z",
+  "platforms": {
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSeTVGQTNwSXRuTUNVN1lVcjhLS0c4TTdVMHc3M0ptS3d4SXBRb0kxd0dBdHFKL3JyQ2lpUDJJaGNMVkdnMENIZmtBalNuVFgyUnpVdENMaXdka2tmT2Radk0xNjNoZUF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODc1MDI0CWZpbGU6cGF5bG9hZC5iaW4JdmVyc2lvbjoyLjAuMAplU2JGcEhTL0QxNU9KOGVwTG5CcVY4cVcrR0kxVGZIZlYxNGpNalRwUnNuYkdDSzJ4OXdCd3AybEEvVmVlNXJmSDd5TStLbTM1Y1BNcjU4bitFYlRBZz09Cg==",
+      "url": "https://github.com/leadergamerhh-ctrl/lgh-firefight-releases/releases/download/v2.0.0/Firefight_2.0.0_x64-setup.exe"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSeTVGQTNwSXRuTUNVN1lVcjhLS0c4TTdVMHc3M0ptS3d4SXBRb0kxd0dBdHFKL3JyQ2lpUDJJaGNMVkdnMENIZmtBalNuVFgyUnpVdENMaXdka2tmT2Radk0xNjNoZUF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODc1MDI0CWZpbGU6cGF5bG9hZC5iaW4JdmVyc2lvbjoyLjAuMAplU2JGcEhTL0QxNU9KOGVwTG5CcVY4cVcrR0kxVGZIZlYxNGpNalRwUnNuYkdDSzJ4OXdCd3AybEEvVmVlNXJmSDd5TStLbTM1Y1BNcjU4bitFYlRBZz09Cg==",
+      "url": "https://github.com/leadergamerhh-ctrl/lgh-firefight-releases/releases/download/v2.0.0/Firefight_2.0.0_x64-setup.exe"
+    }
+  }
+}

@@ -1,10 +1,10 @@
 /** The real backend: Tauri commands, events and native dialogs. */
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AppInfo, Backend } from "./types";
+import type { AppInfo, Backend, UpdateProgress } from "./types";
 
 const MEDIA_EXTS = ["mkv", "mp4", "mov", "m4v", "flv", "ts", "webm", "avi"];
 
@@ -89,6 +89,12 @@ export function tauriBackend(): Backend {
     transcribeStart: (key, params, pauseWhilePlaying) => invoke("transcribe_start", { key, params, pauseWhilePlaying }),
     transcriptGet: (key) => invoke("transcript_get", { key }),
     calloutPrefs: (pauseWhilePlaying) => invoke("callout_prefs", { pauseWhilePlaying }),
+    updateCheck: () => invoke("update_check"),
+    updateInstall(onProgress) {
+      const progress = new Channel<UpdateProgress>();
+      progress.onmessage = onProgress;
+      return invoke("update_install", { progress });
+    },
     onFileDrop(cb) {
       let un: (() => void) | null = null;
       let dead = false;

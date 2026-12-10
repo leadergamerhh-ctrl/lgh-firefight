@@ -11,6 +11,7 @@ import { ACTIONS, comboOf, conflicts, defaultKeymap, prettyKey, type Action } fr
 import { closeDialog, edit, previewSettings, project, saveSettings, setKeymap, setPrefs, setSettings, toast, useApp } from "../../state/store";
 import { Modal } from "./Modal";
 import { FAST_BELOW, resolvedModel, setCalloutSettings, useCalloutSettings } from "../../state/callout";
+import { checkForUpdates, setUpdateSettings, useUpdate, useUpdateSettings } from "../../state/update";
 
 /** The one sentence about AI, shown in Settings → Callout and in the README (rule 6). */
 export const AI_RULE = "No cloud AI, no cost. The only model is the local speech-to-text model for Callout, bundled with the app.";
@@ -71,7 +72,7 @@ function CalloutTab() {
   );
 }
 
-type Tab = "analysis" | "keys" | "app" | "callout" | "cache";
+type Tab = "analysis" | "keys" | "app" | "callout" | "cache" | "updates";
 
 export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial ?? "analysis");
@@ -86,14 +87,15 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
             ["app", "Look, sound & tags"],
             ["callout", "Callout"],
             ["cache", "Storage"],
+            ["updates", "Updates"],
           ] as [Tab, string][]
         ).map(([t, n]) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "on" : ""}`} onClick={() => setTab(t)} disabled={t === "analysis" && !hasProject}>
+          <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "on" : ""}`} onClick={() => setTab(t)} disabled={t === "analysis" && !hasProject} data-testid={`settings-tab-${t}`}>
             {n}
           </button>
         ))}
       </div>
-      {tab === "analysis" && hasProject ? <Analysis /> : tab === "keys" ? <Keys /> : tab === "app" ? <AppTab /> : tab === "callout" ? <CalloutTab /> : tab === "cache" ? <Cache /> : null}
+      {tab === "analysis" && hasProject ? <Analysis /> : tab === "keys" ? <Keys /> : tab === "app" ? <AppTab /> : tab === "callout" ? <CalloutTab /> : tab === "cache" ? <Cache /> : tab === "updates" ? <Updates /> : null}
     </Modal>
   );
 }
@@ -355,6 +357,88 @@ function TagEditor() {
         + Add tag
       </button>
       {tags.length >= MAX_TAGS ? <p className="hint">That's the most tags a project can have ({MAX_TAGS}).</p> : null}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Updates
+
+/** What the update check sends, in plain English (also in the README's Privacy section). */
+export const UPDATE_PRIVACY =
+  "The check asks Firefight's public installers page on GitHub whether a newer version exists. It sends nothing of yours: no projects, recordings, file names or words. Updates install only if they carry LGH Studios' signature.";
+
+function Updates() {
+  const u = useUpdateSettings();
+  const info = useApp((s) => s.info);
+  const { phase, info: last } = useUpdate();
+  return (
+    <div className="settings-grid" data-testid="update-settings">
+      <div className="col">
+        {WEB ? (
+          <p className="dim">The browser edition is always the newest version: there's nothing to update.</p>
+        ) : (
+          <>
+            <p className="dim">
+              Firefight can keep itself up to date. When there's a new version you'll see what's new and choose when to install it; your project is saved first and Firefight reopens on the new version.
+            </p>
+            <label className="setting check">
+              <input type="checkbox" checked={u.auto} onChange={(e) => setUpdateSettings({ auto: e.target.checked })} data-testid="update-auto" />
+              <span>Check for updates when Firefight starts</span>
+            </label>
+            <p className="hint">{u.auto ? UPDATE_PRIVACY : "Off: Firefight never goes on the internet. You can still press Check now."}</p>
+            {u.skip ? (
+              <div className="row">
+                <span className="dim">Skipping version {u.skip}.</span>
+                <button className="btn small ghost" onClick={() => setUpdateSettings({ skip: null })}>
+                  Stop skipping
+                </button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+      <div className="col">
+        <dl className="facts">
+          <dt>This version</dt>
+          <dd className="mono" data-testid="update-current">
+            {info?.version ?? "…"}
+          </dd>
+          {WEB ? null : (
+            <>
+              <dt>Last checked</dt>
+              <dd className="mono">{u.lastCheck ? new Date(u.lastCheck).toLocaleString() : "never"}</dd>
+            </>
+          )}
+        </dl>
+        {WEB ? null : (
+          <div className="row">
+            <button className="btn" disabled={phase !== "idle"} onClick={() => void checkForUpdates(true)} data-testid="update-check-now">
+              {phase === "checking" ? "Checking…" : "Check now"}
+            </button>
+          </div>
+        )}
+        {last?.status === "available" ? (
+          <p className="dim" data-testid="update-result">
+            Firefight {last.version} is ready: see the card at the bottom left.
+          </p>
+        ) : last?.status === "latest" ? (
+          <p className="dim" data-testid="update-result">
+            You have the newest version.
+          </p>
+        ) : last?.status === "unsupported" ? (
+          <p className="dim" data-testid="update-result">
+            {last.reason}
+          </p>
+        ) : last?.status === "failed" ? (
+          <div data-testid="update-result">
+            <p className="dim">{last.reason}</p>
+            <details>
+              <summary>Show details</summary>
+              <p className="mono faint">{last.detail}</p>
+            </details>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -7,8 +7,10 @@ and deviations are in DEVLOG.md; measured speeds are in PERFORMANCE.md.
 1. Never touch originals. No code path modifies, moves, renames or deletes a recording. The only deletes go
    through `paths::remove_own_*`, inside Firefight's own folders. `src-tauri/tests/safety.rs` audits every file
    mutation; a new one must be reviewed and added there with a reason.
-2. Local only. Zero network requests at runtime: CSP-blocked, fonts bundled, server bound to 127.0.0.1.
-   `src/safety.test.ts` lists every `fetch(`.
+2. Local only. No network requests at runtime (CSP-blocked, fonts bundled, server bound to 127.0.0.1), with one
+   exception Hayden approved (DEVLOG 36): the update check, from Rust only (`src-tauri/src/update.rs`), to the public
+   installers repo, switchable off in Settings → Updates, sending nothing of his. `src/safety.test.ts` lists every
+   `fetch(`; `src-tauri/tests/safety.rs` locks the updater down.
 3. Fights are protected. No suggestion, bulk action or Auto rough cut ever cuts a FIGHT. Cutting one by hand takes
    one confirm and is logged. This is property-tested.
 4. Hayden decides. Auto is one undo step and tags its decisions AUTO.

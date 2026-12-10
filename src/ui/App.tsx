@@ -11,6 +11,8 @@ import { Editor } from "./Editor";
 import { Intro } from "./Intro";
 import { Start } from "./Start";
 import { Toasts } from "./Toasts";
+import { UpdateCard } from "./UpdateCard";
+import { checkOnStart } from "../state/update";
 
 const typing = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -42,6 +44,9 @@ export function App() {
       .catch((e) => console.error(e))
       .finally(() => setBooted(true));
   }, []);
+
+  // Updates: a few seconds after start, when Hayden allows it (Settings → Updates).
+  useEffect(() => (booted ? checkOnStart() : undefined), [booted]);
 
   // Motion and scale on the root, so CSS follows them everywhere.
   useEffect(() => {
@@ -125,6 +130,7 @@ export function App() {
       {screen === "intro" ? <Intro done={booted ? introDone : () => {}} /> : screen === "start" ? <Start /> : <Editor />}
       {swipe && screen === "editor" ? <SwipeReview /> : null}
       <Dialogs />
+      <UpdateCard />
       <Toasts />
     </>
   );

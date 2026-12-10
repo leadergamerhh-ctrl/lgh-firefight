@@ -72,6 +72,15 @@ try {
   step("App launched: start screen");
   const info = await js("return document.title");
   step(`Window title: ${info}`);
+  // Updates: the real update_check command answers through the interface. Linux builds never go online (updates are
+  // for Firefight for Windows), so this checks the wiring without touching the network.
+  await click("start-settings");
+  await click("settings-tab-updates");
+  const version = (await waitText("update-current", /^\d+\.\d+\.\d+$/, 10000)).trim();
+  await click("update-check-now");
+  const answer = await waitText("update-result", /Updates are for Firefight for Windows/, 10000);
+  step(`Settings → Updates: version ${version}; Check now answered "${answer.trim()}"`);
+  await keys("Escape");
   await click("new-project");
   await click("add-recordings");
   await find("tracks-dialog", 30000);

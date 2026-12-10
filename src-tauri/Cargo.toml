@@ -1,6 +1,6 @@
 [package]
 name = "lgh-firefight"
-version = "1.0.0"
+version = "1.1.0"
 description = "LGH Studios Firefight: rough-cut editor for FPS gameplay"
 edition = "2021"
 publish = false
@@ -40,6 +40,7 @@ parking_lot = "0.12"
 percent-encoding = "2"
 tokio-util = { version = "0.7", features = ["io"] }
 flate2 = "1"
+tauri-plugin-updater = "2"
 
 # Helper processes (FFmpeg, the speech engine) end with the app, even if it's killed.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -50,6 +51,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 
 [dev-dependencies]
 tempfile = "3"
+# tests/updater.rs drives the real updater inside a mock app (no window, no network beyond 127.0.0.1).
+tauri = { version = "2", features = ["test"] }
 
 [profile.release]
 codegen-units = 1

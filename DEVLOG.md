@@ -21,6 +21,7 @@ How Firefight was built: the milestones, the decisions, and every place it devia
 | C3 | Callout core: ripple word deletes, Clean up planner, search, captions, SRT/TXT, project format 3 (adds fields only) + property tests | Done |
 | C4 | Callout panel and its hooks into the Inspector, Swipe review, bins, timeline search, export and settings | Done |
 | C5 | Byte-identical exports, Callout UI + perf tests, real-app Callout smoke, helpers end with the app, Windows build fix, docs | Done. CI green on Windows (tests, installer, portable; Callout truth on Windows) and Linux (full suite incl. real-app smoke). SER8 checks below |
+| U1 | Self-updating: signed updates from the public installers repo, update card with What's new, Settings → Updates, 1.1.<build> versions, release job | Done in code and tests (real updater refuses tampered, wrongly signed, unversioned and relabelled builds). Publishing waits on Hayden's three one-time steps (Blockers) |
 
 ## Decisions and deviations from the master prompt
 
@@ -202,7 +203,44 @@ Each entry gives what changed and why.
     decode, harmless in the app but enough to move a level at a gunshot's edge. Tolerances unchanged; verified with
     both FFmpeg 6.1 and 9.1 files. The Windows truth tests also now use the pinned FFmpeg rather than PATH.
 
+36. **Firefight updates itself (the one network exception, approved by Hayden).** Hayden didn't want to download
+    every new build by hand and chose self-updating over a Releases page. So, deliberately relaxing "zero network":
+    - What goes online: one HTTPS request for `latest.json` from the public repo `lgh-firefight-releases` (signed
+      installers only; the code stays private), a few seconds after start, only while Settings → Updates allows it
+      (on by default; off means no request at all). The installer downloads only when he presses Update now.
+    - Why a separate public repo: the app can't read the private repo without a token built into it, which would
+      leak. A public repo of builds needs no secret in the app.
+    - Safety: the updater runs in Rust only (`update.rs`); the page gets no updater permission, the CSP is unchanged
+      and the address can't be changed from the page. Updates must be signed with Firefight's key (private half
+      only in the CI secret) and bound to the version they claim (`requireSignedVersion`, CI signs with
+      `--app-version`), so tampered files, other keys, downgrades and replayed old builds are refused. Tested with
+      the real plugin against a local server (`tests/updater.rs`, mutation-checked), and `safety.rs` locks the
+      config: one fixed endpoint, no `dangerous*` switches, no downgrades, no other network crates.
+    - Never loses work: Update now saves the project first (or the recovery copy for a never-saved project) and
+      waits if saving fails. Windows' installer runs in passive mode and reopens Firefight.
+    - Versions: every CI build is 1.1.<build number>. When Linux and Windows both pass on main, the release job
+      publishes the installer, its signature, the portable zip and `latest.json` (as a draft first, so the app
+      never sees a half-uploaded release). "What's new" comes from `What's new:` lines in commit messages, in plain
+      English; a build without any says "Small fixes and improvements."
+    - The portable copy can't install updates (the installer would put a second copy in AppData); it shows the
+      new version and where to get the zip. Debug and Linux builds never check.
+    - Cost of the design: each update is the whole ~350 MB installer (held in memory while it's verified), because
+      the speech models ship inside it.
+
+37. **The idle performance check waits for the autosave.** It failed on and off (2.2 % busy against a 2 % budget,
+    usually 0.25 %), locally and plausibly on CI. Proven by A/B runs: with the update check switched off it still
+    failed sometimes; the real cause was the autosave its own key presses trigger, timed 1 s after the last edit,
+    which is exactly when the idle window opened. The test now waits for the save first (8 runs, all 0.23–0.32 %).
+    Budget unchanged. The separate CI trips on scrub draw p95 (8.0–8.3 ms against 8 ms) are not explained by this
+    and are still open.
+
 ## Blockers (only Hayden can clear these)
+
+- **Self-updating needs three one-time steps from Hayden** (README "Install" and the session report): make
+  `lgh-firefight-releases` public, add the `TAURI_SIGNING_PRIVATE_KEY` secret (the updates signing key), and add a
+  `RELEASES_TOKEN` secret that can publish to that repo. Until then CI still builds and tests everything; the
+  release step says which one is missing. The 1.0.0 build he has can't update itself, so he installs one new build
+  by hand, once.
 
 - **Windows build on the target machine.** The installer and portable zip are built by GitHub Actions on Windows
   (`.github/workflows/ci.yml`). This development environment is Linux, so the Windows installer has not been

@@ -51,8 +51,13 @@ describe("no network at runtime", () => {
       for (const m of text.matchAll(/url\(([^)]*)\)/g)) expect(m[1], p).toMatch(/^["']?(data:|#|\.|\/)/);
     }
   });
-  it("no analytics, telemetry or update code", () => {
-    const pkg = readFileSync("package.json", "utf8") + readFileSync("src-tauri/Cargo.toml", "utf8");
+  it("no analytics, telemetry or update code (except the one approved Rust updater line)", () => {
+    // DEVLOG 36: Hayden approved self-updating. The Rust updater is the only exception: exactly this dependency line,
+    // locked down by src-tauri/tests/safety.rs. The page itself still gets no updater or HTTP package.
+    const UPDATER = 'tauri-plugin-updater = "2"';
+    const cargo = readFileSync("src-tauri/Cargo.toml", "utf8");
+    expect(cargo.split("\n").filter((l) => l.trim() === UPDATER)).toHaveLength(1);
+    const pkg = readFileSync("package.json", "utf8") + cargo.split("\n").filter((l) => l.trim() !== UPDATER).join("\n");
     expect(pkg).not.toMatch(/sentry|analytics|telemetry|posthog|mixpanel|amplitude|segment|plugin-updater|plugin-http/i);
   });
 });

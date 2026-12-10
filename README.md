@@ -5,7 +5,8 @@ separately, finds the fights, the talking, the quiet play and the dead air, and 
 timeline. Then you cut it down fast, with the keyboard, the mouse, or one clip at a time in Swipe review, and send
 it to Premiere Pro.
 
-Everything happens on your PC. No account, no internet. No cloud AI, no cost. The only model is the local
+Everything happens on your PC. No account, and the only time Firefight goes online is to check for its own updates
+(you can turn that off). No cloud AI, no cost. The only model is the local
 speech-to-text model for Callout, bundled with the app. Firefight never changes, moves, renames or deletes your
 recordings.
 
@@ -13,10 +14,16 @@ recordings.
 
 ## Install
 
-**Installer:** run `Firefight_1.0.0_x64-setup.exe`. It installs for your Windows user only, so it doesn't need
-admin. Firefight then appears in the Start menu.
+Download from **the releases page**: https://github.com/leadergamerhh-ctrl/lgh-firefight-releases/releases/latest
 
-**Portable copy:** unzip `Firefight-1.0.0-portable-x64.zip` anywhere you like, for example `E:\Firefight\`, and run
+**Installer:** run `Firefight_<version>_x64-setup.exe`. It installs for your Windows user only, so it doesn't need
+admin. Firefight then appears in the Start menu. **From then on it updates itself:** a few seconds after it starts,
+it checks for a newer version. If there is one, a card in the bottom-left corner shows what's new. Press **Update
+now**: Firefight saves your project, downloads the update, checks its signature, installs it and reopens. **Later**
+puts it off until next time; **Skip this version** stops that version being offered. Settings → Updates has the
+switch, the version you have, and **Check now**.
+
+**Portable copy:** unzip `Firefight-<version>-portable-x64.zip` anywhere you like, for example `E:\Firefight\`, and run
 `Firefight.exe`. While the file called `portable` sits next to it, Firefight keeps its cache, backups and settings
 in a `Firefight data` folder beside the exe instead of in AppData.
 
@@ -312,14 +319,22 @@ You can also open **File → Backups** to restore any backup.
 
 ## Privacy
 
-Firefight makes no network requests at all:
-- No telemetry, no update checks, and no web fonts (the fonts are bundled).
+Firefight makes one kind of network request: the update check, and only if you leave it on (Settings → Updates).
+- It asks the public releases page on GitHub for `latest.json`, the newest version's number, notes and signature. It
+  sends nothing of yours: no projects, recordings, file names or words. GitHub sees an ordinary download request.
+- An update downloads only when you press **Update now**, and installs only if it's signed with LGH Studios' key
+  (built into the app; only the build system holds the private half) for the exact version it claims. A changed
+  file, another key, or an older build passed off as newer is refused, and nothing is installed.
+- The check runs in the app's Rust side with the address fixed in the build. The window itself still can't reach
+  the internet.
+- No telemetry and no web fonts (the fonts are bundled).
 - Callout's speech engine and both models are inside the app. They run on your PC, and the words stay in your cache
   and project file.
 - The app's Content Security Policy blocks every outside address.
 - Video is served to the window by a tiny server that listens on `127.0.0.1` only.
 
-Tests check all of this on every build.
+Tests check all of this on every build, including the real updater refusing tampered, wrongly signed and relabelled
+builds.
 
 ## For developers
 

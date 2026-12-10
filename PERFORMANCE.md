@@ -91,6 +91,11 @@ cost of each redraw. The budget for 60 fps is 16.7 ms per frame, and the test fa
 | JS heap with the 1,200-clip project open | **11 MB** | |
 | Whole app with a project open: Rust core + webview processes, resident memory (real built app, Linux WebKitGTK, software rendering) | **923 MB** | < 1.5 GB ✔ |
 
+- **Idle test fixed to measure idle (U1).** The idle check sometimes read 2.2 % instead of 0.25 %. The cause: its
+  key presses edit the project, and the autosave of all 1,200 clips runs 1 s later, landing inside or just before
+  the 5-second window by chance. The test now waits for that save before measuring (budget unchanged). Worth
+  knowing: on a 1,200-clip project that autosave costs roughly 100 ms on the main thread, once, a second after an
+  edit; moving it off the main thread is a listed upgrade.
 - **Idle redraw fix (D8).** The timeline used to repaint whenever anything in the app changed, even a message
   closing or the Jobs drawer ticking: 4 needless repaints in 5 idle seconds and about 1.7 % busy. It now repaints only
   when something it actually draws changes. The perf test checks there are **0** idle repaints.

@@ -126,6 +126,10 @@ test("1,200-clip timeline: draw cost and frame pacing while scrubbing, playing, 
   await cdp.send("Performance.enable");
   const metric = async () => Object.fromEntries(((await cdp.send("Performance.getMetrics")) as { metrics: { name: string; value: number }[] }).metrics.map((m) => [m.name, m.value]));
   await page.mouse.move(5, 5);
+  // The key presses above edited the project (m, Ctrl+Z), so an autosave of all 1,200 clips follows 1 s later. That's
+  // the edit's own cost, not idle cost: it landed inside or just before the window by chance (0.25 % vs 2.2 % busy).
+  // Measure idle once it's done.
+  await expect.poll(() => state<boolean>(page, "s.dirty"), { timeout: 10_000 }).toBe(false);
   await page.waitForTimeout(1000);
   const d0 = await page.evaluate(() => (window as unknown as { __ffDrawMs: number[] }).__ffDrawMs.length);
   const m0 = await metric();

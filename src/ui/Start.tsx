@@ -118,9 +118,9 @@ export function Start() {
           <p className="hint">Tip: OBS recordings with separate tracks (Game, Mic, Party) give the best results. A single mixed track works too.</p>
         )}
         <div className="start-foot faint">
-          <span>{import.meta.env.VITE_WEB === "1" ? "Runs in this browser · your recordings are read here and never uploaded or changed" : "Works fully offline · nothing leaves this PC · your recordings are never changed"}</span>
+          <span>{import.meta.env.VITE_WEB === "1" ? "Runs in this browser · your recordings are read here and never uploaded or changed" : "Works offline · your recordings and words never leave this PC · your recordings are never changed"}</span>
           <span className="grow" />
-          <button className="btn small ghost" onClick={() => openDialog({ kind: "settings", tab: "app" })}>
+          <button className="btn small ghost" onClick={() => openDialog({ kind: "settings", tab: "app" })} data-testid="start-settings">
             ⚙ Settings
           </button>
           <span className="mono">{info?.version ?? ""}</span>

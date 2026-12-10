@@ -115,6 +115,31 @@ export interface AppSettings {
   introSeen?: boolean;
   swipeHints?: boolean;
   callout?: Partial<CalloutSettings>;
+  /** Settings → Updates. */
+  updates?: Partial<UpdateSettings>;
+}
+
+/** Updates (DEVLOG 36): Firefight's one use of the internet, which Hayden can switch off. */
+export interface UpdateSettings {
+  /** Ask the installers page for a newer version when Firefight starts. */
+  auto: boolean;
+  /** A version Hayden chose to skip: not offered again on start (Check now still shows it). */
+  skip: string | null;
+  /** When the last check finished (ms). */
+  lastCheck: number | null;
+}
+
+export type UpdateInfo =
+  | { status: "latest"; current: string }
+  | { status: "available"; current: string; version: string; notes: string; date: string | null; canInstall: boolean; page: string }
+  /** This copy doesn't take updates; nothing was sent. */
+  | { status: "unsupported"; reason: string }
+  | { status: "failed"; reason: string; detail: string };
+
+export interface UpdateProgress {
+  got: number;
+  total: number | null;
+  stage: "downloading" | "installing";
 }
 
 /** Callout preferences (Settings → Callout). */
@@ -185,4 +210,8 @@ export interface Backend {
   transcriptGet(key: string): Promise<Transcript | null>;
   calloutPrefs(pauseWhilePlaying: boolean): Promise<void>;
   onFileDrop(cb: (paths: string[]) => void): () => void;
+  /** Updates: ask the installers page whether a newer signed version exists. */
+  updateCheck(): Promise<UpdateInfo>;
+  /** Download the version the last check found, verify its signature and install it (Firefight closes and reopens). */
+  updateInstall(onProgress: (p: UpdateProgress) => void): Promise<void>;
 }

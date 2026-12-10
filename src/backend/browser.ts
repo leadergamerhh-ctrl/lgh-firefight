@@ -603,6 +603,13 @@ export function browserBackend(): Backend {
       return null;
     },
     async calloutPrefs() {},
+    // The browser edition is the page itself: it's always the newest, and it never asks anywhere for updates.
+    async updateCheck() {
+      return { status: "unsupported", reason: "The browser edition is always the newest version." };
+    },
+    async updateInstall() {
+      throw new Error("The browser edition is always the newest version.");
+    },
     onFileDrop(cb) {
       const over = (e: DragEvent) => {
         if (!e.dataTransfer?.types.includes("Files")) return;

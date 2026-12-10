@@ -131,7 +131,8 @@ fn guards_refuse_recordings_and_existing_videos() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// §1.2 / §11.5: the Tauri side can't reach the network or the file system on the page's behalf.
+/// §1.2 / §11.5: the Tauri side can't reach the network or the file system on the page's behalf. The one exception
+/// Hayden approved (DEVLOG 36) is the update check, which is checked separately below.
 #[test]
 fn webview_has_no_network_shell_or_fs_permissions() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -152,7 +153,70 @@ fn webview_has_no_network_shell_or_fs_permissions() {
         assert!(!cap.contains(bad), "capability {bad} must not be granted");
     }
     let cargo = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
-    for bad in ["reqwest", "tauri-plugin-http", "tauri-plugin-updater", "tauri-plugin-shell", "tauri-plugin-fs", "ureq", "hyper-tls", "rustls"] {
+    for bad in ["reqwest", "tauri-plugin-http", "tauri-plugin-shell", "tauri-plugin-fs", "ureq", "hyper-tls", "rustls", "tauri-plugin-process"] {
         assert!(!cargo.contains(bad), "{bad} would let the app reach the network or the disk on the page's behalf");
     }
+}
+
+/// DEVLOG 36: the update check is the app's only network use. It goes to one fixed HTTPS address (the public
+/// installers repo), installs only builds signed with Firefight's key for the version they claim, never downgrades,
+/// and only Rust code in update.rs can drive it: the page gets no updater permission and can't change the address.
+#[test]
+fn the_update_check_is_the_only_network_use_and_is_locked_down() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let conf: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("tauri.conf.json")).unwrap()).unwrap();
+    let plugins = conf["plugins"].as_object().expect("plugins config");
+    assert_eq!(plugins.keys().collect::<Vec<_>>(), ["updater"], "only the updater is configured");
+    let up = plugins["updater"].as_object().unwrap();
+    let mut keys: Vec<&str> = up.keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(keys, ["endpoints", "pubkey", "requireSignedVersion", "windows"], "no dangerous*, allowDowngrades or other switches");
+    assert_eq!(up["endpoints"], serde_json::json!(["https://github.com/leadergamerhh-ctrl/lgh-firefight-releases/releases/latest/download/latest.json"]));
+    assert_eq!(up["requireSignedVersion"], true);
+    assert_eq!(up["windows"], serde_json::json!({ "installMode": "passive" }));
+    let key = String::from_utf8(base64_decode(up["pubkey"].as_str().unwrap())).unwrap();
+    assert!(key.starts_with("untrusted comment: minisign public key"), "a real minisign public key");
+
+    let cargo = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    assert!(cargo.lines().any(|l| l.trim() == r#"tauri-plugin-updater = "2""#), "the updater with its default (rustls) features only");
+
+    // Only update.rs drives the updater (lib.rs registers it) and only update.rs names an internet address.
+    let mut files = Vec::new();
+    rust_files(&src_dir(), &mut files);
+    for f in &files {
+        let rel = f.strip_prefix(src_dir()).unwrap().to_string_lossy().replace('\\', "/");
+        let code = app_code(f);
+        if rel != "update.rs" && rel != "lib.rs" {
+            assert!(!code.contains("tauri_plugin_updater") && !code.contains("UpdaterExt"), "{rel} must not use the updater");
+        }
+        if rel != "update.rs" {
+            for (i, _) in code.match_indices("https://") {
+                let rest = &code[i..];
+                assert!(rest.starts_with("https://tauri.localhost"), "{rel} names an internet address: {}", &rest[..rest.len().min(60)]);
+            }
+        }
+    }
+    let upd = std::fs::read_to_string(src_dir().join("update.rs")).unwrap();
+    // The commands take no address: the page can only say "check" or "install".
+    for sig in ["pub async fn update_check(app: AppHandle) -> UpdateInfo", "pub async fn update_install(app: AppHandle, progress: Channel<Progress>)"] {
+        assert!(upd.contains(sig), "update command signature changed: {sig}");
+    }
+    assert!(!upd.contains(".endpoints(") && !upd.contains(".pubkey(") && !upd.contains("version_comparator") && !upd.contains("restore_update"), "update.rs must use the configured address, key and version rule");
+}
+
+fn base64_decode(s: &str) -> Vec<u8> {
+    let val = |c: u8| match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        _ => 63,
+    };
+    let b: Vec<u8> = s.bytes().filter(|&c| c != b'=').map(val).collect();
+    b.chunks(4)
+        .flat_map(|c| {
+            let n = c.iter().enumerate().fold(0u32, |a, (i, &v)| a | (v as u32) << (18 - 6 * i));
+            [(n >> 16) as u8, (n >> 8) as u8, n as u8].into_iter().take(c.len() - 1)
+        })
+        .collect()
 }

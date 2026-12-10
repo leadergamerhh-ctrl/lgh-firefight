@@ -592,3 +592,130 @@ details summary {
   overflow: visible;
   row-gap: 2px;
 }
+
+/* ------------------------------------------------------------------ update card (bottom left, clear of toasts) */
+.update-card {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 190;
+  width: min(420px, calc(100vw - 32px));
+  padding: 12px 14px 12px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #1c1620 0%, #15151c 60%);
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  animation: update-rise var(--t-med) var(--ease);
+}
+.update-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--orange), var(--gold), var(--orange));
+  background-size: 200% 100%;
+  animation: update-sheen 3.2s linear infinite;
+}
+[data-motion="reduce"] .update-card::before {
+  animation: none;
+}
+.update-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.update-drop {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--orange-hi);
+  background: rgba(255, 90, 31, 0.12);
+  border: 1px solid rgba(255, 90, 31, 0.35);
+}
+.update-card:not(.busy) .update-drop svg path:first-child {
+  animation: update-bob 1.8s var(--ease) infinite;
+}
+[data-motion="reduce"] .update-drop svg path {
+  animation: none !important;
+}
+.update-title {
+  font-size: calc(22px * var(--scale));
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+}
+.update-title .mono {
+  font-size: 0.72em;
+  color: var(--orange-hi);
+}
+.update-notes {
+  margin: 10px 0 2px;
+  padding: 8px 10px 8px 26px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  max-height: 180px;
+  overflow: auto;
+  line-height: 1.5;
+}
+.update-msg {
+  margin: 10px 0 0;
+  color: var(--dim);
+}
+.update-msg.bad {
+  color: var(--red);
+}
+.update-actions {
+  margin-top: 10px;
+  gap: 6px;
+}
+.update-progress {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.update-progress .bar {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--raised);
+  overflow: hidden;
+}
+.update-progress .bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--orange), var(--orange-hi));
+  box-shadow: 0 0 12px rgba(255, 90, 31, 0.6);
+  transition: width var(--t-med) linear;
+}
+.update-progress .bar i.unknown {
+  animation: update-scan 1.2s ease-in-out infinite alternate;
+}
+@keyframes update-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes update-sheen {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes update-bob {
+  0%,
+  100% {
+    transform: translateY(-1.5px);
+  }
+  50% {
+    transform: translateY(1.5px);
+  }
+}
+@keyframes update-scan {
+  to {
+    margin-left: 92%;
+  }
+}

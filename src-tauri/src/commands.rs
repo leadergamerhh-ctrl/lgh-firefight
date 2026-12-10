@@ -65,9 +65,10 @@ fn speech_info() -> SpeechInfo {
 }
 
 #[tauri::command]
-pub fn app_info(st: State<'_, AppState>) -> AppInfo {
+pub fn app_info(app: tauri::AppHandle, st: State<'_, AppState>) -> AppInfo {
     AppInfo {
-        version: env!("CARGO_PKG_VERSION").into(),
+        // The build's version (CI stamps 1.1.<build number> into tauri.conf.json), which the updater compares.
+        version: crate::update::current_version(&app),
         ffmpeg: st.tools.version.clone(),
         ffmpeg_ok: !st.tools.version.contains("not found"),
         has_amf: st.tools.has_amf,

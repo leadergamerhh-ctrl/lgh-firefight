@@ -7,6 +7,7 @@ pub mod media;
 pub mod paths;
 pub mod project;
 pub mod transcribe;
+pub mod update;
 
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
@@ -17,6 +18,9 @@ pub fn run() {
     let crashed = project::begin_session();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Updates only (see update.rs): the plugin is driven from Rust; the page gets no updater permission.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Pending::default())
         .setup(move |app| {
             let tools = Arc::new(ffmpeg::Tools::find());
             if let Ok(r) = app.path().resource_dir() {
@@ -73,6 +77,8 @@ pub fn run() {
             commands::transcript_get,
             commands::callout_prefs,
             commands::end_session,
+            update::update_check,
+            update::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("Firefight failed to start");
