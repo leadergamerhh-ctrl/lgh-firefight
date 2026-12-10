@@ -11,7 +11,7 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 - [x] M3 · Logo, icons, intro, visible rename  ← STOP POINT A (stopped here; Hayden's usage was high)
 - [x] M4 · Screen polish pass
 - [x] M5 · Packaging rename + install transition + data migration (version 2.0.0)
-- [ ] M6 · Final verification
+- [x] M6 · Final verification
 
 ## §5.1 facts (recorded in M0, from the code at commit 78c3e98)
 - `tauri.conf.json`: productName `Firefight`, no `mainBinaryName` (exe = Cargo package name `lgh-firefight.exe`),
@@ -65,4 +65,16 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
   binary on Linux: an `LGH Firefight` folder was renamed to `LGH Eclipse Slash` on first launch, backups intact.
 - vitest 221/221 · typecheck + lint clean · cargo 67/67 (8 new migration tests, 1 new updater test) · e2e 37/37 ·
   `npx tauri build --no-bundle` OK. Windows install check (manual, 5 min): docs/ECLIPSE_SLASH_UPDATE_CHECK.md.
-  Resume here: M6 (final verification + report).
+
+## Final verification (M6)
+
+- Full suite on the final commit: vitest 221/221 · typecheck + lint + token check clean · cargo 67/67 (safety audit
+  included) · e2e 37/37 · screenshot run 4/4 (build-cache/shots) · `npx tauri build --no-bundle` OK.
+- Golden export files (`src/export/golden/`) unchanged since the baseline; their byte-for-byte tests pass. The only
+  export text that changed is the default title of an *unnamed* project (M3, logged in DEVLOG 39).
+- Built release binary launched (Linux, virtual screen): first launch moved an `LGH Firefight` folder to
+  `LGH Eclipse Slash` with `migration.json`, backups intact.
+- Not possible here: building the Windows NSIS installer and the portable zip (they need Windows; CI builds both on
+  every push to `main`) and the Windows install check (docs/ECLIPSE_SLASH_UPDATE_CHECK.md, 5 minutes on Hayden's PC).
+- To ship 2.0: merge `eclipse-slash` into `main` (that triggers the release build). Publishing needs the
+  RELEASES_TOKEN secret (see README → Updates).
