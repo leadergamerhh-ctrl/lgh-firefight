@@ -51,6 +51,22 @@ describe("Matroska lacing and unknown sizes", () => {
     expect(a.samples.ptsMs[3]).toBe(50);
     expect(a.samples.ptsMs[6]).toBe(100);
   });
+  it("takes an AAC track's codec delay off its frame times, as FFmpeg does (FFmpeg 9.1 writes one; 6.1 did not)", async () => {
+    const asc = makeAsc(2, 48000, 1);
+    // CodecDelay 21,333,333 ns = 1024 samples at 48 kHz (the value FFmpeg 9.1 writes for AAC).
+    const entry = el([0xae], el([0xd7], u(1)), el([0x83], u(2)), el([0x86], str("A_AAC")), el([0x63, 0xa2], asc), el([0x56, 0xaa], u(0x01, 0x45, 0x85, 0x55)), el([0xe1], el([0xb5], u(0x40, 0xe7, 0x70, 0, 0, 0, 0, 0)), el([0x9f], u(1))));
+    const tracks = el([0x16, 0x54, 0xae, 0x6b], entry);
+    // Three unlaced frames whose block times (as written) are 0, 21 and 43 ms.
+    const frame = (ms: number) => el([0xa3], u(0x81, 0, ms, 0x80), new Uint8Array(6));
+    const cluster = cat(u(0x1f, 0x43, 0xb6, 0x75), UNKNOWN_SIZE, el([0xe7], u(0)), frame(0), frame(21), frame(43));
+    const file = cat(el([0x1a, 0x45, 0xdf, 0xa3], el([0x42, 0x82], str("matroska"))), u(0x18, 0x53, 0x80, 0x67), UNKNOWN_SIZE, tracks, cluster);
+    const a = (await demuxMkv(blobSource(new Blob([file])))).audio[0]!;
+    expect(a.primingSamples).toBe(1024);
+    // FFprobe shows these frames at -21, 0 and 21 ms (its times are whole milliseconds; ours keep the fraction).
+    expect(a.samples.ptsMs[0]).toBeCloseTo(-21.333, 3);
+    expect(a.samples.ptsMs[1]).toBeCloseTo(-0.333, 3);
+    expect(a.samples.ptsMs[2]).toBeCloseTo(21.667, 3);
+  });
   it("refuses a file that isn't Matroska", async () => {
     await expect(demuxMkv(blobSource(new Blob([new Uint8Array(64)])))).rejects.toThrow(/isn't a Matroska/);
   });

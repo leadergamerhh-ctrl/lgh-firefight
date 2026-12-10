@@ -112,6 +112,11 @@ ground truth for every word). `node scripts/callout-truth.mjs [--fast]` runs the
 | **Fast** (base.en) | **×9.5–9.9** (153 s in 15–16 s) | 4.3 % / 0.0 % / 2.9 % | 99 % / 100 % / 99 % | 88 % (15/17) / 80 % (8/10) | 431 MB |
 
 - **No words invented inside the 40 s fight**, with either model (the test fails if there are any).
+- **On Windows too.** The Windows CI runner (GitHub's hosted Windows machine: no graphics chip, so Callout ran
+  on the processor, as designed) ran the same test with Accurate: word error rate **0.7 % mic, 2.8 % party,
+  1.1 % mixed**, fillers caught **100 %** (17/17) on the separate tracks and 94 % on the mixed one, **0 words
+  invented in the fight**. Speed there was only ×1.4 real time (a shared, small runner), which is why Automatic
+  switches slow PCs to Fast.
 - The gates the test enforces: word error rate ≤ 15 % per voice track, ≥ 90 % of word starts and ends within ±150 ms
   on the separate tracks, 0 words in the fight. Filler recall and speed are reported, not gated.
 - **What that means for a 1-hour session here:** about 19 minutes with Accurate on 4 Xeon cores, about 6 with Fast.

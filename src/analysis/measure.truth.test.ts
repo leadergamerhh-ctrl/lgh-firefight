@@ -1,7 +1,7 @@
 /**
  * Parity (§11): the browser analysis (measure.ts) against the real Rust pipeline's lanes for each fixture recording
- * (made by scripts/pipeline-truth.sh). Both read the same 8 kHz mono samples (FFmpeg decodes them here), so any
- * difference is the port's. Run with `npm run test:truth`.
+ * (made by scripts/pipeline-truth.sh). Both read the same 8 kHz mono samples (FFmpeg decodes the desktop's own copy of
+ * each track here), so any difference is the port's. Run with `npm run test:truth`.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -26,6 +26,22 @@ function samples(file: string, track: number): Float32Array {
   return new Float32Array(out.buffer, out.byteOffset, out.byteLength / 4);
 }
 
+/**
+ * The audio the desktop analysed: its own copy of the track (pipeline-truth keeps the cache under DIR/home), else the
+ * recording. They differ for an MKV with a codec start-up delay (FFmpeg 9.1 writes one): FFmpeg's copy to .m4a
+ * rounds it to whole milliseconds, 16 samples (0.33 ms) off a direct decode, too little to matter in the app but
+ * enough to move levels at a gunshot's edge. Reading the same samples keeps this a test of the port alone.
+ */
+function analysed(name: string, file: string, track: number): string {
+  const imp = join(DIR, `${name}.import.json`);
+  if (existsSync(imp)) {
+    const m = (JSON.parse(readFileSync(imp, "utf8")) as { media: { key: string; done?: { audio?: string[] } }[] }).media[0]!;
+    const own = m.done?.audio?.[track];
+    if (own && existsSync(join(DIR, "home", "cache", m.key, own))) return join(DIR, "home", "cache", m.key, own);
+  }
+  return join("fixtures/media", file);
+}
+
 function agree(a: ArrayLike<number>, b: ArrayLike<number>) {
   const n = Math.min(a.length, b.length);
   let same = 0;
@@ -40,7 +56,8 @@ describe.each(FIXTURES)("browser analysis matches the desktop on %s", (file, nam
     const want = parseLanes(new Uint8Array(readFileSync(lanesPath)).buffer);
     for (const t of want.tracks) {
       const a = new TrackAnalyzer();
-      const x = samples(join("fixtures/media", file), t.index);
+      const src = analysed(name, file, t.index);
+      const x = samples(src, src.endsWith(".m4a") ? 0 : t.index);
       for (let i = 0; i < x.length; i += 8192) a.push(x.subarray(i, i + 8192));
       const { lane } = lanesFrom(t.index, a.finish());
       expect(Math.abs(lane.db.length - t.db.length), `track ${t.index} frames`).toBeLessThanOrEqual(1);

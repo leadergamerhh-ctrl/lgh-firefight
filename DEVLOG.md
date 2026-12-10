@@ -190,6 +190,15 @@ Each entry gives what changed and why.
     reports the total (1.66 GB). The Callout prompt sets no memory figure; the total is well inside 16 GB and is in
     PERFORMANCE.md.
 
+35. **The browser edition takes an MKV's codec delay off its audio times.** The first Windows CI run to reach the
+    tests made its fixtures with the pinned FFmpeg 9.1, which writes a Matroska CodecDelay (1,024 samples of AAC
+    start-up) that 6.1 did not. The browser's MKV reader already skipped those samples when decoding but left every
+    audio time 21 ms late; it now subtracts the delay, as FFmpeg and the MP4 reader's edit list do (unit test with
+    9.1's exact value). The browser/desktop parity test now feeds the browser analysis the audio the desktop
+    analysed (its own copy of each track): FFmpeg's copy of a 9.1 MKV track lands 16 samples (0.33 ms) off a direct
+    decode, harmless in the app but enough to move a level at a gunshot's edge. Tolerances unchanged; verified with
+    both FFmpeg 6.1 and 9.1 files. The Windows truth tests also now use the pinned FFmpeg rather than PATH.
+
 ## Blockers (only Hayden can clear these)
 
 - **Windows build on the target machine.** The installer and portable zip are built by GitHub Actions on Windows

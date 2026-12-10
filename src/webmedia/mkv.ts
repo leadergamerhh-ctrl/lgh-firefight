@@ -168,7 +168,9 @@ async function block(c: Cursor, start: number, size: number, clusterTs: number, 
   const flags = u[p + 2]!;
   p += 3;
   const key = simple ? !!(flags & 0x80) : keyHint;
-  const ts = ((clusterTs + rel) * scale) / 1e6;
+  // Block times include the codec's start-up delay (AAC priming: FFmpeg 9.1 writes it, 6.1 did not; OBS muxes MKV with FFmpeg): take
+  // it off, as FFmpeg does, so audio lines up with the video exactly as in an MP4's edit list.
+  const ts = ((clusterTs + rel) * scale) / 1e6 - t.codecDelayNs / 1e6;
   const lacing = (flags >> 1) & 3;
   const end = o + size;
   if (!lacing) {
