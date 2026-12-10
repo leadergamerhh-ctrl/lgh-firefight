@@ -164,9 +164,10 @@ export function TracksDialog({ keys }: { keys: string[] }) {
       <p className="dim">Every track goes on the timeline and to Premiere. Firefight listens for fights on every Game track and for talking on every Mic and Party track. Check the guesses; press ▶ to hear 5 seconds of a track.</p>
       {media.map((m) => (
         <div key={m.key} className="tracks-media">
-          <h3 className="sub">
-            {m.name} <span className="faint">· {m.tracks.length} audio track{m.tracks.length === 1 ? "" : "s"}</span>
-          </h3>
+          <div className="tracks-head">
+            <h3 className="sub">{m.name}</h3>
+            <span className="faint">· {m.tracks.length} audio track{m.tracks.length === 1 ? "" : "s"}</span>
+          </div>
           <table className="tracks">
             <thead>
               <tr>

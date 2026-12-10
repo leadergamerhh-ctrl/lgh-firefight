@@ -265,6 +265,10 @@ Each entry gives what changed and why.
       yet in quick render: track volume and Hayden's own audio clips (they are in the XML and the preview).
     - **Track headers are wider** (150 px at 100 %) to fit the buttons; a UI test that computed clip positions from
       the old 104 px now reads the width from the canvas.
+    - **Checks at this commit:** 150 code tests, type check and lint clean; Rust 57 tests pass; UI tests 37 of 37
+      (the 60,000-word Callout playback timing failed twice at exactly its 50 ms limit while other jobs were running
+      — the commit before this work measured 49.9 ms under the same load — and passed twice at 33 ms on a quiet
+      machine; nothing was loosened).
     - **Not done in this part** (Hayden asked to stop after tracks + Premiere export): §4 "Make it yours"
       (workspaces, look, labels, unlimited tag keys, presets, export presets, settings file), track templates and
       "New project from template", the 2/4/6/8-track UI fixture recordings and their UI tests, the 2-hour

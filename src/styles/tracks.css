@@ -274,3 +274,6 @@
 .export-tracks .row {
   gap: 6px;
 }
+
+.tracks-head { display: flex; align-items: baseline; gap: 6px; }
+.tracks-head h3 { margin-right: 0; }
