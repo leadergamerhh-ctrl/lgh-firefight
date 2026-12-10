@@ -1,0 +1,45 @@
+# Eclipse Slash — overhaul progress
+
+Resume here: paste the Eclipse Slash master prompt again; it continues from the first unticked line below.
+Work happens on the branch **`eclipse-slash`** (pushing it builds and publishes nothing). Merging it into `main`
+is what ships it: every push to `main` runs CI and, with the signing secret set, publishes the update.
+
+## Milestones
+- [x] M0 · Recon + baseline
+- [ ] M1 · Tokens + shared components
+- [ ] M2 · Timeline + monitor
+- [ ] M3 · Logo, icons, intro, visible rename  ← STOP POINT A
+- [ ] M4 · Screen polish pass
+- [ ] M5 · Packaging rename + install transition + data migration (version 2.0.0)
+- [ ] M6 · Final verification
+
+## §5.1 facts (recorded in M0, from the code at commit 78c3e98)
+- `tauri.conf.json`: productName `Firefight`, no `mainBinaryName` (exe = Cargo package name `lgh-firefight.exe`),
+  identifier `studio.lgh.firefight`, version `1.1.0` in the file (CI overrides with `1.1.<run number>`), bundle
+  target `nsis` only, NSIS `installMode: currentUser`, no installer hooks yet. Window title `Firefight · LGH Studios`.
+- Tauri: `tauri = "2"` crate, `@tauri-apps/cli 2.13.0`.
+- Updater: endpoint `https://github.com/leadergamerhh-ctrl/lgh-firefight-releases/releases/latest/download/latest.json`,
+  `requireSignedVersion: true`, Windows `installMode: passive`, pubkey `dW50cnVzdGVk…SzE4Cg==` (minisign key id
+  1CDA7694240 32E47). Keep all of it.
+- Release workflow: `.github/workflows/ci.yml` — `release` job runs on push to `main` after Linux + Windows pass.
+  Installer asset `Firefight_<v>_x64-setup.exe` + `.sig`, portable `Firefight-<v>-portable-x64.zip`, `latest.json`
+  built by `scripts/release-manifest.mjs` (it checks the installer name with a `Firefight_` regex — must change in M5).
+- App data: `%LOCALAPPDATA%\LGH Firefight\{cache,backups,recovery,settings.json,jobs.json,session.lock}`
+  (`src-tauri/src/paths.rs`; `FIREFIGHT_HOME` overrides; portable copy uses `Firefight data\` beside the exe when a
+  `portable` file is there). WebView2 data + localStorage live under the identifier (unchanged by the rename).
+- No custom cache location setting exists (Settings only shows `cacheDir`), so nothing to keep pointing at.
+- Project files: `.firefight` (JSON). Backups `<stem>__<id>__<ms>.firefight` in `backups\`; recovery
+  `recovery\untitled.firefight`. Rust `project.rs` refuses to save anything not ending `.firefight` (M3 must allow
+  `.eclipse`). No settings export/import file exists (no `.firefight-settings`), so nothing to rename there.
+- Projects store recording paths (Hayden's footage) and cache *keys*, not absolute paths into the data folder.
+- Visible "Firefight" strings: 33 files in `src/` (Settings 11, Dialogs 7, mock 7, update 6, store 6, web 6, …).
+
+## Baseline (before any Eclipse change, commit 78c3e98)
+- vitest 150/150 · typecheck + lint clean · Rust 57/57 · UI tests 37/37 (the 60,000-word Callout playback timing
+  sits at its 50 ms limit when the machine is busy; 33 ms when quiet).
+- Hard-coded colours by file: editor.css 82, app.css 58, timeline/draw.ts 42, callout.css 31, tracks.css 13,
+  logo.svg 10, Logo.tsx 8, edit/model.ts 8 (default tag colours: project data), trackTable.ts 6, core/types.ts 6
+  (label colours), Bin.tsx 3, Settings/Inspector/ops 1 each. Fonts: Big Shoulders Display (display), Inter, JetBrains Mono
+  via @fontsource (bundled, no CDN).
+
+## Notes per milestone
