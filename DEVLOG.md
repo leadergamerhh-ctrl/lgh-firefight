@@ -327,6 +327,10 @@ Each entry gives what changed and why.
     unchanged and still passes). New: 8 migration tests, `src/packaging.test.ts` (4), one updater test (Firefight
     1.1.18 finds and verifies the renamed installer). No automated Windows install test is possible here: the
     5-minute manual check is docs/ECLIPSE_SLASH_UPDATE_CHECK.md.
+    Fix after the first 2.0 build failed on GitHub (my local checks had skipped two parts of scripts/test-all.sh):
+    the browser-edition test now expects a new project to download as `Untitled.eclipse` (the M3 rename; same check),
+    the real-app smoke test accepts a saved `.eclipse` or `.firefight` file, and the token lint finds `src/` on
+    Windows (it built the path from a URL, giving `D:\D:\…`). Full scripts/test-all.sh: 13 passed, 0 failed.
 
 ## Blockers (only Hayden can clear these)
 

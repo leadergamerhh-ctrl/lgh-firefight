@@ -113,7 +113,7 @@ try {
   step(`Auto rough cut: ${autoText.trim()}`);
   await keys("Control", "s");
   await waitText("save-state", /Saved/, 10000);
-  const proj = readdirSync(outDir).find((f) => f.endsWith(".firefight"));
+  const proj = readdirSync(outDir).find((f) => /\.(eclipse|firefight)$/.test(f));
   if (!proj) throw new Error("project file not saved");
   const p = JSON.parse(readFileSync(join(outDir, proj), "utf8"));
   const clips = p.seq.items.filter((i) => i.kind === "clip").map((i) => i.clip);
@@ -265,7 +265,7 @@ async function calloutPhase() {
     step(`Clean up: ${summary.replace(/\s+/g, " ").trim()}`);
     await keys("Control", "s");
     await waitText("save-state", /Saved/, 15000);
-    const proj = readdirSync(out2).find((f) => f.endsWith(".firefight"));
+    const proj = readdirSync(out2).find((f) => /\.(eclipse|firefight)$/.test(f));
     if (!proj) throw new Error("project file not saved");
     const p = JSON.parse(readFileSync(join(out2, proj), "utf8"));
     const pile = p.cutPile ?? [];
