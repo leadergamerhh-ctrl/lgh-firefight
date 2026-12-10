@@ -66,7 +66,10 @@ export function mergeGames(games: TrackLane[]): TrackLane | undefined {
     for (const g of games) {
       if (i >= g.db.length) continue;
       const e = g.st[i]! - g.base[i]!;
-      if (best === null || e > ex) (best = g), (ex = e);
+      if (best === null || e > ex) {
+        best = g;
+        ex = e;
+      }
       if (g.hits[i]) out.hits[i] = 1;
       if (g.boom[i]) out.boom[i] = 1;
       if (g.vad[i]) out.vad[i] = 1;

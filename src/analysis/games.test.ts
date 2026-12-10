@@ -5,7 +5,10 @@ import { mergeGames } from "./classify";
 function lane(index: number, n: number, loudFrom: number, loudTo: number, hitAt: number[]): TrackLane {
   const db = new Float32Array(n).fill(-40);
   const st = new Float32Array(n).fill(-40);
-  for (let i = loudFrom; i < loudTo; i++) (db[i] = -10), (st[i] = -12);
+  for (let i = loudFrom; i < loudTo; i++) {
+    db[i] = -10;
+    st[i] = -12;
+  }
   const hits = new Uint8Array(n);
   for (const h of hitAt) hits[h] = 1;
   return { index, db, lowDb: db.slice(), base: new Float32Array(n).fill(-40), st, vad: new Uint8Array(n), hits, boom: new Uint8Array(n), hitTimes: Float64Array.from(hitAt.map((h) => h * 50)) };

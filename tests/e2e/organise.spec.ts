@@ -41,20 +41,28 @@ test("Tracks dialog: guesses marked, waveforms, change a role, remembered next t
   await dlg.waitFor();
   await expect(dlg.getByTestId("guess-0").first()).toHaveText("guess");
   await expect.poll(() => dlg.getByTestId("miniwave").count(), { timeout: 30_000 }).toBeGreaterThan(3);
-  // The titled 4-track MP4 (Mix / Mic / Game / Party): party → ignore.
+  // The titled 4-track MP4 (Mix / Mic / Game / Party): party → Other, switched off. (1.2: "Ignore" became the
+  // role Other plus the Include switch, so leaving a track out is now the switch.)
   const card = (name: string) => dlg.locator(".tracks-media").filter({ has: page.getByRole("heading", { name, exact: true }) });
   const mp4 = card("ff-h264-4trk.mp4");
   const mkv = card("ff-h264-4trk.mkv");
   const mkvBefore = await mkv.getByTestId("role-3").inputValue();
-  await mp4.getByTestId("role-3").selectOption("ignore");
+  await mp4.getByTestId("role-3").selectOption("other");
   await expect(mp4.getByTestId("guess-3")).toHaveCount(0);
+  await mp4.getByTestId("include-3").click();
+  await expect(dlg.getByTestId("tracks-off-warn")).toBeVisible();
   // The MKV's tracks have no names, so it's a different OBS layout: it keeps its own answer.
   // (Same-layout recordings changing together is unit-tested in src/analysis/roles.test.ts.)
   await expect(mkv.getByTestId("role-3")).toHaveValue(mkvBefore);
   await page.getByTestId("tracks-ok").click();
   const byName = (n: string, f: string) => state<unknown>(page, `(m => ${f})(p.media.find(m => m.name === ${JSON.stringify(n)}))`);
-  expect(await byName("ff-h264-4trk.mp4", "m.roles")).toEqual(["mix", "mic", "game", "ignore"]);
+  expect(await byName("ff-h264-4trk.mp4", "m.roles")).toEqual(["mix", "mic", "game", "other"]);
+  expect(await byName("ff-h264-4trk.mp4", "m.include")).toEqual([true, true, true, false]);
   expect(await byName("ff-h264-4trk.mp4", "m.rolesHow")).toBe("set");
+  // Every other stream is on a timeline track (the Mix included): the MP4's 3, the MKV's 4.
+  const onTracks = (n: string) => state<number[]>(page, `(m => p.tracks.flatMap(t => t.sources.filter(s => s.mediaKey === m.key).map(s => s.stream)).sort())(p.media.find(m => m.name === ${JSON.stringify(n)}))`);
+  expect(await onTracks("ff-h264-4trk.mp4")).toEqual([0, 1, 2]);
+  expect(await onTracks("ff-h264-4trk.mkv")).toEqual([0, 1, 2, 3]);
 
   // A new project with the same recordings: no dialog, the remembered layouts are used.
   await page.getByTestId("file-menu").click();
@@ -63,7 +71,8 @@ test("Tracks dialog: guesses marked, waveforms, change a role, remembered next t
   await page.getByTestId("add-recordings").click();
   await expect.poll(() => state<number>(page, "p.media.length")).toBe(3);
   await expect(page.getByTestId("tracks-dialog")).toHaveCount(0);
-  expect(await byName("ff-h264-4trk.mp4", "m.roles")).toEqual(["mix", "mic", "game", "ignore"]);
+  expect(await byName("ff-h264-4trk.mp4", "m.roles")).toEqual(["mix", "mic", "game", "other"]);
+  expect(await byName("ff-h264-4trk.mp4", "m.include")).toEqual([true, true, true, false]);
   expect(await byName("ff-h264-4trk.mp4", "m.rolesHow")).toBe("remembered");
   expect(await byName("ff-h264-4trk.mkv", "m.rolesHow")).toBe("remembered");
 });

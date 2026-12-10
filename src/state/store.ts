@@ -91,6 +91,8 @@ interface State {
   scrollY: number;
   /** The timeline track whose header was clicked last (F2 renames it, Delete removes a free one). */
   selTrack: string | null;
+  /** Selected clips on Hayden's own audio tracks. */
+  aSel: string[];
   maximised: Panel | null;
   hoverPanel: Panel | null;
   inF: number | null;
@@ -133,6 +135,7 @@ export const useApp = create<State>(() => ({
   scrollX: 0,
   scrollY: 0,
   selTrack: null,
+  aSel: [],
   maximised: null,
   hoverPanel: null,
   inF: null,

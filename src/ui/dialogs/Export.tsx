@@ -9,7 +9,8 @@ import { checkXmeml } from "../../export/check";
 import { events, needsRemux } from "../../export/common";
 import { toCsv } from "../../export/csv";
 import { toEdl } from "../../export/edl";
-import { toXmeml } from "../../export/xmeml";
+import { exportTracks, toXmeml, type XmlOpts } from "../../export/xmeml";
+import { audible, streamOn, tracksOf } from "../../tracks/trackTable";
 import { runtimeMs } from "../../edit/ops";
 import { closeDialog, project, toast, useApp } from "../../state/store";
 import { Modal } from "./Modal";
@@ -22,8 +23,8 @@ type Kind = "xml" | "edl" | "csv" | "render" | "srt" | "txt";
 const WEB = import.meta.env.VITE_WEB === "1";
 
 const ALL_KINDS: { id: Kind; name: string; blurb: string; ext: string; filter: string }[] = [
-  { id: "xml", name: "Premiere Pro", blurb: "Timeline with V1 + Game / Mic / Party audio, label colours and markers. File → Import in Premiere.", ext: "xml", filter: "Premiere XML" },
-  { id: "edl", name: "EDL", blurb: "A plain edit list most editors can read (picture and two audio tracks).", ext: "edl", filter: "Edit decision list" },
+  { id: "xml", name: "Premiere Pro", blurb: "Timeline with V1 + every audio track, label colours and markers. File → Import in Premiere.", ext: "xml", filter: "Premiere XML" },
+  { id: "edl", name: "EDL", blurb: "A plain edit list most editors can read (picture and two audio tracks: use the XML for all of them).", ext: "edl", filter: "Edit decision list" },
   { id: "csv", name: "Markers CSV", blurb: "One row per clip: recording, timecodes, label, intensity, tags and note.", ext: "csv", filter: "CSV" },
   { id: "render", name: "Quick render", blurb: "An MP4 of the rough cut to watch on your phone. Not for uploading: export to Premiere for the real edit.", ext: "mp4", filter: "MP4 video" },
 ];
@@ -40,6 +41,12 @@ export function ExportDialog() {
   const [kind, setKind] = useState<Kind>("xml");
   const [height, setHeight] = useState(720);
   const [busy, setBusy] = useState(false);
+  const [exclude, setExclude] = useState<string[]>([]);
+  const [skipEmpty, setSkipEmpty] = useState(false);
+  const [stereo, setStereo] = useState<"stereo" | "mono">("stereo");
+  const xopts: XmlOpts = { exclude, skipEmpty, stereo };
+  const xt = exportTracks(p, xopts);
+  const allTracks = p.tracks ? tracksOf(p) : [...xt.on, ...xt.off];
   const ev = events(p);
   const sw = seqWords(p);
   const kinds = sw.length ? [...KINDS, ...WORD_KINDS] : KINDS;
@@ -61,15 +68,16 @@ export function ExportDialog() {
     try {
       if (kind === "render") {
         const segments = ev.map((e) => {
-          const audio = (["game", "mic", "party"] as const).map((r) => e.media.roles.indexOf(r)).filter((i) => i >= 0);
-          const mix = e.media.roles.indexOf("mix");
-          return { key: e.media.key, inMs: Math.round(f2ms(e.clip.inF, e.media.fps)), outMs: Math.round(f2ms(e.clip.outF, e.media.fps)), audio: audio.length ? audio : mix >= 0 ? [mix] : [] };
+          // Every stream on a switched-on, unmuted track (solo respected), as the timeline sounds.
+          const loud = audible(allTracks);
+          const audio = [...new Set(allTracks.filter((t) => loud.has(t.id)).map((t) => streamOn(t, e.media.key)).filter((s): s is number => s !== null))].sort((a, b) => a - b);
+          return { key: e.media.key, inMs: Math.round(f2ms(e.clip.inF, e.media.fps)), outMs: Math.round(f2ms(e.clip.outF, e.media.fps)), audio };
         });
         await backend.exportRender({ out: path, segments, height });
         useApp.setState({ jobsOpen: true });
         toast("Rendering in the background. You can keep editing.", "info");
       } else {
-        const text = kind === "xml" ? toXmeml(p) : kind === "edl" ? toEdl(p) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Firefight rough cut") : toCsv(p);
+        const text = kind === "xml" ? toXmeml(p, undefined, xopts) : kind === "edl" ? toEdl(p) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Firefight rough cut") : toCsv(p);
         if (kind === "xml") {
           const problems = checkXmeml(text, undefined, { allowMkv: true });
           if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
@@ -128,6 +136,48 @@ export function ExportDialog() {
           </div>
         </div>
       ) : null}
+      {kind === "xml" && allTracks.length ? (
+        <div className="export-tracks" data-testid="export-tracks">
+          <b>
+            Audio tracks going to Premiere: {xt.on.length} of {allTracks.length}
+          </b>
+          <ul>
+            {allTracks.map((t, i) => {
+              const on = xt.on.includes(t);
+              return (
+                <li key={t.id} className={on ? "" : "off"}>
+                  <label className="row">
+                    <input type="checkbox" checked={on} disabled={!t.include} onChange={(e) => setExclude((x) => (e.target.checked ? x.filter((y) => y !== t.id) : [...x, t.id]))} data-testid={`export-track-${i}`} />
+                    <span className="tag-dot" style={{ background: t.colour }} />
+                    <span>
+                      A{xt.on.indexOf(t) + 1 || "–"} · {t.name}
+                    </span>
+                    {!t.include ? <span className="faint">(switched off on the timeline)</span> : null}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="row">
+            <label className="row">
+              <input type="checkbox" checked={skipEmpty} onChange={(e) => setSkipEmpty(e.target.checked)} data-testid="export-skip-empty" /> Skip empty tracks
+            </label>
+            <label className="row">
+              Stereo tracks as
+              <select value={stereo} onChange={(e) => setStereo(e.target.value as "stereo" | "mono")} data-testid="export-stereo">
+                <option value="stereo">one stereo track</option>
+                <option value="mono">two mono tracks (L, R)</option>
+              </select>
+            </label>
+          </div>
+          {xt.off.length ? (
+            <div className="warnbox orange" data-testid="export-tracks-off">
+              ⚠ {xt.off.length === 1 ? `${xt.off[0]!.name} is` : `${xt.off.length} tracks are`} left out of this export: {xt.off.map((t) => t.name).join(", ")}.
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {kind === "edl" ? <p className="hint" data-testid="edl-note">An EDL carries 2 audio tracks; use the Premiere XML for all {allTracks.length || "your"} audio tracks.</p> : null}
       {kind === "render" ? (
         <label className="setting">
           <span>Size</span>

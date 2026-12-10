@@ -12,7 +12,13 @@ import { filterActive, matches } from "../../edit/filter";
 import * as dnd from "../dnd";
 import { FilterBar } from "../FilterBar";
 import { draw, overviewFrame, setImageListener, type DrawState } from "./draw";
-import { frameOf, geo, rows, snapFrame, xOf, type Geo } from "./geometry";
+import { frameOf, geo, laneAt, rows, snapFrame, xOf, type Geo } from "./geometry";
+import { TrackHeaders } from "./TrackHeaders";
+import { TrackBanner } from "./TrackBanner";
+import { setWaveListener } from "./waves";
+import { clipEnd, clipFrames, clipsOn, deleteClips, moveClips, razorAudio, setClipAudio, trimClip } from "../../tracks/freeClips";
+import { NO_TRACKS } from "../../tracks/trackTable";
+import type { AudioClip } from "../../edit/model";
 import { saidIn } from "../../state/callout";
 
 type Drag =
@@ -20,12 +26,21 @@ type Drag =
   | { kind: "overview" }
   | { kind: "press"; id: string; x0: number; placed: Placed }
   | { kind: "move"; id: string; x0: number; x: number; to: number }
-  | { kind: "trim"; id: string; side: "in" | "out"; x0: number; delta: number; placed: Placed };
+  | { kind: "trim"; id: string; side: "in" | "out"; x0: number; delta: number; placed: Placed }
+  | { kind: "aPress"; id: string; x0: number; y0: number }
+  | { kind: "aMove"; id: string; x0: number; df: number; toTrack: string | null }
+  | { kind: "aTrim"; id: string; side: "in" | "out"; x0: number; df: number };
 
 interface Menu {
   x: number;
   y: number;
   clip: Clip;
+}
+
+interface AMenu {
+  x: number;
+  y: number;
+  clip: AudioClip;
 }
 
 const toBin = (t: HTMLElement) => !!t.dataset.drop?.startsWith("bin:");
@@ -42,17 +57,24 @@ export const Timeline = memo(function Timeline() {
   const [showFilter, setShowFilter] = useState(false);
   const filterOn = useApp((s) => filterActive(s.filter));
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [aMenu, setAMenu] = useState<AMenu | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; clip: Clip; ms: number } | null>(null);
   const h = useApp((s) => s.h);
   const zoom = useApp((s) => s.zoom);
   const scrollX = useApp((s) => s.scrollX);
+  const scrollY0 = useApp((s) => s.scrollY);
+  const tracks = useApp((s) => s.h?.present.tracks ?? NO_TRACKS);
   const tool = useApp((s) => s.tool);
   const snapping = useApp((s) => s.prefs.snapping);
   const scale = useApp((s) => s.prefs.uiScale);
   const fightReel = usePlay((s) => s.fightReel);
   const p = h?.present;
   const L = useMemo(() => (p ? layout(p) : []), [p]);
-  const g: Geo | null = p ? geo(size.w, size.h, scale, zoom, scrollX, p.seq.fps) : null;
+  // Vertical scroll is clamped to the tracks' height (V1 stays pinned).
+  const g0: Geo | null = p ? geo(size.w, size.h, scale, zoom, scrollX, p.seq.fps, 0) : null;
+  const maxY = g0 ? rows(g0, tracks).maxScrollY : 0;
+  const scrollY = Math.max(0, Math.min(maxY, scrollY0));
+  const g: Geo | null = g0 ? { ...g0, scrollY } : null;
 
   const st = useRef<{ drag: Drag | null; hover: string | null; mouseX: number | null; fx: Fx[]; dirty: boolean; raf: number }>({ drag: null, hover: null, mouseX: null, fx: [], dirty: true, raf: 0 });
 
@@ -116,6 +138,8 @@ export const Timeline = memo(function Timeline() {
       tool: s.tool,
       mouseX: S.mouseX,
       keep: filterActive(s.filter) ? (c) => matches(c, s.filter, saidIn) : null,
+      aSel: new Set(s.aSel),
+      aDrag: d?.kind === "aMove" ? { id: d.id, kind: "move", df: d.df, toTrack: d.toTrack } : d?.kind === "aTrim" ? { id: d.id, kind: d.side, df: d.df, toTrack: null } : null,
     };
     const t0 = performance.now();
     draw(ctx, g, ds);
@@ -141,9 +165,10 @@ export const Timeline = memo(function Timeline() {
   });
   useEffect(() => {
     setImageListener(kick);
+    setWaveListener(kick);
     // Redraw only when something the timeline draws changed (a toast closing or a dialog opening must not repaint it).
     const a = useApp.subscribe((n, o) => {
-      if (n.h !== o.h || n.media !== o.media || n.sel !== o.sel || n.inF !== o.inF || n.outF !== o.outF || n.prefs !== o.prefs || n.tool !== o.tool || n.filter !== o.filter || n.zoom !== o.zoom || n.scrollX !== o.scrollX) kick();
+      if (n.h !== o.h || n.media !== o.media || n.sel !== o.sel || n.aSel !== o.aSel || n.inF !== o.inF || n.outF !== o.outF || n.prefs !== o.prefs || n.tool !== o.tool || n.filter !== o.filter || n.zoom !== o.zoom || n.scrollX !== o.scrollX || n.scrollY !== o.scrollY) kick();
     });
     let lastFrame = usePlay.getState().frame;
     const b = usePlay.subscribe((s) => {
@@ -175,7 +200,7 @@ export const Timeline = memo(function Timeline() {
   }, [size.w, size.h]);
 
   if (!p || !g) return null;
-  const R = rows(g);
+  const R = rows(g, tracks);
   const total = L.length ? L[L.length - 1]!.end : 0;
   const points = () => {
     const s = new Set<number>();
@@ -197,6 +222,8 @@ export const Timeline = memo(function Timeline() {
   };
   const hitClip = (x: number, y: number): { placed: Placed; clip: Clip; edge: "in" | "out" | null } | null => {
     if (x < g.head || y < R.v1 || y > R.bottom) return null;
+    // V1, or a recording's audio lane (Hayden's own tracks hold their own clips).
+    if (y > R.v1 + g.v1 && laneAt(R, y)?.t.kind !== "source") return null;
     const f = frameOf(g, x);
     const pl = L.find((q) => q.start <= f && q.end > f) ?? L.find((q) => Math.abs(xOf(g, q.end) - x) < 6);
     if (!pl || pl.item.kind !== "clip") return null;
@@ -206,6 +233,20 @@ export const Timeline = memo(function Timeline() {
     const edge = x - a < edgePx ? "in" : b - x < edgePx ? "out" : null;
     return { placed: pl, clip: pl.item.clip, edge };
   };
+  /** A clip on one of Hayden's own tracks under the mouse. */
+  const hitFree = (x: number, y: number): { clip: AudioClip; edge: "in" | "out" | null; trackId: string } | null => {
+    if (x < g.head) return null;
+    const l = laneAt(R, y);
+    if (!l || l.t.kind !== "free") return null;
+    const f = frameOf(g, x);
+    const c = clipsOn(p, l.t.id).find((q) => q.seqStartFrames <= f + 1 && clipEnd(p, q) >= f - 1);
+    if (!c) return null;
+    const a = xOf(g, c.seqStartFrames);
+    const b = xOf(g, clipEnd(p, c));
+    const edgePx = Math.min(7, (b - a) / 4);
+    return { clip: c, edge: x - a < edgePx ? "in" : b - x < edgePx ? "out" : null, trackId: l.t.id };
+  };
+  const scrollBy = (dy: number) => useApp.setState({ scrollY: Math.max(0, Math.min(maxY, useApp.getState().scrollY + dy)) });
   const seekTo = (f: number) => {
     void engine.seek(f).then(engine.grain);
   };
@@ -222,6 +263,23 @@ export const Timeline = memo(function Timeline() {
       return;
     }
     if (x < g.head) return;
+    const fh = hitFree(x, y);
+    const lane = laneAt(R, y);
+    if (fh || (lane?.t.kind === "free" && (tool === "razor" || e.altKey))) {
+      if (tool === "razor" || e.altKey) {
+        const f = snap(frameOf(g, x));
+        if (lane && !lane.t.locked && edit((q) => razorAudio(q, f, [lane.t.id]), "Split audio clip")) toast("Split the audio clip.", "info", undefined, 2000);
+        return;
+      }
+      const s = useApp.getState();
+      const id = fh!.clip.id;
+      const aSel = e.ctrlKey || e.metaKey ? (s.aSel.includes(id) ? s.aSel.filter((q) => q !== id) : [...s.aSel, id]) : s.aSel.includes(id) ? s.aSel : [id];
+      useApp.setState({ aSel, sel: [], selTrack: fh!.trackId });
+      if (lane?.t.locked) return;
+      S.drag = fh!.edge ? { kind: "aTrim", id, side: fh!.edge, x0: x, df: 0 } : { kind: "aPress", id, x0: x, y0: y };
+      return;
+    }
+    if (useApp.getState().aSel.length) useApp.setState({ aSel: [] });
     const hit = hitClip(x, y);
     if (y < R.v1 || !hit) {
       engine.stop();
@@ -263,6 +321,14 @@ export const Timeline = memo(function Timeline() {
     S.mouseX = x;
     const d = S.drag;
     if (!d) {
+      const fh = hitFree(x, y);
+      if (fh) {
+        canvas.current!.style.cursor = tool === "razor" ? "crosshair" : fh.edge ? "ew-resize" : "grab";
+        setTip(null);
+        S.hover = null;
+        kick();
+        return;
+      }
       const hit = hitClip(x, y);
       const id = hit?.clip.id ?? null;
       if (id !== S.hover) S.hover = id;
@@ -275,6 +341,33 @@ export const Timeline = memo(function Timeline() {
       return;
     }
     setTip(null);
+    if (d.kind === "aPress" && Math.abs(x - d.x0) > 4) S.drag = { kind: "aMove", id: d.id, x0: d.x0, df: 0, toTrack: null };
+    const d2 = S.drag;
+    if (d2?.kind === "aMove") {
+      const c = p.audioClips?.find((q) => q.id === d2.id);
+      if (c) {
+        const raw = c.seqStartFrames + (frameOf(g, x) - frameOf(g, d2.x0));
+        // Snap the clip's start (or end) to edit points and markers.
+        const sStart = snap(raw);
+        const sEnd = snap(raw + clipFrames(p, c)) - clipFrames(p, c);
+        const to = Math.abs(sStart - raw) <= Math.abs(sEnd - raw) ? sStart : sEnd;
+        d2.df = to - c.seqStartFrames;
+        const l = laneAt(R, y);
+        d2.toTrack = l && l.t.kind === "free" && l.t.id !== c.trackId ? l.t.id : null;
+      }
+      kick();
+      return;
+    }
+    if (d2?.kind === "aTrim") {
+      const c = p.audioClips?.find((q) => q.id === d2.id);
+      if (c) {
+        const edgeF = d2.side === "in" ? c.seqStartFrames : clipEnd(p, c);
+        d2.df = snap(edgeF + frameOf(g, x) - frameOf(g, d2.x0)) - edgeF;
+      }
+      kick();
+      return;
+    }
+    if (d.kind === "aPress") return;
     if (d.kind === "scrub") seekTo(snap(frameOf(g, x)));
     else if (d.kind === "overview") centreOn(overviewFrame(g, x, total));
     else if (d.kind === "press" && Math.abs(x - d.x0) > 5) S.drag = { kind: "move", id: d.id, x0: d.x0, x, to: dropIndex(x) };
@@ -296,6 +389,18 @@ export const Timeline = memo(function Timeline() {
     S.drag = null;
     usePlay.getState().set({ scrubbing: false });
     if (!d) return;
+    if (d.kind === "aMove") {
+      const ids = useApp.getState().aSel.includes(d.id) ? useApp.getState().aSel : [d.id];
+      if ((d.df !== 0 || d.toTrack) && !edit((q) => moveClips(q, ids, d.df, ids.length === 1 ? d.toTrack : null), "Move audio clip")) toast("There's already a clip there: audio clips on one track can't overlap.", "warn", undefined, 3500);
+      kick();
+      return;
+    }
+    if (d.kind === "aTrim") {
+      if (d.df !== 0) edit((q) => trimClip(q, d.id, d.side, d.df), "Trim audio clip");
+      kick();
+      return;
+    }
+    if (d.kind === "aPress") return kick();
     if (d.kind === "move" && dnd.dropTargetAt(e.clientX, e.clientY)?.dataset.drop?.startsWith("bin:")) {
       const ids = useApp.getState().sel.includes(d.id) ? useApp.getState().sel : [d.id];
       const cs = ids.map((id) => ops.findClip(p, id)).filter((c): c is Clip => !!c);
@@ -325,7 +430,9 @@ export const Timeline = memo(function Timeline() {
   };
 
   const onWheel = (e: React.WheelEvent) => {
-    const { x } = pos(e);
+    const { x, y } = pos(e);
+    // Alt+wheel (or the wheel over the track headers) scrolls the audio tracks up and down.
+    if ((e.altKey || x < g.head) && y > R.a1) return scrollBy(e.deltaY);
     if (e.ctrlKey || e.metaKey) {
       zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, frameOf(g, Math.max(g.head, x)));
     } else {
@@ -343,6 +450,12 @@ export const Timeline = memo(function Timeline() {
   const onContext = (e: React.MouseEvent) => {
     e.preventDefault();
     const { x, y } = pos(e);
+    const fh = hitFree(x, y);
+    if (fh) {
+      setMenu(null);
+      if (!useApp.getState().aSel.includes(fh.clip.id)) useApp.setState({ aSel: [fh.clip.id], sel: [] });
+      return setAMenu({ x: e.clientX, y: e.clientY, clip: fh.clip });
+    }
     const hit = hitClip(x, y);
     if (!hit) return setMenu(null);
     if (!useApp.getState().sel.includes(hit.clip.id)) useApp.setState({ sel: [hit.clip.id] });
@@ -401,6 +514,7 @@ export const Timeline = memo(function Timeline() {
         </button>
       </div>
       {showFilter ? <FilterBar compact /> : null}
+      <TrackBanner />
       <div className="tl-canvas" ref={wrap} data-timeline data-drop="timeline">
         {!L.length ? (
           <div className="empty tl-empty">
@@ -430,15 +544,73 @@ export const Timeline = memo(function Timeline() {
           onContextMenu={onContext}
           onDoubleClick={onDouble}
           data-testid="timeline-canvas"
+          data-head={g.head}
           aria-label="Timeline. Use the keyboard shortcuts to edit; press ? for the list."
           role="application"
         />
+        {L.length || tracks.length ? <TrackHeaders R={R} head={g.head} wrapTop={() => wrap.current?.getBoundingClientRect().top ?? 0} onScroll={scrollBy} /> : null}
         {tip && !menu ? <ClipTip {...tip} /> : null}
         {menu ? <ClipMenu menu={menu} close={() => setMenu(null)} /> : null}
+        {aMenu ? <AudioClipMenu menu={aMenu} close={() => setAMenu(null)} /> : null}
       </div>
     </div>
   );
 });
+
+function AudioClipMenu({ menu, close }: { menu: AMenu; close: () => void }) {
+  const p = project();
+  const c = p.audioClips?.find((x) => x.id === menu.clip.id) ?? menu.clip;
+  const ids = useApp.getState().aSel.length ? useApp.getState().aSel : [c.id];
+  const file = p.audioFiles?.find((f) => f.key === c.mediaId);
+  useEffect(() => {
+    const h = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest(".menu")) close();
+    };
+    const k = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("pointerdown", h);
+    window.addEventListener("keydown", k);
+    return () => {
+      window.removeEventListener("pointerdown", h);
+      window.removeEventListener("keydown", k);
+    };
+  }, [close]);
+  const item = (label: string, f: () => void, testId?: string, danger = false) => (
+    <button
+      className={`menu-item ${danger ? "danger" : ""}`}
+      onClick={() => {
+        close();
+        f();
+      }}
+      data-testid={testId}
+    >
+      <span>{label}</span>
+    </button>
+  );
+  const gain = (d: number) => edit((q) => setClipAudio(q, ids, { gainDb: Math.round(((q.audioClips?.find((x) => x.id === c.id)?.gainDb ?? 0) + d) * 10) / 10 }), "Clip gain");
+  const fades = (ms: number) => edit((q) => setClipAudio(q, ids, { fadeInMs: ms, fadeOutMs: ms }), ms ? "Add fades" : "Remove fades");
+  return (
+    <div className="menu" style={{ left: Math.min(window.innerWidth - 260, menu.x), top: Math.min(window.innerHeight - 340, menu.y) }} role="menu" data-testid="audio-clip-menu">
+      <div className="menu-label faint">
+        {file?.name ?? "Audio clip"} · {c.gainDb > 0 ? "+" : ""}
+        {c.gainDb.toFixed(1)} dB
+      </div>
+      {item("Louder (+3 dB)", () => gain(3), "aclip-louder")}
+      {item("Quieter (−3 dB)", () => gain(-3), "aclip-quieter")}
+      {item("Gain back to 0 dB", () => edit((q) => setClipAudio(q, ids, { gainDb: 0 }), "Clip gain"))}
+      <div className="menu-sep" />
+      {item("Fade in and out (1 s)", () => fades(1000), "aclip-fade")}
+      {item("Fade in only (1 s)", () => edit((q) => setClipAudio(q, ids, { fadeInMs: 1000 }), "Fade in"))}
+      {item("Fade out only (1 s)", () => edit((q) => setClipAudio(q, ids, { fadeOutMs: 1000 }), "Fade out"))}
+      {item("No fades", () => fades(0))}
+      <div className="menu-sep" />
+      {item("Split at the playhead", () => edit((q) => razorAudio(q, usePlay.getState().frame, [c.trackId]), "Split audio clip"))}
+      {item("Delete", () => {
+        edit((q) => deleteClips(q, ids), ids.length === 1 ? "Delete audio clip" : `Delete ${ids.length} audio clips`);
+        useApp.setState({ aSel: [] });
+      }, "aclip-delete", true)}
+    </div>
+  );
+}
 
 function RuntimeMeter({ ms, target }: { ms: number; target: number }) {
   const pct = Math.min(1.5, ms / Math.max(1, target));

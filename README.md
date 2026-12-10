@@ -280,7 +280,10 @@ All of this is saved in the `.firefight` project file.
 
 **Export → Premiere Pro** writes a Final Cut Pro 7 XML (the format Premiere imports):
 - **V1** holds the video.
-- **A1** is Game, **A2** is Mic and **A3** is Party, each linked to its own source track.
+- **Every audio track** on the timeline gets its own Premiere track, A1…An in the same order (with the usual OBS
+  setup: Mix, Mic, Game, Party), each linked to V1. Music, SFX and voiceover tracks you added follow them. A marker
+  at the start lists the track names. On the Export screen you can leave a track out of one export, skip empty
+  tracks, or send stereo tracks as two mono tracks. (The EDL carries 2 audio tracks; use the XML for all of them.)
 - Label colours, notes and markers come across.
 
 **MKV:** Premiere's MKV support is patchy, so the export offers to make a lossless **MP4 copy** first. It is a remux,

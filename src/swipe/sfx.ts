@@ -26,7 +26,7 @@ function noise(c: AudioContext, secs: number): AudioBufferSourceNode {
   return s;
 }
 
-export type Sfx = "whoosh" | "chop" | "chime" | "bounce" | "later";
+export type Sfx = "whoosh" | "chop" | "chime" | "bounce" | "later" | "pop" | "drop";
 
 export function play(kind: Sfx, volume: number) {
   const c = ac();
@@ -35,6 +35,21 @@ export function play(kind: Sfx, volume: number) {
   const out = c.createGain();
   out.gain.value = volume * 0.5;
   out.connect(c.destination);
+  if (kind === "pop" || kind === "drop") {
+    // UI blips (track added / moved): a short tuned click.
+    const o = c.createOscillator();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(kind === "pop" ? 660 : 330, t);
+    o.frequency.exponentialRampToValueAtTime(kind === "pop" ? 990 : 220, t + 0.07);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + 0.12);
+    return;
+  }
   if (kind === "whoosh" || kind === "later") {
     const n = noise(c, 0.3);
     const f = c.createBiquadFilter();

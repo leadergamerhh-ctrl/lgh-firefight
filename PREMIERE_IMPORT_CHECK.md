@@ -11,12 +11,17 @@ way it should. Do this once with a real recording, and again if Premiere has a m
    project. Open the sequence.
 3. **Check the tracks.**
    - V1 has your clips, in the same order as Firefight's timeline.
-   - **A1 = Game, A2 = Mic, A3 = Party** (only the tracks your recording has). Solo each one: it should be that
-     sound alone, not the full mix.
+   - **One audio track per Firefight track, in the same order** (with the usual OBS setup: A1 = Mix, A2 = Mic,
+     A3 = Game, A4 = Party). A 4-track recording gives 4 audio tracks. Solo each one: it should be that sound alone.
+     A marker at the very start lists the track names, in case Premiere shows them as "Audio 1…".
+   - If you added music or sound effects, they're on their own tracks after those, at the same places; any fades
+     show as clip markers ("fade in 1.0 s").
+   - Optional: export again with **Stereo tracks as: two mono tracks** and check each pair is left/right.
    - The sequence length matches the runtime from step 1, give or take a frame.
 4. **Check sync and cuts.** Play across three or four edits.
    - Voices line up with lips and the crosshair. Shots line up with the muzzle flash.
    - No cut lands mid-word or on a shot.
+   - Every audio track's clips move with V1 when you drag a clip (they're linked).
    - Clip colours match Firefight's labels. Fights are Mango, so they look orange-yellow.
 5. **Check markers and media.**
    - Any notes you added appear as markers.

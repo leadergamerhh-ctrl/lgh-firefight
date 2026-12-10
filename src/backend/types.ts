@@ -107,6 +107,8 @@ export interface AppSettings {
   layouts?: Record<string, Role[]>;
   /** Saved OBS layouts (1.2): named, by layout key; applied automatically to recordings with the same tracks. */
   obsLayouts?: Record<string, ObsLayout>;
+  /** Projects where Hayden said "Not now" to the missing-tracks banner (by project id). */
+  trackBannerDismissed?: string[];
   recent?: string[];
   /** What the start screen shows on each recent project's card (saved with the project, never read from footage). */
   recentInfo?: Record<string, RecentInfo>;

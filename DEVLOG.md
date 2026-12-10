@@ -21,6 +21,7 @@ How Firefight was built: the milestones, the decisions, and every place it devia
 | C3 | Callout core: ripple word deletes, Clean up planner, search, captions, SRT/TXT, project format 3 (adds fields only) + property tests | Done |
 | C4 | Callout panel and its hooks into the Inspector, Swipe review, bins, timeline search, export and settings | Done |
 | C5 | Byte-identical exports, Callout UI + perf tests, real-app Callout smoke, helpers end with the app, Windows build fix, docs | Done. CI green on Windows (tests, installer, portable; Callout truth on Windows) and Linux (full suite incl. real-app smoke). SER8 checks below |
+| T1 | Every audio track (add-on part 1 of 2): every OBS track on the timeline and in Premiere, any number; track table, Tracks dialog (Include, target track, names, saved layouts), track headers, old-project banner, own tracks for music/SFX with sync lock, Premiere XML with one track per timeline track | Done in code and tests; the Premiere import of 4+ tracks is a Hayden check. "Make it yours" (§4 customisation) and the remaining items listed in entry 38 are not started |
 | U1 | Self-updating: signed updates from the public installers repo, update card with What's new, Settings → Updates, 1.1.<build> versions, release job | Done in code and tests (real updater refuses tampered, wrongly signed, unversioned and relabelled builds). Publishing waits on Hayden's three one-time steps (Blockers) |
 
 ## Decisions and deviations from the master prompt
@@ -234,7 +235,45 @@ Each entry gives what changed and why.
     Budget unchanged. The separate CI trips on scrub draw p95 (8.0–8.3 ms against 8 ms) are not explained by this
     and are still open.
 
+38. **Every audio track, not 3 (the "3 tracks in Premiere, not 4" bug).**
+    - **Cause.** The Premiere exporter had a fixed list of three audio roles (Game, Mic, Party) and took only the
+      first stream of each. A recording's OBS Track 1 (the Mix) was dropped whenever it also had a Game track, and so
+      were second Game/Mic/Party tracks and tracks set to Ignore. Preview playback and the timeline drawing had the
+      same fixed three lanes, and the analysis listened to the first Game track only.
+    - **Fix.** Projects now carry a track table (project format 4, fields added only; the old file is backed up on
+      first save). Every stream of every recording goes on a timeline track, in file order, unless Hayden switches it
+      off in the Tracks dialog. Recordings from the same OBS setup share tracks. The XML has one `<track>` per
+      timeline track, all linked to V1, plus an "Audio tracks" marker at 0 listing A1 = …, A2 = …
+    - **Old projects** open exactly as before and export byte-identical XML until Hayden presses **Add** on the
+      one-time banner ("This project has 1 audio track that wasn't on the timeline (Track 1 · Mix). Add it?").
+    - **Ignore became Other + Include.** The role list is Game / Mic / Party / Mix / Music / Other; leaving a track
+      out is the Include switch. Old "ignore" roles read as Other. The UI test that chose Ignore now chooses Other
+      and switches the track off (same intent; it also checks the Mix is on the timeline).
+    - **Analysis** follows the loudest Game track frame by frame when there are several (Callout already transcribed
+      every Mic and Party track). A stream that can't be decoded is switched off with a message.
+    - **Hayden's own tracks** (Music / SFX / Voiceover / Extra): add (+, right-click, Ctrl+Shift+T), rename (F2,
+      double-click), colour, duplicate, delete (confirm + undo), move (drag with a glowing line), height S/M/L,
+      collapse, mute/solo/lock/sync lock, volume. Audio files (WAV, MP3, M4A, AAC, FLAC, OGG; Ctrl+Alt+I or drop) are
+      read in place and land at the playhead. Clips move, trim, razor, delete, with gain and fades. Sync lock is on
+      by default and is proven by a property test (300 random runs of cuts, moves and trims: every bit of music stays
+      on the same footage, no overlaps). Swipe, Auto rough cut and Callout ignore these tracks.
+    - **Export dialog** lists every track going to Premiere with a per-export switch, "Skip empty tracks" (off),
+      stereo vs two mono tracks, and an orange warning when a track is left out. The EDL keeps 2 audio channels and
+      says to use the XML for all of them. Fades go to Premiere as clip markers (keyframed levels from XML aren't
+      reliable); clip/track gain goes as Audio Levels.
+    - **Quick render** now plays every switched-on, unmuted track's stream of the recordings (solo respected). Not
+      yet in quick render: track volume and Hayden's own audio clips (they are in the XML and the preview).
+    - **Track headers are wider** (150 px at 100 %) to fit the buttons; a UI test that computed clip positions from
+      the old 104 px now reads the width from the canvas.
+    - **Not done in this part** (Hayden asked to stop after tracks + Premiere export): §4 "Make it yours"
+      (workspaces, look, labels, unlimited tag keys, presets, export presets, settings file), track templates and
+      "New project from template", the 2/4/6/8-track UI fixture recordings and their UI tests, the 2-hour
+      8+4-track performance run, version 1.2.0. Proven here instead by unit and golden tests for 2/4/6/8 tracks.
+
 ## Blockers (only Hayden can clear these)
+
+- **Premiere check for every track** (PREMIERE_IMPORT_CHECK.md step 3): import an XML from a 4-track recording and
+  confirm Premiere shows A1–A4 (Mix, Mic, Game, Party), each its own sound. Also try the "two mono tracks" option once.
 
 - **Self-updating needs three one-time steps from Hayden** (README "Install" and the session report): make
   `lgh-firefight-releases` public, add the `TAURI_SIGNING_PRIVATE_KEY` secret (the updates signing key), and add a

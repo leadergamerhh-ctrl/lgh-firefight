@@ -28,6 +28,8 @@ describe("no network at runtime", () => {
       'src/state/store.ts: fetch(backend.cacheUrl(key, "lanes.bin"))',
       'src/state/store.ts: fetch(backend.cacheUrl(key, "thumbs.json"))',
       "src/ui/dialogs/Tracks.tsx: fetch(backend.cacheUrl(mediaKey, `wave_${index}.bin`))",
+      // 1.2: waveforms on every timeline track, from the same local cache.
+      "src/ui/timeline/waves.ts: fetch(backend.cacheUrl(key, `wave_${stream}.bin`))",
     ]);
   });
   it("no other way to reach the network is used", () => {

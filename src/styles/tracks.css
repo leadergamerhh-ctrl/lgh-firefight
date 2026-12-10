@@ -251,3 +251,26 @@
   z-index: 3;
   pointer-events: none;
 }
+
+/* Export dialog: the audio tracks going to Premiere. */
+.export-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+.export-tracks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 2px 12px;
+}
+.export-tracks li.off span {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.export-tracks .row {
+  gap: 6px;
+}
