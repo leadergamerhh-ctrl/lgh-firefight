@@ -271,10 +271,12 @@ async function calloutPhase() {
     const pile = p.cutPile ?? [];
     const auto = pile.filter((e) => e.auto && (e.why === "pause" || e.why === "filler")).length;
     const fights = pile.filter((e) => (e.clip ?? e).label === "FIGHT").length;
-    if (p.version !== 3) throw new Error(`saved as format ${p.version}, expected 3`);
+    // The current project format, read from the app's own source so this check follows it.
+    const want = Number(readFileSync(resolve("src/edit/projectfile.ts"), "utf8").match(/export const VERSION = (\d+);/)[1]);
+    if (p.version !== want) throw new Error(`saved as format ${p.version}, expected ${want}`);
     if (!auto || auto !== pile.length) throw new Error(`Cut pile: ${auto} AUTO pause/filler pieces of ${pile.length}`);
     if (fights) throw new Error(`${fights} fights in the Cut pile`);
-    step(`Saved ${proj} (format 3): ${auto} AUTO pause/filler pieces in the Cut pile, 0 fights cut`);
+    step(`Saved ${proj} (format ${want}): ${auto} AUTO pause/filler pieces in the Cut pile, 0 fights cut`);
     await keys("Control", "e");
     await find("export-dialog");
     await click("export-srt");
