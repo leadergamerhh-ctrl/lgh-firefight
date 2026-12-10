@@ -274,6 +274,19 @@ Each entry gives what changed and why.
       "New project from template", the 2/4/6/8-track UI fixture recordings and their UI tests, the 2-hour
       8+4-track performance run, version 1.2.0. Proven here instead by unit and golden tests for 2/4/6/8 tracks.
 
+39. **Eclipse Slash overhaul (branch `eclipse-slash`; progress in docs/ECLIPSE_SLASH_PROGRESS.md).** A reskin and
+    rename, no feature changes. M1: every colour now lives in `src/theme/` — `tokens.css`/`tokens.ts` (the look:
+    pure black panels, graphite timeline, Corona Gold as the one accent) and `palette.ts` (Hayden's tag, track and
+    marker colours, values unchanged because they are saved in projects and reach Premiere). `scripts/check-tokens.mjs`
+    (part of `npm run lint`) fails on a colour anywhere else in src/ code; tests, golden files and the brand SVG are
+    not checked. `src/theme/tokens.test.ts` keeps the CSS and TS copies equal and checks every text/background pair
+    for WCAG AA (labels and marks 3:1). The old stylesheets keep their variable names, mapped onto the tokens, so no
+    selector changed. Timeline label hues kept, lightness raised to clear 3:1 on graphite (dead air #686A73,
+    unsure #6F7074). Fonts: Chakra Petch (OFL) replaces Big Shoulders Display; the safety test's bundled-font list
+    names it instead (a list update, not a weaker check). Film grain and surface gradients removed (flat look).
+    Input borders use the spec's #2C2C2C hairline (1.5:1 on black), which is below 3:1: inputs are also marked by
+    their label and gold focus ring; raise `--hairline-strong` if that ever needs to change.
+
 ## Blockers (only Hayden can clear these)
 
 - **Premiere check for every track** (PREMIERE_IMPORT_CHECK.md step 3): import an XML from a 4-track recording and

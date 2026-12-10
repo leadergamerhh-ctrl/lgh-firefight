@@ -7,7 +7,7 @@
   padding: 0 6px;
   border-bottom: 1px solid var(--line);
   flex: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent);
+  background: var(--panel-raised);
 }
 .ptab {
   position: relative;
@@ -103,7 +103,7 @@
   bottom: 0;
   height: 2px;
   width: var(--pct);
-  background: linear-gradient(90deg, var(--orange), var(--gold));
+  background: var(--gold);
   transition: width 400ms linear;
 }
 .callout-note {
@@ -121,9 +121,9 @@
   width: 100%;
 }
 .callout-note.bad {
-  border-color: rgba(255, 59, 74, 0.5);
-  background: rgba(255, 59, 74, 0.08);
-  color: #ffd5d9;
+  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  color: var(--danger-text);
 }
 
 /* Search */
@@ -161,7 +161,7 @@
 }
 .callout .input:focus,
 .cleanup .input:focus {
-  border-color: var(--cyan);
+  border-color: var(--label-talk);
 }
 .callout .input.small {
   height: calc(24px * var(--scale));
@@ -213,10 +213,10 @@
   color: var(--orange-hi);
 }
 .speaker.party {
-  color: var(--violet);
+  color: var(--label-quiet);
 }
 .speaker.mix {
-  color: var(--cyan);
+  color: var(--label-talk);
 }
 .para-time {
   border: 0;
@@ -227,7 +227,7 @@
   cursor: pointer;
 }
 .para-time:hover {
-  color: var(--cyan);
+  color: var(--label-talk);
 }
 .para-text {
   margin: 0;
@@ -244,7 +244,7 @@
   -webkit-box-decoration-break: clone;
 }
 .w:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--white) 6%, transparent);
 }
 .w.filler {
   text-decoration: underline dotted var(--gold);
@@ -252,7 +252,7 @@
   text-underline-offset: 4px;
 }
 .w.filler.soft {
-  text-decoration-color: rgba(245, 196, 81, 0.45);
+  text-decoration-color: color-mix(in srgb, var(--gold) 45%, transparent);
   text-decoration-thickness: 1px;
 }
 .w.filler.maybe {
@@ -264,21 +264,21 @@
   font-style: italic;
 }
 .w.fixed {
-  text-decoration: underline solid rgba(74, 222, 128, 0.55);
+  text-decoration: underline solid color-mix(in srgb, var(--ok) 55%, transparent);
   text-underline-offset: 4px;
 }
 .w.hit {
-  background: rgba(34, 211, 238, 0.22);
-  color: #e6fcff;
+  background: color-mix(in srgb, var(--label-talk) 22%, transparent);
+  color: var(--text);
 }
 .w.sel {
-  background: rgba(162, 141, 255, 0.38);
-  color: #fff;
+  background: color-mix(in srgb, var(--label-quiet) 38%, transparent);
+  color: var(--white);
 }
 .tok.pause.going {
-  border-color: rgba(255, 90, 31, 0.55);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
   color: var(--faint);
-  background: rgba(255, 90, 31, 0.1);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
 }
 .tok.pause.going b {
   color: var(--orange);
@@ -287,15 +287,15 @@
 .w.struck {
   text-decoration: line-through 2px var(--orange);
   color: var(--faint);
-  background: rgba(255, 90, 31, 0.1);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
 }
 .w.now {
-  background: rgba(255, 90, 31, 0.32);
-  color: #fff;
-  box-shadow: 0 0 0 1px rgba(255, 122, 69, 0.6), 0 0 14px rgba(255, 90, 31, 0.35);
+  background: color-mix(in srgb, var(--gold) 32%, transparent);
+  color: var(--white);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold-hover) 60%, transparent), 0 0 14px color-mix(in srgb, var(--gold) 35%, transparent);
 }
 .w.now.sel {
-  background: rgba(162, 141, 255, 0.55);
+  background: color-mix(in srgb, var(--label-quiet) 55%, transparent);
 }
 .tok {
   display: inline-flex;
@@ -320,32 +320,32 @@
   transform: translateY(1px);
 }
 .tok.fight {
-  color: #ffd2bf;
-  border-color: rgba(255, 90, 31, 0.55);
-  background: rgba(255, 90, 31, 0.12);
+  color: var(--gold-hover);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
 }
 .tok.cut {
   color: var(--orange-hi);
   border-style: dashed;
-  border-color: rgba(255, 90, 31, 0.6);
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
 }
 .tok.cut:hover {
-  background: rgba(255, 90, 31, 0.2);
+  background: color-mix(in srgb, var(--gold) 20%, transparent);
   border-style: solid;
 }
 .tok.filler-chip {
   color: var(--gold);
-  border-color: rgba(245, 196, 81, 0.5);
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
 }
 .fix-word {
   font: inherit;
   color: var(--text);
   background: var(--bg);
-  border: 1px solid var(--cyan);
+  border: 1px solid var(--label-talk);
   border-radius: 4px;
   padding: 0 4px;
   outline: none;
-  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--label-talk) 18%, transparent);
 }
 
 /* Empty */
@@ -404,7 +404,7 @@
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--raised) 94%, transparent);
   backdrop-filter: blur(6px);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 90, 31, 0.08);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--black) 45%, transparent), 0 0 0 1px color-mix(in srgb, var(--gold) 8%, transparent);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -455,8 +455,8 @@
 }
 .chip.toggle.on {
   color: var(--gold);
-  border-color: rgba(245, 196, 81, 0.6);
-  background: rgba(245, 196, 81, 0.12);
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
 }
 .cleanup-sum {
   margin: 0;
@@ -488,7 +488,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: var(--pct);
-  background: linear-gradient(90deg, var(--orange), var(--gold));
+  background: var(--gold);
   transition: width var(--t-med) var(--ease);
 }
 .keys-hint {
@@ -507,7 +507,7 @@
   margin: 4px 0 6px;
   font: 400 calc(13.5px * var(--scale)) / 1.6 var(--ui);
   color: var(--text);
-  border-left: 3px solid var(--cyan);
+  border-left: 3px solid var(--label-talk);
   padding-left: 8px;
 }
 .card-caption {
@@ -516,8 +516,8 @@
   max-width: 100%;
   padding: 4px 10px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  background: color-mix(in srgb, var(--black) 55%, transparent);
+  color: var(--white);
   font: 600 calc(14px * var(--scale)) / 1.4 var(--ui);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--black) 80%, transparent);
 }

@@ -3,6 +3,7 @@
  * (batches are just one call that does many things). Fights are protected here too: nothing automatic in this
  * file ever removes a FIGHT clip, and removing one by hand needs `confirmFight`.
  */
+import { MARKER_DEFAULT } from "../theme/palette";
 import type { Label, Segment } from "../core/types";
 import { LABEL_INFO } from "../core/types";
 import { clipLen, f2ms, layout, ms2f, uid, type Clip, type CutEntry, type Item, type Media, type Project, type TagDef } from "./model";
@@ -451,7 +452,7 @@ export function closeGaps(p: Project): Project {
   return log(withItems(p, p.seq.items.filter((i) => i.kind === "clip")), "Closed all gaps");
 }
 
-export function addMarker(p: Project, frame: number, name = "Marker", note = "", color = "#f5c451"): Project {
+export function addMarker(p: Project, frame: number, name = "Marker", note = "", color = MARKER_DEFAULT): Project {
   return { ...p, seq: { ...p.seq, markers: [...p.seq.markers, { id: uid("m"), frame, name, note, color }].sort((a, b) => a.frame - b.frame) } };
 }
 

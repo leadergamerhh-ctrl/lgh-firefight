@@ -109,7 +109,7 @@ function ClipInfo({ p, c }: { p: Project; c: Clip }) {
         <span className="label-pill big" style={{ background: info.color }}>
           {info.glyph} {info.name}
         </span>
-        {c.reaction ? <span className="chip" style={{ color: "var(--gold)", borderColor: "rgba(245,196,81,.5)" }}>★ REACTION</span> : null}
+        {c.reaction ? <span className="chip" style={{ color: "var(--gold)", borderColor: "color-mix(in srgb, var(--gold) 50%, transparent)" }}>★ REACTION</span> : null}
         {c.auto ? <span className="chip auto">AUTO</span> : null}
         {c.locked ? <span className="chip ok">KEPT</span> : null}
         {c.later ? <span className="chip">LATER</span> : null}

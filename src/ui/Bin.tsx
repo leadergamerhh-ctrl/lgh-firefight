@@ -2,6 +2,7 @@
  * The bin: Recordings (with status chips, track roles, relink, subclips), Selects ★, the Cut pile, and Hayden's own
  * bins. Clip lists filter by label, tag and note text, can group by tag, and a whole bin can be sent to the timeline.
  */
+import { NO_TAG } from "../theme/palette";
 import { useMemo, useState } from "react";
 import { LABEL_INFO, type Label } from "../core/types";
 import { f2ms, hms, layout, ms2f, type Clip, type Project, type Subclip } from "../edit/model";
@@ -65,8 +66,8 @@ function Recordings({ p }: { p: Project }) {
       <div className="empty" data-testid="bin-empty">
         <div className="empty-art" aria-hidden>
           <svg viewBox="0 0 120 80" width="120" height="80">
-            <rect x="8" y="14" width="104" height="58" rx="6" fill="none" stroke="#3a3a48" strokeWidth="2" strokeDasharray="6 5" />
-            <path d="M60 30v26M47 43h26" stroke="#ff5a1f" strokeWidth="3" strokeLinecap="round" />
+            <rect x="8" y="14" width="104" height="58" rx="6" fill="none" stroke="var(--hairline-strong)" strokeWidth="2" strokeDasharray="6 5" />
+            <path d="M60 30v26M47 43h26" stroke="var(--gold)" strokeWidth="3" strokeLinecap="round" />
           </svg>
         </div>
         <h3>Drop your recordings here</h3>
@@ -380,7 +381,7 @@ function ClipBin({ p, binId }: { p: Project; binId: string }) {
       </div>
     );
   };
-  const groups = group ? ops.storyGroups(p.tags, shown).map((g) => ({ name: g.tag?.name ?? "No tag", color: g.tag?.color ?? "#3a3a48", items: g.items })) : [{ name: "", color: "", items: shown }];
+  const groups = group ? ops.storyGroups(p.tags, shown).map((g) => ({ name: g.tag?.name ?? "No tag", color: g.tag?.color ?? NO_TAG, items: g.items })) : [{ name: "", color: "", items: shown }];
   const sendable = groups.flatMap((g) => g.items);
   return (
     <div className="list" ref={dropRef} data-drop={`bin:${binId}`} data-bin-kind={bin.kind}>

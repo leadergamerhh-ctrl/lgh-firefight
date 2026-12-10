@@ -2,6 +2,7 @@
  * Settings: Analysis (with a live "Would suggest cutting…" preview before anything changes), Keys (rebind, conflicts,
  * reset), App (UI scale, motion, sounds, tags) and Cache (size, limit, clear: only Firefight's own files).
  */
+import { TAG_COLOURS } from "../../theme/palette";
 import { useEffect, useState } from "react";
 import { PRESETS, applyPreset, thresholdDb } from "../../analysis/presets";
 import { backend, type CacheStats } from "../../backend";
@@ -326,7 +327,6 @@ function AppTab() {
   );
 }
 
-const TAG_COLOURS = ["#f5c451", "#22d3ee", "#ff5a1f", "#ff3b4a", "#a28dff", "#4ade80", "#f472b6", "#9a98a8", "#38bdf8", "#facc15", "#fb923c", "#c084fc"];
 
 function TagEditor() {
   const tags = useApp((s) => s.h!.present.tags);

@@ -1,0 +1,84 @@
+/* Eclipse Slash design tokens. Mirrors tokens.ts (a unit test keeps them in step). Colours live ONLY in src/theme/. */
+:root {
+  --bg: #000000;
+  --panel-raised: #0a0a0a;
+  --surface-hover: #161616;
+  --surface-active: #1f1f1f;
+  --hairline: #1e1e1e;
+  --hairline-strong: #2c2c2c;
+  --tl-bg: #17181c;
+  --tl-track-alt: #1b1c21;
+  --tl-header: #111215;
+  --tl-grid: #24262c;
+  --tl-clip: #22242a;
+  --tl-clip-on: #2a2d35;
+  --text: #ededed;
+  --text-muted: #a3a3a3;
+  --text-faint: #6b6b6b;
+  --gold: #ffb940;
+  --gold-hover: #ffc866;
+  --gold-pressed: #e09a22;
+  --gold-glow: rgba(255, 185, 64, 0.35);
+  --on-gold: #000000;
+  --danger: #ff3b4a;
+  --danger-text: #ff8a93;
+  --ok: #3ddc97;
+  --ok-text: #b7f7cb;
+  --black: #000000;
+  --white: #ffffff;
+  --label-fight: #ff6a3d;
+  --label-talk: #38d6f0;
+  --label-quiet: #a28dff;
+  --label-downtime: #7a7f8a;
+  --label-deadair: #686a73;
+  --label-unsure: #6f7074;
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.6);
+  --scrim: rgba(0, 0, 0, 0.72);
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 90ms;
+  --dur-base: 160ms;
+  --dur-slow: 280ms;
+  --font-display: "Chakra Petch", "Inter", system-ui, sans-serif;
+  --font-ui: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --scale: 1;
+
+  /* Older names the stylesheets still use, mapped onto the Eclipse tokens (one accent: gold). */
+  --panel: var(--bg);
+  --raised: var(--panel-raised);
+  --hover: var(--surface-hover);
+  --line: var(--hairline);
+  --dim: var(--text-muted);
+  --faint: var(--text-muted);
+  --orange: var(--gold);
+  --orange-hi: var(--gold-hover);
+  --violet: var(--gold);
+  --cyan: var(--gold);
+  --red: var(--danger);
+  --green: var(--ok);
+  --slate: var(--label-downtime);
+  --deadair: var(--label-deadair);
+  --r: var(--radius-md);
+  --display: var(--font-display);
+  --ui: var(--font-ui);
+  --mono: var(--font-mono);
+  --t-fast: var(--dur-fast);
+  --t-med: var(--dur-base);
+  --ease: var(--ease-out);
+  color-scheme: dark;
+}
+:root[data-motion="reduce"] {
+  --dur-fast: 0ms;
+  --dur-base: 0ms;
+  --dur-slow: 0ms;
+}

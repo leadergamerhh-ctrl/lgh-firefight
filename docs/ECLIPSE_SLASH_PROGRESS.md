@@ -6,7 +6,7 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 
 ## Milestones
 - [x] M0 · Recon + baseline
-- [ ] M1 · Tokens + shared components
+- [x] M1 · Tokens + shared components
 - [ ] M2 · Timeline + monitor
 - [ ] M3 · Logo, icons, intro, visible rename  ← STOP POINT A
 - [ ] M4 · Screen polish pass
@@ -43,3 +43,7 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
   via @fontsource (bundled, no CDN).
 
 ## Notes per milestone
+- **M1** done: tokens + palette in `src/theme/`, components.css restyles buttons/inputs/tabs/panels/menus/dialogs/
+  toasts/chips/scrollbars/focus, new logo mark (`src/ui/Logo.tsx`, `src/assets/logo/eclipse-mark.svg`), token lint,
+  contrast test. vitest 217/217, lint + types clean. Screens: `npx playwright test -c playwright.shots.config.ts`
+  (after `npm run build:mock`) → build-cache/shots. Resume here: M2.

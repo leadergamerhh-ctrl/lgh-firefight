@@ -5,6 +5,7 @@
  * timeline track each recording's audio stream lands on is the project's track table (`tracks`, src/tracks/).
  * Hayden's own tracks (music, SFX, voiceover…) hold free audio clips at fixed sequence frames (`audioClips`).
  */
+import { TAG_DEFAULTS } from "../theme/palette";
 import type { AnalysisSettings, Label, Role } from "../core/types";
 
 export type Fps = [number, number];
@@ -210,14 +211,14 @@ export interface Project {
 }
 
 export const DEFAULT_TAGS: TagDef[] = [
-  { id: 1, name: "★ Select", color: "#f5c451" },
-  { id: 2, name: "Funny", color: "#22d3ee" },
-  { id: 3, name: "Clutch", color: "#ff5a1f" },
-  { id: 4, name: "Fail", color: "#ff3b4a" },
-  { id: 5, name: "Cinematic", color: "#a28dff" },
-  { id: 6, name: "Hook", color: "#4ade80" },
-  { id: 7, name: "Ending", color: "#f472b6" },
-  { id: 8, name: "Maybe", color: "#9a98a8" },
+  { id: 1, name: "★ Select", color: TAG_DEFAULTS.select },
+  { id: 2, name: "Funny", color: TAG_DEFAULTS.funny },
+  { id: 3, name: "Clutch", color: TAG_DEFAULTS.clutch },
+  { id: 4, name: "Fail", color: TAG_DEFAULTS.fail },
+  { id: 5, name: "Cinematic", color: TAG_DEFAULTS.cinematic },
+  { id: 6, name: "Hook", color: TAG_DEFAULTS.hook },
+  { id: 7, name: "Ending", color: TAG_DEFAULTS.ending },
+  { id: 8, name: "Maybe", color: TAG_DEFAULTS.maybe },
 ];
 /** Tags are unlimited since 1.2 (keys 1–9 and Shift+1–9 reach the first 18). Kept as a soft cap for the UI. */
 export const MAX_TAGS = 99;

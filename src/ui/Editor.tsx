@@ -148,7 +148,7 @@ function TopBar() {
   return (
     <header className="topbar">
       <div className="brand">
-        <Logo size={22} spin={!!running} />
+        <Logo size={22} busy={!!running} />
         <span>Firefight</span>
       </div>
       <FileMenu />

@@ -23,13 +23,13 @@
   transition: transform var(--t-med) var(--ease), background var(--t-fast) var(--ease);
 }
 .toggle.on {
-  background: rgba(255, 90, 31, 0.25);
+  background: color-mix(in srgb, var(--gold) 25%, transparent);
   border-color: var(--orange);
 }
 .toggle.on > span {
   transform: translateX(16px);
   background: var(--orange);
-  box-shadow: 0 0 8px rgba(255, 90, 31, 0.7);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 70%, transparent);
 }
 .toggle:hover {
   border-color: var(--orange-hi);
@@ -47,9 +47,9 @@
   min-width: 120px;
 }
 .warnbox.orange {
-  border-color: rgba(255, 90, 31, 0.6);
-  background: rgba(255, 90, 31, 0.1);
-  color: #ffc2a8;
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  color: var(--gold-hover);
 }
 
 /* Old-project banner. */
@@ -58,8 +58,8 @@
   align-items: center;
   gap: 10px;
   padding: 6px 12px;
-  border-bottom: 1px solid rgba(255, 90, 31, 0.5);
-  background: linear-gradient(90deg, rgba(255, 90, 31, 0.16), rgba(162, 141, 255, 0.08));
+  border-bottom: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
+  background: var(--panel-raised);
   color: var(--text);
   animation: banner-in var(--t-med) var(--ease);
 }
@@ -185,21 +185,21 @@
 .tchip.m.on {
   background: var(--red);
   border-color: var(--red);
-  color: #fff;
+  color: var(--white);
 }
 .tchip.s.on {
   background: var(--gold);
   border-color: var(--gold);
-  color: #000;
+  color: var(--black);
 }
 .tchip.l.on {
   background: var(--slate);
-  color: #fff;
+  color: var(--white);
 }
 .tchip.y.on {
   background: var(--violet);
   border-color: var(--violet);
-  color: #000;
+  color: var(--black);
 }
 .thead .tvol {
   width: 46px;
@@ -221,7 +221,7 @@
   right: 0;
   height: 2px;
   background: var(--orange);
-  box-shadow: 0 0 8px var(--orange), 0 0 18px rgba(255, 90, 31, 0.6);
+  box-shadow: 0 0 8px var(--orange), 0 0 18px color-mix(in srgb, var(--gold) 60%, transparent);
   pointer-events: none;
   z-index: 3;
 }
@@ -247,7 +247,7 @@
   right: 0;
   width: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--white) 18%, transparent);
   z-index: 3;
   pointer-events: none;
 }

@@ -8,22 +8,23 @@
  *   names) share tracks: session 1's Mic and session 2's Mic land on the same "Mic" track.
  * - The array order is the timeline order and the order in Premiere.
  */
+import { FREE_TRACK_COLOURS, ROLE_COLOURS, TRACK_SWATCHES as SWATCHES } from "../theme/palette";
 import { ROLE_NAME, type Role } from "../core/types";
 import { layoutKey, normRole } from "../analysis/roles";
 import { uid, type Media, type Project, type TimelineTrack, type TrackSource } from "../edit/model";
 
-export const ROLE_COLOUR: Record<Role, string> = { game: "#ff5a1f", mic: "#22d3ee", party: "#f472b6", mix: "#f5c451", music: "#4ade80", other: "#9a98a8", ignore: "#9a98a8" };
+export const ROLE_COLOUR: Record<Role, string> = { ...ROLE_COLOURS };
 
 /** Quick templates for Hayden's own tracks (Add track). */
 export const FREE_TEMPLATES = [
-  { name: "Music", colour: "#4ade80" },
-  { name: "SFX", colour: "#a28dff" },
-  { name: "Voiceover", colour: "#22d3ee" },
-  { name: "Extra", colour: "#9a98a8" },
+  { name: "Music", colour: FREE_TRACK_COLOURS.music },
+  { name: "SFX", colour: FREE_TRACK_COLOURS.sfx },
+  { name: "Voiceover", colour: FREE_TRACK_COLOURS.voiceover },
+  { name: "Extra", colour: FREE_TRACK_COLOURS.extra },
 ] as const;
 
 /** Swatches offered for a track's colour. */
-export const TRACK_SWATCHES = ["#ff5a1f", "#f5c451", "#4ade80", "#22d3ee", "#a28dff", "#f472b6", "#ff3b4a", "#9a98a8", "#60a5fa", "#fb923c"];
+export const TRACK_SWATCHES = SWATCHES;
 
 export const NO_TRACKS: TimelineTrack[] = [];
 

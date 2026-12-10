@@ -18,7 +18,7 @@ Everything below is bundled into the app or used to build it. At runtime Firefig
 
 | Font | Package | Licence |
 |---|---|---|
-| Big Shoulders Display (headings) | @fontsource/big-shoulders-display 5.2.5 | SIL Open Font License 1.1 |
+| Chakra Petch (headings, wordmark) | @fontsource/chakra-petch 5.2.6 | SIL Open Font License 1.1 |
 | Inter (interface text) | @fontsource/inter 5.3.0 | SIL Open Font License 1.1 |
 | JetBrains Mono (timecodes, chips) | @fontsource/jetbrains-mono 5.3.0 | SIL Open Font License 1.1 |
 
