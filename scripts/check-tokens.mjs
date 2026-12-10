@@ -7,8 +7,9 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const SRC = join(root, "src");
 const COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(/;
 const bad = [];

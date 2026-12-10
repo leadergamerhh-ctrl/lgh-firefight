@@ -163,7 +163,7 @@ test("reload: the project and its analysis come back; picking the file again rec
   await waitReady(page, 1);
   const dl = page.waitForEvent("download");
   await page.keyboard.press("Control+s");
-  expect((await dl).suggestedFilename()).toBe("Untitled.firefight");
+  expect((await dl).suggestedFilename()).toBe("Untitled.eclipse");
   await expect(page.getByTestId("save-state")).toContainText("Saved");
 
   await page.reload();
