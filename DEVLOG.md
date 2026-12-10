@@ -20,7 +20,7 @@ How Firefight was built: the milestones, the decisions, and every place it devia
 | C2 | Rust transcription job: talk-only chunks, resumable, Vulkan → processor fallback, DTW word timing checked against the audio, hallucination guards | Done |
 | C3 | Callout core: ripple word deletes, Clean up planner, search, captions, SRT/TXT, project format 3 (adds fields only) + property tests | Done |
 | C4 | Callout panel and its hooks into the Inspector, Swipe review, bins, timeline search, export and settings | Done |
-| C5 | Byte-identical exports, Callout UI + perf tests, real-app Callout smoke, helpers end with the app, Windows build fix, docs | Done; Windows CI result and the SER8 checks below |
+| C5 | Byte-identical exports, Callout UI + perf tests, real-app Callout smoke, helpers end with the app, Windows build fix, docs | Done. CI green on Windows (tests, installer, portable; Callout truth on Windows) and Linux (full suite incl. real-app smoke). SER8 checks below |
 
 ## Decisions and deviations from the master prompt
 
@@ -181,6 +181,9 @@ Each entry gives what changed and why.
 33. **The Linux CI perf test warms up before measuring.** The 1,200-clip scrub was measured cold (first draws compile
     the drawing code and decode filmstrips) and sat at 8.1–8.6 ms against the 8 ms budget on shared runners, before
     Callout existed. One unmeasured pass now runs first. The budgets did not change.
+    It still tripped once afterwards, on a visibly overloaded runner (plain scrubbing at a 50 ms median frame gap;
+    the 1,200-clip draw p95 at exactly 8.0 ms, and the 60,000-word Callout play p95 at exactly 50 ms): same commit
+    passed on a re-run and on the two runs before it. Recorded, not hidden; budgets unchanged.
 
 34. **Helper processes end with the app, and the speech engine has its own memory budget.** A speech engine left
     over from a force-closed app kept transcribing (and holding 560 MB) after the app was gone. Every helper the app
