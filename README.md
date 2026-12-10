@@ -1,13 +1,16 @@
-# Firefight · LGH Studios
+# Eclipse Slash · LGH Studios
 
-**A rough-cut editor for long FPS sessions.** Drop in a 1–6 hour OBS recording. Firefight reads every audio track
+*Formerly Eclipse Slash.* Same app, new name and a new black-and-gold look. Your projects, settings and backups carry
+over, and `.firefight` project files still open (new projects save as `.eclipse`).
+
+**A rough-cut editor for long FPS sessions.** Drop in a 1–6 hour OBS recording. Eclipse Slash reads every audio track
 separately, finds the fights, the talking, the quiet play and the dead air, and lays the whole session out on a
 timeline. Then you cut it down fast, with the keyboard, the mouse, or one clip at a time in Swipe review, and send
 it to Premiere Pro.
 
-Everything happens on your PC. No account, and the only time Firefight goes online is to check for its own updates
+Everything happens on your PC. No account, and the only time Eclipse Slash goes online is to check for its own updates
 (you can turn that off). No cloud AI, no cost. The only model is the local
-speech-to-text model for Callout, bundled with the app. Firefight never changes, moves, renames or deletes your
+speech-to-text model for Callout, bundled with the app. Eclipse Slash never changes, moves, renames or deletes your
 recordings.
 
 ---
@@ -17,14 +20,14 @@ recordings.
 Download from **the releases page**: https://github.com/leadergamerhh-ctrl/lgh-firefight-releases/releases/latest
 
 **Installer:** run `Firefight_<version>_x64-setup.exe`. It installs for your Windows user only, so it doesn't need
-admin. Firefight then appears in the Start menu. **From then on it updates itself:** a few seconds after it starts,
+admin. Eclipse Slash then appears in the Start menu. **From then on it updates itself:** a few seconds after it starts,
 it checks for a newer version. If there is one, a card in the bottom-left corner shows what's new. Press **Update
-now**: Firefight saves your project, downloads the update, checks its signature, installs it and reopens. **Later**
+now**: Eclipse Slash saves your project, downloads the update, checks its signature, installs it and reopens. **Later**
 puts it off until next time; **Skip this version** stops that version being offered. Settings → Updates has the
 switch, the version you have, and **Check now**.
 
-**Portable copy:** unzip `Firefight-<version>-portable-x64.zip` anywhere you like, for example `E:\Firefight\`, and run
-`Firefight.exe`. While the file called `portable` sits next to it, Firefight keeps its cache, backups and settings
+**Portable copy:** unzip `Firefight-<version>-portable-x64.zip` anywhere you like, for example `E:\Eclipse Slash\`, and run
+`Firefight.exe`. While the file called `portable` sits next to it, Eclipse Slash keeps its cache, backups and settings
 in a `Firefight data` folder beside the exe instead of in AppData.
 
 **Or use it in a browser:** the browser edition at https://claude.ai/artifact/6nYdqSd8rtxN9tBfVDWHtC is the same
@@ -51,7 +54,7 @@ uses AMD AMF when your PC has it (Radeon 780M on the Beelink SER8), and the CPU 
 
 1. **New project**, then **Add recordings**, or drag MKV/MP4 files from Explorer onto the window. Adding a whole
    folder works too.
-2. **Check the audio tracks.** Firefight shows every track with a little waveform and its guess: *Game*, *Mic*,
+2. **Check the audio tracks.** Eclipse Slash shows every track with a little waveform and its guess: *Game*, *Mic*,
    *Party* or *Mix*. Fix any wrong guess and press OK. It remembers that track layout, so the next recording from
    the same OBS setup skips this step.
 3. **Watch the chips** on each recording: READING → PLAYABLE → ANALYSING → READY. You can play and scrub as soon as it
@@ -65,7 +68,7 @@ uses AMD AMF when your PC has it (Radeon 780M on the Beelink SER8), and the CPU 
    - ··· **DEAD AIR** (dark).
    - **?** **UNSURE** (grey).
 
-   Clips Firefight suggests cutting are hatched red. Hover any clip to see *why*: "≈ 14 shot-like sounds, game 18
+   Clips Eclipse Slash suggests cutting are hatched red. Hover any clip to see *why*: "≈ 14 shot-like sounds, game 18
    dB over its quiet level". These are honest measurements, not kill counts.
 5. **Cut it down** in whichever way suits you:
    - **Swipe review** (`R`): one clip at a time.
@@ -73,9 +76,9 @@ uses AMD AMF when your PC has it (Radeon 780M on the Beelink SER8), and the CPU 
    - **Auto rough cut** (`Ctrl+Shift+R`): one click, and undoable in one step.
 6. **Export** (`Ctrl+E`) → **Premiere Pro**. In Premiere, use File → Import and pick the `.xml` file.
 
-Firefight autosaves within about a second of every change once the project has a name (`Ctrl+S` the first time).
+Eclipse Slash autosaves within about a second of every change once the project has a name (`Ctrl+S` the first time).
 
-## How Firefight decides (and what it will never do)
+## How Eclipse Slash decides (and what it will never do)
 
 **Labels** come from the audio:
 - Talking is found on the Mic and Party tracks.
@@ -127,7 +130,7 @@ Callout writes down what you and your party say, on your PC, and lets you cut th
 Open it with the **Callout** tab next to the Inspector, or `Ctrl+T`.
 
 **It listens by itself.** After a recording is analysed, Callout transcribes its Mic and Party tracks (or the Mix,
-if that's all there is) in the background with the speech engine bundled in Firefight. It runs on the Radeon's
+if that's all there is) in the background with the speech engine bundled in Eclipse Slash. It runs on the Radeon's
 Vulkan when it can and on the processor otherwise. It's a background job like the others: it waits while you play
 video (Settings → Callout → *Pause while I'm playing video*), shows its progress in Jobs, and picks up where it
 stopped after a restart. Nothing leaves your PC.
@@ -274,7 +277,7 @@ Premiere-style defaults. Every key can be rebound in Settings → Keys, which wa
   appends the clips in that order.
 - **Notes:** any clip can carry a note, and notes become Premiere markers.
 
-All of this is saved in the `.firefight` project file.
+All of this is saved in the project file (`.eclipse`, or `.firefight` for projects from Firefight 1.x).
 
 ## Export to Premiere Pro
 
@@ -287,7 +290,7 @@ All of this is saved in the `.firefight` project file.
 - Label colours, notes and markers come across.
 
 **MKV:** Premiere's MKV support is patchy, so the export offers to make a lossless **MP4 copy** first. It is a remux,
-not a re-encode. The copy goes next to the original, with the same name and `.mp4`. Firefight never overwrites an
+not a re-encode. The copy goes next to the original, with the same name and `.mp4`. Eclipse Slash never overwrites an
 existing file: if one is already there, it picks a new name.
 
 Also on the Export screen:
@@ -300,7 +303,7 @@ Also on the Export screen:
 
 The first time, do the 3-minute check in [PREMIERE_IMPORT_CHECK.md](PREMIERE_IMPORT_CHECK.md).
 
-## Where Firefight keeps its files
+## Where Eclipse Slash keeps its files
 
 | What | Where (installed) |
 |---|---|
@@ -308,21 +311,21 @@ The first time, do the 3-minute check in [PREMIERE_IMPORT_CHECK.md](PREMIERE_IMP
 | Project backups: about one a minute while you work, newest 20 per project | `%LOCALAPPDATA%\LGH Firefight\backups` |
 | Crash recovery | `%LOCALAPPDATA%\LGH Firefight\recovery` |
 | Settings and keymap | `%LOCALAPPDATA%\LGH Firefight\settings.json` |
-| Projects | Wherever you save them (`*.firefight`) |
+| Projects | Wherever you save them (`*.eclipse`; older `*.firefight` files open and save in place) |
 
 In the portable copy, all of these are in `Firefight data\` next to `Firefight.exe`.
 
 **To clear the cache**, use Settings → Storage → **Clear cache**. It shows how much space the cache uses. You can
 also set a size limit there (default 50 GB). Past it, the recordings you used least recently are removed from the
 cache first, never the open project's. Clearing only deletes
-Firefight's own cache files. Your recordings and projects are not touched, and anything needed again is simply
-rebuilt. Firefight's file-deleting code refuses any path outside its own folders, and that is enforced by tests.
+Eclipse Slash's own cache files. Your recordings and projects are not touched, and anything needed again is simply
+rebuilt. Eclipse Slash's file-deleting code refuses any path outside its own folders, and that is enforced by tests.
 
 You can also open **File → Backups** to restore any backup.
 
 ## Privacy
 
-Firefight makes one kind of network request: the update check, and only if you leave it on (Settings → Updates).
+Eclipse Slash makes one kind of network request: the update check, and only if you leave it on (Settings → Updates).
 - It asks the public releases page on GitHub for `latest.json`, the newest version's number, notes and signature. It
   sends nothing of yours: no projects, recordings, file names or words. GitHub sees an ordinary download request.
 - An update downloads only when you press **Update now**, and installs only if it's signed with LGH Studios' key

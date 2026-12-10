@@ -71,11 +71,16 @@ pub fn backup(path: Option<&Path>, json: &str, force: bool) -> std::io::Result<O
     Ok(Some(out))
 }
 
-/// Saves a project file atomically (and a throttled backup). Refuses anything that isn't a .firefight file, so a
-/// save can never land on a recording.
+/// A project file: `.eclipse` (Eclipse Slash 2.x) or `.firefight` (Firefight 1.x, opened and saved in place).
+pub fn is_project_file(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("eclipse") || e.eq_ignore_ascii_case("firefight"))
+}
+
+/// Saves a project file atomically (and a throttled backup). Refuses anything that isn't a project file (.eclipse,
+/// or a Firefight 1.x .firefight saved in place), so a save can never land on a recording.
 pub fn save(path: &Path, json: &str) -> Result<(), String> {
-    if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("firefight")) != Some(true) {
-        return Err("Projects are saved as .firefight files.".into());
+    if !is_project_file(path) {
+        return Err("Projects are saved as .eclipse files.".into());
     }
     // First save in a newer project format (e.g. Callout's format 3): keep the old file as a backup first.
     if let Ok(old) = std::fs::read_to_string(path) {
@@ -141,6 +146,14 @@ pub fn write_settings(v: &serde_json::Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn eclipse_and_firefight_files_are_projects_nothing_else_is() {
+        assert!(is_project_file(Path::new("E:/Projects/Squads.eclipse")));
+        assert!(is_project_file(Path::new("E:/Projects/Old session.FIREFIGHT")));
+        for p in ["E:/Rec/session.mp4", "E:/Rec/session.mkv", "E:/Projects/x.eclipse.mp4", "E:/Projects/eclipse", "E:/Projects/x.json"] {
+            assert!(!is_project_file(Path::new(p)), "{p}");
+        }
+    }
     #[test]
     fn first_save_in_a_newer_format_backs_up_the_old_file() {
         let _g = crate::paths::test_home();

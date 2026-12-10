@@ -286,6 +286,19 @@ Each entry gives what changed and why.
     names it instead (a list update, not a weaker check). Film grain and surface gradients removed (flat look).
     Input borders use the spec's #2C2C2C hairline (1.5:1 on black), which is below 3:1: inputs are also marked by
     their label and gold focus ring; raise `--hairline-strong` if that ever needs to change.
+    M2: timeline restyle only (alternating graphite rows, gold in/out wash, eclipse-ring playhead, gold razor
+    slash with a short "shing" sound, both skipped when reduce motion is on) and Lucide icons (ISC, pinned 1.77.0)
+    on the monitor transport; track volume sliders now show only on Large tracks so names stay readable.
+    M3: visible name is Eclipse Slash (window title, intro, start, top bar, About, messages, README). New projects
+    save as `.eclipse`; `.firefight` files still open and save in place (`project::is_project_file`, tested).
+    Deliberate text changes, logged as required: the project-file error messages now say "Eclipse Slash", so
+    `projectfile.test.ts` and three lines of `tests/e2e/update.spec.ts` (update card, install result, "never goes
+    on the internet") match the new wording (same checks); the export default title for an unnamed project
+    is "Eclipse Slash rough cut" and the Callout transcript note says "Eclipse Slash · Callout" (a named project's
+    exports are byte-identical). Not renamed on purpose until M5: product name, exe and installer names, the
+    `studio.lgh.firefight` identifier, updater endpoint and key, and the `LGH Firefight` data folder, so updates
+    and saved settings behave exactly as before. App icons regenerated from the eclipse mark (small variant for
+    16-48 px).
 
 ## Blockers (only Hayden can clear these)
 

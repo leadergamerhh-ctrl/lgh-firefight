@@ -1,4 +1,5 @@
 /** The editor: top bar, the four panels (resizable, ` maximises the one under the mouse), jobs drawer. */
+import { Wordmark } from "./Wordmark";
 import { useEffect, useRef, useState } from "react";
 import { usePlay } from "../state/playhead";
 import { openDialog, save, useApp } from "../state/store";
@@ -148,8 +149,8 @@ function TopBar() {
   return (
     <header className="topbar">
       <div className="brand">
-        <Logo size={22} busy={!!running} />
-        <span>Firefight</span>
+        <Logo size={20} busy={!!running} />
+        <Wordmark size="sm" sub={null} />
       </div>
       <FileMenu />
       <button className="proj-name" onClick={() => openDialog({ kind: "rename", what: "project", value: name })} title={path ?? "Not saved yet"} data-testid="project-name">

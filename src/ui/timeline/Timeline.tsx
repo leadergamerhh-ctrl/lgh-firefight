@@ -518,7 +518,7 @@ export const Timeline = memo(function Timeline() {
       <div className="tl-canvas" ref={wrap} data-timeline data-drop="timeline">
         {!L.length ? (
           <div className="empty tl-empty">
-            <h3>Drop a recording here, or press Ctrl+I. Firefight will find the fights.</h3>
+            <h3>Drop a recording here, or press Ctrl+I. Eclipse Slash will find the fights.</h3>
             <p>It lays the recording out already split into fights, talk, quiet play and downtime. Nothing gets cut until you say so.</p>
             <div className="row">
               <button className="btn primary" onClick={() => run("import")}>

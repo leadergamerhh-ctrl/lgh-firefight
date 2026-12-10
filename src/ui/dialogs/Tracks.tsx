@@ -16,7 +16,7 @@ import { changeRole } from "../../analysis/roles";
 const GUESS = {
   titles: "Guessed from the track's name in the file",
   layout: "Guessed from the usual OBS layout (1 mix, 2 mic, 3 game, 4 party): the tracks have no names",
-  remembered: "From a layout you told Firefight to remember",
+  remembered: "From a layout you told Eclipse Slash to remember",
 } as const;
 
 /** A small waveform of the whole track (from the analysis peaks, 100 per second). */
@@ -161,7 +161,7 @@ export function TracksDialog({ keys }: { keys: string[] }) {
         </>
       }
     >
-      <p className="dim">Every track goes on the timeline and to Premiere. Firefight listens for fights on every Game track and for talking on every Mic and Party track. Check the guesses; press ▶ to hear 5 seconds of a track.</p>
+      <p className="dim">Every track goes on the timeline and to Premiere. Eclipse Slash listens for fights on every Game track and for talking on every Mic and Party track. Check the guesses; press ▶ to hear 5 seconds of a track.</p>
       {media.map((m) => (
         <div key={m.key} className="tracks-media">
           <div className="tracks-head">

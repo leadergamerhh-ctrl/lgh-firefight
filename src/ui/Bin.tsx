@@ -71,7 +71,7 @@ function Recordings({ p }: { p: Project }) {
           </svg>
         </div>
         <h3>Drop your recordings here</h3>
-        <p>MKV or MP4 straight from OBS. Firefight reads them where they are and never changes, moves or deletes them.</p>
+        <p>MKV or MP4 straight from OBS. Eclipse Slash reads them where they are and never changes, moves or deletes them.</p>
         <button className="btn primary" onClick={() => void importDialog()}>
           Add recordings… <kbd>Ctrl+I</kbd>
         </button>
@@ -124,7 +124,7 @@ function Recordings({ p }: { p: Project }) {
               <button className="btn small" onClick={() => useApp.setState({ source: { key: m.key, inF: null, outF: null, frame: 0 }, monitor: "source" })}>
                 Open in Source
               </button>
-              <button className="btn small ghost" onClick={() => openDialog({ kind: "calibrate", key: m.key })} disabled={!rt?.safety} title="Teach Firefight what a fight and a quiet moment sound like in this recording">
+              <button className="btn small ghost" onClick={() => openDialog({ kind: "calibrate", key: m.key })} disabled={!rt?.safety} title="Teach Eclipse Slash what a fight and a quiet moment sound like in this recording">
                 Calibrate…
               </button>
             </div>

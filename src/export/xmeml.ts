@@ -47,7 +47,7 @@ export function exportTracks(p: Project, opts: XmlOpts = {}): { on: TimelineTrac
 /** True while the project still exports the pre-1.2 bytes. */
 export const isLegacyExport = (p: Project, opts: XmlOpts = {}) => (p.tracksLegacy === true || !p.tracks) && !opts.exclude?.length && !opts.skipEmpty && (opts.stereo ?? "stereo") === "stereo";
 
-export function toXmeml(p: Project, name = p.name || "Firefight rough cut", opts: XmlOpts = {}): string {
+export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", opts: XmlOpts = {}): string {
   const legacy = isLegacyExport(p, opts);
   const tracks = exportTracks(p, opts).on;
   const mono = !legacy && opts.stereo === "mono";

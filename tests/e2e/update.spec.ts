@@ -27,7 +27,7 @@ test("a newer version is offered after start; What's new; Update now saves the p
   await openSession(page);
   const card = page.getByTestId("update-card");
   await expect(card).toBeVisible({ timeout: 10_000 });
-  await expect(card).toContainText("Firefight 1.1.16");
+  await expect(card).toContainText("Eclipse Slash 1.1.16");
   await expect(card).toContainText("you have 1.0.0-mock");
   await page.getByTestId("update-whats-new").click();
   await expect(page.getByTestId("update-notes").locator("li")).toHaveText(["Firefight updates itself", "Callout writes down words faster"]);
@@ -78,7 +78,7 @@ test("Later hides the card; Skip this version stops it coming back on start; Che
   await expect(page.getByTestId("update-current")).toHaveText("1.0.0-mock");
   await expect(page.getByTestId("update-settings")).toContainText("Skipping version 1.1.16");
   await page.getByTestId("update-check-now").click();
-  await expect(page.getByTestId("update-result")).toContainText("Firefight 1.1.16 is ready");
+  await expect(page.getByTestId("update-result")).toContainText("Eclipse Slash 1.1.16 is ready");
   await expect(page.getByTestId("update-card")).toBeVisible();
 });
 
@@ -91,7 +91,7 @@ test("with updates switched off, Firefight never checks on start; Check now stil
   await page.getByRole("button", { name: "⚙ Settings" }).click();
   await page.getByRole("tab", { name: "Updates" }).click();
   await expect(page.getByTestId("update-auto")).not.toBeChecked();
-  await expect(page.getByTestId("update-settings")).toContainText("Firefight never goes on the internet");
+  await expect(page.getByTestId("update-settings")).toContainText("Eclipse Slash never goes on the internet");
   await page.getByTestId("update-check-now").click();
   await expect(page.getByTestId("update-result")).toContainText("You have the newest version");
   expect((await ff(page)).updateChecks).toBe(1);

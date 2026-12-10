@@ -587,16 +587,7 @@ details summary {
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
-  color: var(--orange-hi);
-  background: color-mix(in srgb, var(--gold) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
-}
-.update-card:not(.busy) .update-drop svg path:first-child {
-  animation: update-bob 1.8s var(--ease) infinite;
-}
-[data-motion="reduce"] .update-drop svg path {
-  animation: none !important;
+  flex: none;
 }
 .update-title {
   font-size: calc(22px * var(--scale));

@@ -517,7 +517,7 @@ export function browserBackend(): Backend {
       return paths.map((p) => picked.has(p) || files[p] !== undefined);
     },
     async projectSave(path, json, manual) {
-      if (!path.toLowerCase().endsWith(".firefight")) throw new Error("Projects are saved as .firefight files.");
+      if (!/\.(eclipse|firefight)$/i.test(path)) throw new Error("Projects are saved as .eclipse files.");
       files[path] = json;
       keepFiles();
       if (manual) await offerFile(base(path), json);
@@ -601,7 +601,7 @@ export function browserBackend(): Backend {
       document.title = t;
     },
     async transcribeStart() {
-      throw new Error("Callout's speech-to-text runs on the desktop app's own bundled engine. In the browser edition you can still cut, swipe and export; open the recording in Firefight for Windows to see its words.");
+      throw new Error("Callout's speech-to-text runs on the desktop app's own bundled engine. In the browser edition you can still cut, swipe and export; open the recording in Eclipse Slash for Windows to see its words.");
     },
     async transcriptGet() {
       return null;

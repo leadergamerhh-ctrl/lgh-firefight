@@ -286,7 +286,7 @@ function Suggestions({ p }: { p: Project }) {
     return (
       <div className="empty">
         <h3>Suggestions show up here</h3>
-        <p>Once a recording is analysed, Firefight suggests what to cut (hatched red on the timeline). It never cuts a fight, and nothing happens until you say so.</p>
+        <p>Once a recording is analysed, Eclipse Slash suggests what to cut (hatched red on the timeline). It never cuts a fight, and nothing happens until you say so.</p>
       </div>
     );
   return (

@@ -13,12 +13,12 @@
     "windows": [
       {
         "label": "main",
-        "title": "Firefight \u00b7 LGH Studios",
+        "title": "Eclipse Slash",
         "width": 1600,
         "height": 940,
         "minWidth": 1100,
         "minHeight": 700,
-        "backgroundColor": "#0b0b0f",
+        "backgroundColor": "#000000",
         "dragDropEnabled": true
       }
     ],

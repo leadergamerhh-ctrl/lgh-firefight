@@ -19,7 +19,7 @@ export const LABEL_INFO: Record<Label, LabelInfo> = {
   QUIET: { name: "QUIET PLAY", color: T.labelQuiet, glyph: "⌖", suggest: "none", plain: "Gameplay with no talking and no action" },
   DOWNTIME: { name: "DOWNTIME", color: T.labelDowntime, glyph: "◌", suggest: "cut", plain: "Nobody talking, game at its quiet level, still or menu-like picture" },
   DEAD_AIR: { name: "DEAD AIR", color: T.labelDeadAir, glyph: "···", suggest: "cut", plain: "Silence on the game track" },
-  UNSURE: { name: "UNSURE", color: T.labelUnsure, glyph: "?", suggest: "none", plain: "Firefight can't tell from the audio it has (never cut automatically)" },
+  UNSURE: { name: "UNSURE", color: T.labelUnsure, glyph: "?", suggest: "none", plain: "Eclipse Slash can't tell from the audio it has (never cut automatically)" },
 };
 
 /**

@@ -8,7 +8,7 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 - [x] M0 · Recon + baseline
 - [x] M1 · Tokens + shared components
 - [x] M2 · Timeline + monitor (the monitor CSS in editor.css landed in the M3 commit, same file as the intro)
-- [ ] M3 · Logo, icons, intro, visible rename  ← STOP POINT A
+- [x] M3 · Logo, icons, intro, visible rename  ← STOP POINT A (stopped here; Hayden's usage was high)
 - [ ] M4 · Screen polish pass
 - [ ] M5 · Packaging rename + install transition + data migration (version 2.0.0)
 - [ ] M6 · Final verification
@@ -46,4 +46,11 @@ is what ships it: every push to `main` runs CI and, with the signing secret set,
 - **M1** done: tokens + palette in `src/theme/`, components.css restyles buttons/inputs/tabs/panels/menus/dialogs/
   toasts/chips/scrollbars/focus, new logo mark (`src/ui/Logo.tsx`, `src/assets/logo/eclipse-mark.svg`), token lint,
   contrast test. vitest 217/217, lint + types clean. Screens: `npx playwright test -c playwright.shots.config.ts`
-  (after `npm run build:mock`) → build-cache/shots. Resume here: M2.
+  (after `npm run build:mock`) → build-cache/shots. Resume here: M4 (screen polish pass).
+
+## Results at Stop Point A (after M3)
+
+- vitest 217/217 · typecheck clean · lint + token check clean · cargo test all pass (incl. new `.eclipse` file test)
+- e2e 37/37 (three update-card checks now expect the name Eclipse Slash; logged in DEVLOG 39)
+- Screenshots of intro, start, editor, export, settings, swipe in build-cache/shots (`npx playwright test -c playwright.shots.config.ts`)
+- Still Firefight on purpose until M5: product name, exe/installer names, identifier, updater endpoint and key, data folder.

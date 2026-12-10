@@ -237,7 +237,7 @@ export async function boot() {
   void backend.jobs().then(onJobs);
   if (info.crashed || info.recovery) {
     const json = await backend.recoveryRead().catch(() => null);
-    if (json && info.crashed) openDialog({ kind: "restore", json, from: "Firefight didn't close properly last time." });
+    if (json && info.crashed) openDialog({ kind: "restore", json, from: "Eclipse Slash didn't close properly last time." });
   }
 }
 
@@ -263,7 +263,7 @@ export function setKeymap(km: Keymap) {
 function title() {
   const s = get();
   const name = s.h?.present.name ?? "";
-  void backend.setTitle(s.h ? `${s.dirty ? "• " : ""}${name} — Firefight` : "Firefight");
+  void backend.setTitle(s.h ? `Eclipse Slash — ${s.dirty ? "• " : ""}${name}` : "Eclipse Slash");
 }
 useApp.subscribe((s, p) => {
   if (s.dirty !== p.dirty || s.h?.present.name !== p.h?.present.name || !!s.h !== !!p.h) title();
@@ -330,10 +330,11 @@ export async function save(as = false): Promise<boolean> {
   if (!s.h) return false;
   let path = s.projectPath;
   if (!path || as) {
-    path = await backend.saveAs({ title: "Save project", defaultPath: `${s.h.present.name || "Untitled"}.firefight`, ext: "firefight", name: "Firefight project" });
+    path = await backend.saveAs({ title: "Save project", defaultPath: `${s.h.present.name || "Untitled"}.eclipse`, ext: "eclipse", name: "Eclipse Slash project" });
     if (!path) return false;
-    if (!path.toLowerCase().endsWith(".firefight")) path += ".firefight";
-    const name = path.split(/[\\/]/).pop()!.replace(/\.firefight$/i, "");
+    // New projects are .eclipse; a .firefight file Hayden picks keeps its name (never renamed silently).
+    if (!/\.(eclipse|firefight)$/i.test(path)) path += ".eclipse";
+    const name = path.split(/[\\/]/).pop()!.replace(/\.(eclipse|firefight)$/i, "");
     set({ h: replace(s.h, { ...s.h.present, name }) });
   }
   try {

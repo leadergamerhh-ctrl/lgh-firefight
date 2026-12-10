@@ -2,6 +2,8 @@
  * Settings: Analysis (with a live "Would suggest cutting…" preview before anything changes), Keys (rebind, conflicts,
  * reset), App (UI scale, motion, sounds, tags) and Cache (size, limit, clear: only Firefight's own files).
  */
+import { Logo } from "../Logo";
+import { Wordmark } from "../Wordmark";
 import { TAG_COLOURS } from "../../theme/palette";
 import { useEffect, useState } from "react";
 import { PRESETS, applyPreset, thresholdDb } from "../../analysis/presets";
@@ -27,7 +29,7 @@ function CalloutTab() {
         <p className="dim">
           Callout writes down what you and your party say, on this PC, after each recording is analysed. Your audio and words never leave the PC.
         </p>
-        {!speech ? <p className="callout-note bad">This edition has no speech engine: Callout's words need Firefight for Windows.</p> : !speech.engineOk || (!speech.accurateOk && !speech.fastOk) ? <p className="callout-note bad">Speech model missing, reinstall Firefight.</p> : null}
+        {!speech ? <p className="callout-note bad">This edition has no speech engine: Callout's words need Eclipse Slash for Windows.</p> : !speech.engineOk || (!speech.accurateOk && !speech.fastOk) ? <p className="callout-note bad">Speech model missing, reinstall Eclipse Slash.</p> : null}
         <label className="setting check">
           <input type="checkbox" checked={c.auto} onChange={(e) => setCalloutSettings({ auto: e.target.checked })} />
           <span>Write down the words of every recording automatically</span>
@@ -365,7 +367,7 @@ function TagEditor() {
 
 /** What the update check sends, in plain English (also in the README's Privacy section). */
 export const UPDATE_PRIVACY =
-  "The check asks Firefight's public installers page on GitHub whether a newer version exists. It sends nothing of yours: no projects, recordings, file names or words. Updates install only if they carry LGH Studios' signature.";
+  "The check asks Eclipse Slash's public installers page on GitHub whether a newer version exists. It sends nothing of yours: no projects, recordings, file names or words. Updates install only if they carry LGH Studios' signature.";
 
 function Updates() {
   const u = useUpdateSettings();
@@ -374,18 +376,28 @@ function Updates() {
   return (
     <div className="settings-grid" data-testid="update-settings">
       <div className="col">
+        <div className="about" data-testid="about">
+          <Logo size={44} />
+          <div>
+            <Wordmark size="sm" sub={null} />
+            <div className="about-ver mono">
+              {info?.version ?? ""} <span className="dim">· formerly Firefight</span>
+            </div>
+            <div className="dim small-text">LGH Studios · rough-cut editor for OBS sessions</div>
+          </div>
+        </div>
         {WEB ? (
           <p className="dim">The browser edition is always the newest version: there's nothing to update.</p>
         ) : (
           <>
             <p className="dim">
-              Firefight can keep itself up to date. When there's a new version you'll see what's new and choose when to install it; your project is saved first and Firefight reopens on the new version.
+              Eclipse Slash can keep itself up to date. When there's a new version you'll see what's new and choose when to install it; your project is saved first and Eclipse Slash reopens on the new version.
             </p>
             <label className="setting check">
               <input type="checkbox" checked={u.auto} onChange={(e) => setUpdateSettings({ auto: e.target.checked })} data-testid="update-auto" />
-              <span>Check for updates when Firefight starts</span>
+              <span>Check for updates when Eclipse Slash starts</span>
             </label>
-            <p className="hint">{u.auto ? UPDATE_PRIVACY : "Off: Firefight never goes on the internet. You can still press Check now."}</p>
+            <p className="hint">{u.auto ? UPDATE_PRIVACY : "Off: Eclipse Slash never goes on the internet. You can still press Check now."}</p>
             {u.skip ? (
               <div className="row">
                 <span className="dim">Skipping version {u.skip}.</span>
@@ -419,7 +431,7 @@ function Updates() {
         )}
         {last?.status === "available" ? (
           <p className="dim" data-testid="update-result">
-            Firefight {last.version} is ready: see the card at the bottom left.
+            Eclipse Slash {last.version} is ready: see the card at the bottom left.
           </p>
         ) : last?.status === "latest" ? (
           <p className="dim" data-testid="update-result">
@@ -458,8 +470,8 @@ function Cache() {
     <div className="col">
       <p className="dim">
         {WEB
-          ? "Firefight keeps each recording's analysis and filmstrip in this browser's storage, so projects reopen instantly. Your recordings themselves are never copied, uploaded or changed."
-          : "Firefight keeps playable copies, proxies and analysis in its own cache folder. Your recordings are never stored, changed or deleted."}
+          ? "Eclipse Slash keeps each recording's analysis and filmstrip in this browser's storage, so projects reopen instantly. Your recordings themselves are never copied, uploaded or changed."
+          : "Eclipse Slash keeps playable copies, proxies and analysis in its own cache folder. Your recordings are never stored, changed or deleted."}
       </p>
       {st ? (
         <dl className="facts">
@@ -497,7 +509,7 @@ function Cache() {
                 title: "Clear the cache?",
                 body: WEB
                   ? "This deletes the saved analysis and filmstrips for recordings that aren't open. Your recordings and projects are not touched. Anything cleared is rebuilt when you open it again."
-                  : "This deletes Firefight's own playable copies, proxies and analysis for recordings that aren't open. Your recordings and projects are not touched. Anything cleared is rebuilt when you open it again.",
+                  : "This deletes Eclipse Slash's own playable copies, proxies and analysis for recordings that aren't open. Your recordings and projects are not touched. Anything cleared is rebuilt when you open it again.",
                 ok: "Clear cache",
                 danger: true,
                 run: () =>
@@ -515,7 +527,7 @@ function Cache() {
         <details>
           <summary>Show details</summary>
           <ul className="evidence mono">
-            <li>Firefight {info.version}</li>
+            <li>Eclipse Slash {info.version}</li>
             <li>{info.ffmpeg}</li>
             {WEB ? null : <li>Hardware video encoding (AMD): {info.hasAmf ? "available" : "not available, using the CPU"}</li>}
             <li>Backups: {info.backupsDir}</li>

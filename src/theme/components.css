@@ -389,3 +389,19 @@ progress {
 :root[data-motion="reduce"] .eclipse-mark.orbit .bead {
   animation: none;
 }
+
+/* ---------- About (Settings → Updates) ---------- */
+.about {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+.about-ver {
+  margin: 6px 0 2px;
+  color: var(--gold);
+}

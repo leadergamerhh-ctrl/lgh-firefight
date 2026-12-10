@@ -7,7 +7,7 @@ test.setTimeout(120_000);
 
 test("key screens", async ({ page }) => {
   await page.goto("/");
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1050); // the full eclipse, just before it fades
   await page.screenshot({ path: `${OUT}/0-intro.png` });
   await page.keyboard.press("Escape");
   await page.getByTestId("start").waitFor();

@@ -81,13 +81,13 @@ export function tauriBackend(): Backend {
       return typeof r === "string" ? r : null;
     },
     async pickProject() {
-      const r = await open({ multiple: false, title: "Open project", filters: [{ name: "Firefight project", extensions: ["firefight"] }] });
+      const r = await open({ multiple: false, title: "Open project", filters: [{ name: "Eclipse Slash project", extensions: ["eclipse", "firefight"] }] });
       return typeof r === "string" ? r : null;
     },
     async saveAs(o) {
       const dir = (await ready).testSaveDir;
       if (dir) {
-        const name = o.defaultPath?.split(/[\\/]/).pop() || "Firefight";
+        const name = o.defaultPath?.split(/[\\/]/).pop() || "Eclipse Slash";
         return `${dir}/${name.toLowerCase().endsWith(`.${o.ext}`) ? name : `${name}.${o.ext}`}`;
       }
       const r = await save({ title: o.title, defaultPath: o.defaultPath, filters: [{ name: o.name, extensions: [o.ext] }] });

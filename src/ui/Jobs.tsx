@@ -26,7 +26,7 @@ export function JobsDrawer() {
         </button>
       </header>
       <div className="drawer-body">
-        {!live.length ? <p className="dim">Nothing running. Firefight does its heavy work here while you edit.</p> : null}
+        {!live.length ? <p className="dim">Nothing running. Eclipse Slash does its heavy work here while you edit.</p> : null}
         {live.map((j) => (
           <div key={j.id} className={`job ${j.status.state}`}>
             <div className="row">

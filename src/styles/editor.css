@@ -1,4 +1,4 @@
-/* Firefight editor screens: intro, start, panels, timeline, viewer, inspector, drawer, dialogs, swipe review. */
+/* Eclipse Slash editor screens: intro, start, panels, timeline, viewer, inspector, drawer, dialogs, swipe review. */
 
 /* ---------- shared bits ---------- */
 .grow {
@@ -120,69 +120,163 @@
   color: var(--faint);
 }
 
-/* ---------- intro ---------- */
+/* ---------- intro (Eclipse Slash §4.3: ≤ 1.2 s, skippable, off with Reduce motion) ---------- */
 .intro {
   position: fixed;
   inset: 0;
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 10px;
-  background: var(--bg);
+  gap: 18px;
+  background: var(--black);
   z-index: 500;
   cursor: pointer;
 }
-.intro-ring {
-  animation: ringIn 900ms var(--ease) both;
-  filter: drop-shadow(0 0 30px color-mix(in srgb, var(--gold) 45%, transparent));
+.intro-eclipse {
+  overflow: visible;
 }
-.intro-ring .ring {
-  transform-origin: 256px 256px;
-  animation: ringClose 1000ms var(--ease) both;
+.intro .i-sun {
+  opacity: 0;
+  animation: i-sun 420ms var(--ease-out) forwards;
 }
-.intro-ring .slash {
-  animation: slash 420ms 520ms var(--ease) both;
+.intro .i-moon {
+  transform: translateX(-150px);
+  animation: i-moon 520ms 150ms var(--ease-out) forwards;
 }
-.intro-name {
-  font: 800 calc(54px * var(--scale)) var(--display);
-  letter-spacing: 0.28em;
-  animation: nameIn 500ms 650ms var(--ease) both;
-  background: var(--gold);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.intro .i-corona {
+  opacity: 0;
+  transform-origin: 100px 100px;
+  filter: drop-shadow(0 0 8px var(--gold-glow));
+  animation: i-corona 380ms 560ms var(--ease-out) forwards;
 }
-.intro-sub {
-  font: 600 calc(11px * var(--scale)) var(--mono);
-  letter-spacing: 0.3em;
-  color: var(--dim);
-  animation: fade 400ms 850ms both;
+.intro .i-bead {
+  opacity: 0;
+  transform-origin: 146.4px 57.6px;
+  animation: i-bead 260ms 720ms var(--ease-out) forwards;
 }
-@keyframes ringIn {
-  from {
-    transform: scale(1.6) rotate(-40deg);
-    opacity: 0;
+.intro .i-slash {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 4px var(--gold-glow));
+  animation: i-slash 200ms 860ms var(--ease-out) forwards;
+}
+.intro-word {
+  opacity: 0;
+  animation: i-word 300ms 880ms var(--ease-out) forwards;
+}
+@keyframes i-sun {
+  to {
+    opacity: 0.9;
   }
 }
-@keyframes ringClose {
-  from {
-    stroke-dasharray: 60 1000;
+@keyframes i-moon {
+  to {
+    transform: translateX(0);
   }
 }
-@keyframes slash {
-  from {
+@keyframes i-corona {
+  0% {
     opacity: 0;
-    transform: translate(-40px, 40px);
+    transform: scale(0.96);
+    stroke-width: 6;
+  }
+  60% {
+    opacity: 1;
+    stroke-width: 4;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    stroke-width: 2.5;
   }
 }
-@keyframes nameIn {
+@keyframes i-bead {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes i-slash {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes i-word {
   from {
     opacity: 0;
-    letter-spacing: 0.6em;
+    letter-spacing: 0.3em;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
   }
 }
 :root[data-motion="reduce"] .intro * {
   animation: none !important;
+}
+:root[data-motion="reduce"] .intro .i-sun {
+  opacity: 0;
+}
+:root[data-motion="reduce"] .intro .i-moon {
+  transform: none;
+}
+:root[data-motion="reduce"] .intro .i-corona,
+:root[data-motion="reduce"] .intro .i-bead,
+:root[data-motion="reduce"] .intro-word {
+  opacity: 1;
+}
+:root[data-motion="reduce"] .intro .i-slash {
+  stroke-dashoffset: 0;
+}
+
+/* ---------- wordmark ---------- */
+.wordmark {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1;
+}
+.wm-name {
+  font: 600 calc(22px * var(--scale)) var(--font-display);
+  letter-spacing: 0.08em;
+  color: var(--text);
+  white-space: nowrap;
+}
+.wm-slash {
+  color: var(--gold);
+}
+.wm-sub {
+  font: 500 calc(10px * var(--scale)) var(--font-display);
+  letter-spacing: 0.24em;
+  color: var(--text-muted);
+}
+.wm-sm .wm-name {
+  font-size: calc(13px * var(--scale));
+}
+.wm-lg .wm-name {
+  font-size: calc(40px * var(--scale));
+  letter-spacing: 0.1em;
+}
+.wm-lg {
+  align-items: center;
+  gap: 10px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---------- start ---------- */
@@ -200,56 +294,26 @@
   overflow: hidden;
   pointer-events: none;
 }
-.storm {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 140vmax;
-  height: 140vmax;
-  margin: -70vmax 0 0 -70vmax;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0 70%, color-mix(in srgb, var(--gold) 8%, transparent) 80%, color-mix(in srgb, var(--gold) 10%, transparent) 88%, transparent 96%);
-  animation: spin 40s linear infinite;
-  mask: radial-gradient(circle, transparent 34%, var(--black) 35%, var(--black) 37%, transparent 52%);
-}
-.embers i {
-  position: absolute;
-  bottom: -10px;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--gold-hover);
-  box-shadow: 0 0 8px var(--gold);
-  opacity: 0;
-  animation: ember linear infinite;
-}
-@keyframes ember {
-  0% {
-    transform: translate(0, 0);
-    opacity: 0;
-  }
-  10% {
-    opacity: 0.8;
-  }
-  100% {
-    transform: translate(40px, -105vh);
-    opacity: 0;
-  }
-}
-:root[data-motion="reduce"] .storm,
-:root[data-motion="reduce"] .embers {
-  display: none;
-}
 .start-card {
   position: relative;
   width: min(680px, calc(100vw - 40px));
   padding: 30px 32px 18px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel-raised) 86%, transparent);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 40px 120px -30px color-mix(in srgb, var(--black) 90%, transparent);
-  animation: pop 300ms var(--ease);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--hairline-strong);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-float);
+  animation: pop var(--dur-slow) var(--ease-out);
+}
+/* Faint eclipse-ring watermark behind the start card. */
+.start-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(90vh, 90vw);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 14%, transparent), 0 0 80px -20px color-mix(in srgb, var(--gold) 12%, transparent);
 }
 .start-brand {
   display: flex;
@@ -353,6 +417,9 @@
   padding-top: 12px;
   border-top: 1px solid var(--line);
   font-size: 0.9em;
+}
+.start-foot .mono {
+  white-space: nowrap;
 }
 
 /* ---------- top bar ---------- */
@@ -1446,4 +1513,57 @@ body.dragging * {
   left: 0;
   min-width: 240px;
   z-index: 50;
+}
+
+/* ---------- Eclipse: program monitor (pure black surround, hairline 16:9 frame, gold timecode) ---------- */
+.screen {
+  background: var(--black);
+  container-type: size;
+}
+.screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100cqw - 16px, (100cqh - 16px) * 16 / 9);
+  height: min(100cqh - 16px, (100cqw - 16px) * 9 / 16);
+  border: 1px solid var(--hairline);
+  pointer-events: none;
+}
+.screen-badge {
+  border-radius: var(--radius-sm);
+  border-left-width: 2px;
+  font: 600 calc(11px * var(--scale)) var(--font-display);
+  letter-spacing: 0.08em;
+}
+.transport {
+  background: var(--bg);
+  border-top: 1px solid var(--hairline);
+  min-height: calc(44px * var(--scale));
+}
+.transport .tc {
+  font: 500 calc(20px * var(--scale)) / 1 var(--font-mono);
+  color: var(--gold);
+  min-width: 140px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.transport-btns {
+  margin: 0 auto;
+  gap: 2px;
+}
+.transport-btns .icon-btn {
+  color: var(--text-muted);
+}
+.transport-btns .icon-btn:hover {
+  color: var(--text);
+}
+.btn.play {
+  width: calc(36px * var(--scale));
+  height: calc(32px * var(--scale));
+  border-radius: 50%;
+  padding: 0;
+}
+.btn.play svg {
+  margin-left: 1px;
 }

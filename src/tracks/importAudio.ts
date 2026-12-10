@@ -51,7 +51,7 @@ export async function importAudioPaths(paths: string[], trackId?: string | null,
     if (r.media.length > audio.length) toast("Some of those were videos: add recordings with Add recordings (Ctrl+I).", "warn");
     placeAudio(audio, trackId, atFrame);
     if (r.failed.length) toast(r.failed.map((f) => f.message).join(" "), "bad", undefined, 9000);
-    if (r.skipped.length) toast(`Skipped ${r.skipped.length} file${r.skipped.length === 1 ? "" : "s"} that aren't audio Firefight can read (WAV, MP3, M4A, AAC, FLAC, OGG).`, "warn");
+    if (r.skipped.length) toast(`Skipped ${r.skipped.length} file${r.skipped.length === 1 ? "" : "s"} that aren't audio Eclipse Slash can read (WAV, MP3, M4A, AAC, FLAC, OGG).`, "warn");
   } catch (e) {
     toast(`Couldn't import audio: ${e instanceof Error ? e.message : e}`, "bad", undefined, 8000);
   }
@@ -59,7 +59,7 @@ export async function importAudioPaths(paths: string[], trackId?: string | null,
 
 export async function importAudioDialog(trackId?: string | null) {
   if (!project()) return;
-  if (!backend.audioFiles) return void toast("Importing music and sound effects needs the Firefight desktop app.", "warn", undefined, 6000);
+  if (!backend.audioFiles) return void toast("Importing music and sound effects needs the Eclipse Slash desktop app.", "warn", undefined, 6000);
   const paths = await backend.pickAudio();
   if (paths?.length) await importAudioPaths(paths, trackId);
 }

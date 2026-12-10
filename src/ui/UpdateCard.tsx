@@ -1,4 +1,5 @@
 /** The update card: a newer signed version is ready. What's new, Update now (saves first), Later, Skip this version. */
+import { Logo } from "./Logo";
 import { installUpdate, later, mb, skipThisVersion, toggleNotes, useUpdate } from "../state/update";
 
 export function UpdateCard() {
@@ -11,15 +12,12 @@ export function UpdateCard() {
     <section className={`update-card ${busy ? "busy" : ""}`} role="region" aria-label="Update" data-testid="update-card">
       <div className="update-head">
         <span className="update-drop" aria-hidden>
-          <svg viewBox="0 0 24 24" width="22" height="22">
-            <path d="M12 3v11m0 0-4.5-4.5M12 14l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          </svg>
+          <Logo size={30} busy={busy} />
         </span>
         <div className="grow">
           <div className="faint small-caps">New version</div>
           <div className="display update-title">
-            Firefight <span className="mono">{info.version}</span>
+            Eclipse Slash <span className="mono">{info.version}</span>
           </div>
         </div>
         <span className="faint mono small-text">you have {info.current}</span>
@@ -27,7 +25,7 @@ export function UpdateCard() {
 
       {phase === "installing" ? (
         <p className="update-msg" data-testid="update-installing">
-          Installing… Firefight closes for a moment and opens again on {info.version}. Your project is saved.
+          Installing… Eclipse Slash closes for a moment and opens again on {info.version}. Your project is saved.
         </p>
       ) : phase === "downloading" ? (
         <div className="update-progress" data-testid="update-progress">

@@ -518,10 +518,10 @@ function Empty() {
   let body = "Callout listens to your Mic and Party tracks after each recording is analysed, on this PC, and writes down every word. Delete words to cut them; Clean up removes pauses and ums in one step.";
   if (!info?.speech) {
     title = "Callout needs the desktop app";
-    body = "Speech-to-text runs on Firefight for Windows' own bundled engine, offline. The browser edition can still cut, swipe and export, but it can't write down words.";
+    body = "Speech-to-text runs on Eclipse Slash for Windows' own bundled engine, offline. The browser edition can still cut, swipe and export, but it can't write down words.";
   } else if (!info.speech.engineOk || (!info.speech.accurateOk && !info.speech.fastOk)) {
     title = "Speech model missing";
-    body = "Speech model missing, reinstall Firefight. Everything else keeps working.";
+    body = "Speech model missing, reinstall Eclipse Slash. Everything else keeps working.";
   } else if (!media) body = "Add a recording and Callout writes down what you say, offline, while you edit.";
   else if (jobs) title = "Listening…";
   else if (anyWords) {
