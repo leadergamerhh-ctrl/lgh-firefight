@@ -8,7 +8,8 @@ import { useCallout } from "../state/callout";
 import { findClip } from "../edit/ops";
 import type { Clip, Project } from "../edit/model";
 import { clock } from "./engine/cues";
-import { sfxOf } from "./engine/board";
+import { anchor, sfxOf } from "./engine/board";
+import { fx } from "../ui/fx";
 import * as d from "./engine/decide";
 import { ideasFor, type ClipIdeas, type IdeaCtx } from "./engine/ideas";
 import type { Idea } from "./engine/suggest";
@@ -53,7 +54,14 @@ export function approveIdea(clipId: string, idea: Idea): boolean {
   if (!c) return false;
   try {
     const ok = edit((p) => log(d.approve(p, c, idea), `SFX Board: approved "${idea.sound.name}" at ${clock(idea.cue.srcMs)} (${CATEGORY_NAME[idea.sound.category]})`), `Approve sound "${idea.sound.name}"`);
-    if (ok) teach(idea, "approved");
+    if (ok) {
+      teach(idea, "approved");
+      // The eclipse "ping" on the new diamond (skipped with Reduce motion by the timeline).
+      const now = project();
+      const q = sfxOf(now).cues[sfxOf(now).cues.length - 1];
+      const at = q ? anchor(now, q.mediaKey, q.srcF) : null;
+      if (at) fx({ kind: "ping", frame: at.seqF, at: performance.now() });
+    }
     return ok;
   } catch (e) {
     if (e instanceof d.GuardedError) toast("This clip is protected (Cinematic or Emotional). Allow comedy sounds on it first.", "warn");

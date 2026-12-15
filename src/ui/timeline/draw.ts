@@ -15,6 +15,7 @@ import type { MediaRt } from "../../state/store";
 import { backend } from "../../backend";
 import { sheetFile } from "../thumbs";
 import { FX_MS, type Fx } from "../fx";
+import { cueMarks } from "../../sfxboard/queue";
 import { firstVisible, frameOf, rows, rulerStep, xOf, type Geo, type Lane, type Rows } from "./geometry";
 
 export interface DrawState {
@@ -224,6 +225,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
 
   flushTiny(ctx);
   drawFree(ctx, g, st, R);
+  drawCueMarks(ctx, g, st, R.v1, f0, f1);
 
   // Drop indicator while moving
   if (st.drag?.kind === "move") {
@@ -260,6 +262,14 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
       ctx.arc(x, R.v1 + g.v1 / 2, 2.5 * s * (0.6 + k), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (f.kind === "ping" && !st.reduceMotion) {
+      // An approved sound's diamond sends out one thin gold ring: an echo of the eclipse corona.
+      const k = 1 - t;
+      ctx.strokeStyle = alpha(T.gold, 0.9 * k);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(xOf(g, f.frame), R.v1, (4 + 10 * ease(t)) * s, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (f.kind === "pulse" && !st.reduceMotion) {
       for (const id of f.ids) {
         const x = st.L.find((y) => y.item.kind === "clip" && y.item.clip.id === id);
@@ -779,4 +789,42 @@ function drawOverview(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, tota
 export function overviewFrame(g: Geo, x: number, total: number): number {
   const w = g.width - g.head - 4;
   return Math.max(0, Math.min(total, ((x - g.head) / w) * total));
+}
+
+/** Half the size of an SFX Board diamond (7 px across at 100 %). */
+export const CUE_R = 3.5;
+
+/** SFX Board cues on V1's top edge: approved = gold diamond, pending = gold outline, clean = small grey dash. */
+function drawCueMarks(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState, y: number, f0: number, f1: number) {
+  const marks = cueMarks(st.p);
+  if (!marks.length) return;
+  const r = CUE_R * g.scale;
+  for (const m of marks) {
+    if (m.frame < f0 - 2 || m.frame > f1 + 2) continue;
+    const x = Math.round(xOf(g, m.frame)) + 0.5;
+    if (m.kind === "clean") {
+      ctx.fillStyle = T.textMuted;
+      ctx.fillRect(x + 3 * g.scale, y - 1, 6 * g.scale, 2);
+      continue;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+    if (m.kind === "approved") {
+      ctx.fillStyle = T.gold;
+      ctx.fill();
+      ctx.strokeStyle = T.black;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = T.black;
+      ctx.fill();
+      ctx.strokeStyle = T.gold;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
+  }
 }

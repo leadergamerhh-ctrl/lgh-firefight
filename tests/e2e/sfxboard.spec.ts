@@ -238,3 +238,144 @@ test("Export: SFX Board section, sound markers in the XML, optional SFX track, E
   expect(md).toContain("# Sound cue sheet");
   expect(offsite(urls)).toEqual([]);
 });
+
+// ---------------------------------------------------------------- M5: polish
+
+/** Page position of a sequence frame on V1's top edge (where the diamonds sit), or a clip's middle (`mid`). */
+async function timelinePoint(page: Page, what: { frame: number } | { clipId: string }) {
+  return page.evaluate((w) => {
+    const s = (window as unknown as { __ffApp: { getState(): { zoom: number; scrollX: number; prefs: { uiScale: number }; h: { present: { seq: { fps: [number, number]; items: { kind: string; frames?: number; clip?: { id: string; inF: number; outF: number; mediaKey: string } }[] }; media: { key: string; fps: [number, number] }[] } } } } }).__ffApp.getState();
+    const p = s.h.present;
+    const sf = p.seq.fps[0] / p.seq.fps[1];
+    let frame = 0;
+    if ("frame" in w) frame = w.frame;
+    else {
+      let f = 0;
+      for (const it of p.seq.items) {
+        const m = it.clip && p.media.find((x) => x.key === it.clip!.mediaKey)!;
+        const len = it.kind === "gap" ? it.frames! : Math.round(((it.clip!.outF - it.clip!.inF) * sf) / (m!.fps[0] / m!.fps[1]));
+        if (it.clip?.id === w.clipId) frame = f + len / 2;
+        f += len;
+      }
+    }
+    const cv = document.querySelector('[data-testid="timeline-canvas"]') as HTMLElement;
+    const r = cv.getBoundingClientRect();
+    const sc = s.prefs.uiScale;
+    const x = r.left + Number(cv.dataset.head) + (frame / sf) * s.zoom - s.scrollX;
+    const v1 = r.top + Math.round(28 * sc) + 6;
+    return { x, y: "frame" in w ? v1 : v1 + Math.round(32 * sc) };
+  }, what);
+}
+
+/** Sequence frame of the first approved cue (its moment on the timeline). */
+const approvedFrame = (page: Page) =>
+  state<number>(
+    page,
+    `(() => { const q = p.sfx.cues.find(c => c.status === "approved"); let f = 0; const sf = p.seq.fps[0] / p.seq.fps[1];
+      for (const it of p.seq.items) { if (it.kind === "gap") { f += it.frames; continue; } const c = it.clip; const m = p.media.find(x => x.key === c.mediaKey); const r = sf / (m.fps[0] / m.fps[1]);
+        const len = Math.round((c.outF - c.inF) * r); if (c.mediaKey === q.mediaKey && q.srcF >= c.inF && q.srcF < c.outF) return Math.min(f + len - 1, f + Math.round((q.srcF - c.inF) * r)); f += len; } return -1; })()`,
+  );
+
+test("SFX Board polish: density line, hear toggle, timeline diamond opens the clip, ♪ Funny bin tab, Add sound here…", async ({ page }) => {
+  const urls = watchRequests(page);
+  await openSpoken(page);
+  await addLibrary(page);
+  await selectTalk(page, 0);
+  await page.keyboard.press("2");
+  await page.keyboard.press("g");
+  await expect(page.getByTestId("sfx-idea").first()).toBeVisible();
+  const name = await page.getByTestId("sfx-idea").first().getAttribute("data-sound");
+  await page.getByTestId("sfx-clip").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("sfx-approved")).toContainText(name!);
+
+  // Density line + "hear while playing" (a saved preference).
+  await expect(page.getByTestId("sfx-density")).toContainText(/Comedy sounds: 1 in \d+:\d\d|No comedy sounds approved yet/);
+  await page.getByTestId("sfx-hear").uncheck();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ff: { settings: { sfxBoard?: { hearApproved?: boolean } } } }).__ff.settings.sfxBoard?.hearApproved)).toBe(false);
+  await page.getByTestId("sfx-hear").check();
+
+  // The diamond: hover names the sound, a click selects the clip and opens its SFX Board tab.
+  const clipId = await selected(page);
+  await page.evaluate(() => (window as unknown as { __ffApp: { setState(p: object): void } }).__ffApp.setState({ sel: [] }));
+  await page.getByTestId("tab-inspector").click();
+  const at = await timelinePoint(page, { frame: await approvedFrame(page) });
+  await page.mouse.move(at.x, at.y);
+  await expect.poll(() => page.getByTestId("timeline-canvas").getAttribute("title")).toContain(name!);
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => selected(page)).toBe(clipId);
+  await expect(page.getByTestId("tab-sfx")).toHaveAttribute("aria-selected", "true");
+
+  // Bin: ♪ Funny lists funny clips with their status; a row jumps to the clip.
+  await page.getByTestId("bin-tab-sfx").click();
+  await expect(page.getByTestId("sfx-queue-row")).toHaveCount(1);
+  await expect(page.getByTestId("sfx-queue-row")).toContainText("Sound approved");
+  await page.evaluate(() => (window as unknown as { __ffApp: { setState(p: object): void } }).__ffApp.setState({ sel: [] }));
+  await page.getByTestId("sfx-queue-row").click();
+  await expect.poll(() => selected(page)).toBe(clipId);
+
+  // Right-click any clip → Add sound here… opens the sound picker for that spot (works on a clip not tagged Funny).
+  const other = await state<string>(page, "clips.filter(c => c.label === 'TALK')[1].id");
+  const mid = await timelinePoint(page, { clipId: other });
+  await page.mouse.click(mid.x, mid.y, { button: "right" });
+  await page.getByRole("button", { name: "Add sound here…" }).click();
+  await expect.poll(() => selected(page)).toBe(other);
+  await expect(page.getByTestId("sfx-replace")).toContainText("Pick a sound for");
+  await page.getByRole("textbox", { name: "Search your sounds" }).fill("bonk");
+  await page.getByTestId("sfx-replace-use").first().click();
+  await expect(page.getByTestId("sfx-approved")).toContainText("Bonk");
+  expect((await cues(page)).filter((c) => c.status === "approved")).toHaveLength(2);
+  expect(offsite(urls)).toEqual([]);
+});
+
+test("Swipe review: tagging Funny never interrupts; ♪ counter, end-of-deck prompt, and the right-away tray", async ({ page }) => {
+  await openSession(page);
+  await addLibrary(page);
+  await page.keyboard.press("r");
+  await expect(page.getByTestId("swipe")).toBeVisible();
+  await page.getByTestId("swipe-filter").selectOption("all");
+  const total = await state<number>(page, "clips.length");
+  const n = Math.min(20, total);
+  // 20 swipes in a row, each clip tagged Funny first: no dialog, no tray (default: pick sounds at the end).
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press("2");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByTestId("swipe-progress")).toHaveText(`${Math.min(i + 2, total)} / ${total}`);
+  }
+  expect(await state<unknown>(page, "s.dialog")).toBeNull();
+  await expect(page.getByTestId("swipe-sfx-tray")).toHaveCount(0);
+  await expect(page.getByTestId("swipe-sfx-count")).toContainText(/♪ \d+/);
+  const waiting = Number((await page.getByTestId("swipe-sfx-count").textContent())!.replace(/\D/g, ""));
+  expect(waiting).toBeGreaterThan(0);
+  for (let i = n; i < total; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("swipe-sfx-prompt")).toContainText(`${waiting} funny clip`);
+  await page.getByTestId("swipe-pick-sounds").click();
+  await expect(page.getByTestId("swipe")).toHaveCount(0);
+  await expect(page.getByTestId("tab-sfx")).toHaveAttribute("aria-selected", "true");
+  expect(await state<boolean>(page, `clips.find(c => c.id === s.sel[0]).tags.includes(2)`)).toBe(true);
+
+  // "Right away": a compact tray under the card; Enter on the tray approves, Esc leaves the ideas pending.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
+  await page.getByRole("radio", { name: "Right away" }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("r");
+  await page.getByTestId("swipe-filter").selectOption("all");
+  // Walk to a funny clip that still needs sounds and has ideas.
+  for (let i = 0; i < total && !(await page.getByTestId("swipe-sfx-tray").count()); i++) await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("swipe-sfx-tray")).toBeVisible();
+  const before = await page.getByTestId("swipe-progress").textContent();
+  await page.getByTestId("swipe-sfx-idea").first().focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("swipe")).toBeVisible();
+  expect((await cues(page)).filter((c) => c.status === "approved")).toHaveLength(0);
+  await page.getByTestId("swipe-sfx-idea").first().focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await cues(page)).filter((c) => c.status === "approved").length).toBe(1);
+  await expect(page.getByTestId("swipe-progress")).toHaveText(before!);
+  await expect(page.getByTestId("swipe-sfx-tray")).toHaveCount(0);
+  // Backspace undoes the approval as one swipe-review step.
+  await page.locator("body").focus();
+  await page.keyboard.press("Backspace");
+  await expect.poll(async () => (await cues(page)).filter((c) => c.status === "approved").length).toBe(0);
+});

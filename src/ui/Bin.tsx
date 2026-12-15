@@ -18,6 +18,12 @@ import * as engine from "./playback/engine";
 import { saidIn } from "../state/callout";
 import { LayoutGrid, List } from "lucide-react";
 import { Ic } from "./Icon";
+import { queueRows, STATE_TEXT, waitingCount } from "../sfxboard/queue";
+import { openSfxFor } from "../sfxboard/jump";
+import { clock } from "../sfxboard/engine/cues";
+
+/** The ♪ Funny tab: not a bin of its own, just the SFX Board queue (shown only when funny clips exist). */
+export const SFX_QUEUE_TAB = "sfx:queue";
 
 export function Bin() {
   const h = useApp((s) => s.h);
@@ -41,9 +47,15 @@ export function Bin() {
         {bins.map((b) => (
           <BinTab key={b.id} b={b} on={tab === b.id} count={b.kind === "cutpile" ? p.cutPile.length : b.kind === "selects" ? selects(p).length : 0} />
         ))}
+        {backend.sfx && queueRows(p).length ? (
+          <button role="tab" aria-selected={tab === SFX_QUEUE_TAB} className={`tab ${tab === SFX_QUEUE_TAB ? "on" : ""}`} onClick={() => useApp.setState({ binTab: SFX_QUEUE_TAB })} data-testid="bin-tab-sfx" title="Funny clips and their sounds (SFX Board)">
+            ♪ Funny
+            {waitingCount(p) ? <span className="count">{waitingCount(p)}</span> : null}
+          </button>
+        ) : null}
       </div>
       <div className="panel-body">
-        {tab === "recordings" ? <Recordings p={p} /> : tab === "cutpile" ? <CutPile p={p} /> : <ClipBin p={p} binId={tab} />}
+        {tab === "recordings" ? <Recordings p={p} /> : tab === "cutpile" ? <CutPile p={p} /> : tab === SFX_QUEUE_TAB ? <SfxQueue p={p} /> : <ClipBin p={p} binId={tab} />}
       </div>
     </div>
   );
@@ -454,3 +466,32 @@ export function makeSubclip() {
   toast(`Subclip made${bin ? ` in ${bin.name}` : " (find it under its recording)"}.`, "good");
 }
 
+
+// ------------------------------------------------------------------ ♪ Funny (SFX Board queue)
+
+function SfxQueue({ p }: { p: Project }) {
+  const rows = queueRows(p);
+  const sel = useApp((s) => s.sel);
+  if (!rows.length) return <p className="dim pad">No clips are tagged Funny yet. Tag one (key 2) and it shows up here.</p>;
+  return (
+    <ul className="sfx-queue" data-testid="sfx-queue">
+      {rows.map((r) => (
+        <li key={r.clip.id}>
+          <button
+            className={sel.includes(r.clip.id) ? "on" : ""}
+            onClick={() => {
+              openSfxFor(r.clip.id);
+              void engine.seek(r.start);
+              scrollIntoView(r.start);
+            }}
+            data-testid="sfx-queue-row"
+          >
+            <span className="mono faint">{clock(f2ms(r.start, p.seq.fps))}</span>
+            <span className="grow ellipsis">{r.clip.note || `${LABEL_INFO[r.clip.label].name} · ${p.media.find((m) => m.key === r.clip.mediaKey)?.name ?? "recording"}`}</span>
+            <span className={`q-state ${r.state}`}>{r.approved > 1 ? `${r.approved} sounds approved` : STATE_TEXT[r.state]}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

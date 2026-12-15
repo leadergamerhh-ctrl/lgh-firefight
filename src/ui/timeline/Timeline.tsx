@@ -11,7 +11,10 @@ import * as engine from "../playback/engine";
 import { filterActive, matches } from "../../edit/filter";
 import * as dnd from "../dnd";
 import { FilterBar } from "../FilterBar";
-import { draw, overviewFrame, setImageListener, type DrawState } from "./draw";
+import { CUE_R, draw, overviewFrame, setImageListener, type DrawState } from "./draw";
+import { cueMarks, type CueMark } from "../../sfxboard/queue";
+import { addSoundHere, openSfxFor } from "../../sfxboard/jump";
+import { backend } from "../../backend";
 import { frameOf, geo, laneAt, rows, snapFrame, xOf, type Geo } from "./geometry";
 import { TrackHeaders } from "./TrackHeaders";
 import { TrackBanner } from "./TrackBanner";
@@ -37,6 +40,8 @@ interface Menu {
   x: number;
   y: number;
   clip: Clip;
+  /** Sequence frame under the mouse (for "Add sound here…"). */
+  frame: number;
 }
 
 interface AMenu {
@@ -235,6 +240,17 @@ export const Timeline = memo(function Timeline() {
     const edge = x - a < edgePx ? "in" : b - x < edgePx ? "out" : null;
     return { placed: pl, clip: pl.item.clip, edge };
   };
+  /** An SFX Board diamond under the mouse (on V1's top edge). */
+  const hitMark = (x: number, y: number): CueMark | null => {
+    if (x < g.head || Math.abs(y - R.v1) > CUE_R * g.scale + 3) return null;
+    let best: CueMark | null = null;
+    let bd = CUE_R * g.scale + 3;
+    for (const m of cueMarks(p)) {
+      const d = Math.abs(xOf(g, m.frame) + (m.kind === "clean" ? 6 * g.scale : 0) - x);
+      if (d <= bd) [best, bd] = [m, d];
+    }
+    return best;
+  };
   /** A clip on one of Hayden's own tracks under the mouse. */
   const hitFree = (x: number, y: number): { clip: AudioClip; edge: "in" | "out" | null; trackId: string } | null => {
     if (x < g.head) return null;
@@ -282,6 +298,11 @@ export const Timeline = memo(function Timeline() {
       return;
     }
     if (useApp.getState().aSel.length) useApp.setState({ aSel: [] });
+    const mk = tool === "select" && !e.altKey ? hitMark(x, y) : null;
+    if (mk) {
+      openSfxFor(mk.clipId);
+      return;
+    }
     const hit = hitClip(x, y);
     if (y < R.v1 || !hit) {
       engine.stop();
@@ -331,6 +352,18 @@ export const Timeline = memo(function Timeline() {
         kick();
         return;
       }
+      const mk = hitMark(x, y);
+      if (mk) {
+        canvas.current!.style.cursor = "pointer";
+        canvas.current!.title = mk.label;
+        setTip(null);
+        if (S.hover) {
+          S.hover = null;
+          kick();
+        }
+        return;
+      }
+      if (canvas.current!.title) canvas.current!.title = "";
       const hit = hitClip(x, y);
       const id = hit?.clip.id ?? null;
       if (id !== S.hover) S.hover = id;
@@ -461,7 +494,7 @@ export const Timeline = memo(function Timeline() {
     const hit = hitClip(x, y);
     if (!hit) return setMenu(null);
     if (!useApp.getState().sel.includes(hit.clip.id)) useApp.setState({ sel: [hit.clip.id] });
-    setMenu({ x: e.clientX, y: e.clientY, clip: hit.clip });
+    setMenu({ x: e.clientX, y: e.clientY, clip: hit.clip, frame: frameOf(g, x) });
   };
 
   const onDouble = (e: React.MouseEvent) => {
@@ -687,6 +720,19 @@ function ClipMenu({ menu, close }: { menu: Menu; close: () => void }) {
         if (m) useApp.setState({ source: { key: m.key, inF: c.inF, outF: c.outF, frame: c.inF }, monitor: "source" });
       })}
       {item("Add marker here", () => run("marker"), "M")}
+      {backend.sfx ? (
+        <>
+          {item("Suggest sounds", () => openSfxFor(c.id), "G")}
+          {item("Add sound here…", () => {
+            const pl = layout(p).find((x) => x.item.kind === "clip" && x.item.clip.id === c.id);
+            const m = p.media.find((x) => x.key === c.mediaKey);
+            if (!pl || !m) return;
+            const into = Math.max(0, Math.min(pl.end - pl.start - 1, menu.frame - pl.start));
+            const ratio = (c.outF - c.inF) / Math.max(1, pl.end - pl.start);
+            addSoundHere(c.id, f2ms(c.inF + Math.round(into * ratio), m.fps));
+          })}
+        </>
+      ) : null}
       <div className="menu-sep" />
       <div className="menu-tags">
         {p.tags.slice(0, 8).map((t, i) => (

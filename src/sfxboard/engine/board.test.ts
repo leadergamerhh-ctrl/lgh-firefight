@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { allClips, moveClip, razor, remove, rippleTrim } from "../../edit/ops";
+import { allClips, moveClip, moveTo, razor, remove, rippleTrim } from "../../edit/ops";
 import { layout, type Clip, type Project } from "../../edit/model";
 import { projectWith, seg } from "../../edit/testkit";
 import { DEFAULT_PREFS, type Sound } from "../types";
 import { autoTag } from "../library/autoTag";
 import { anchor, approvedPlaced, clipState, defaultSfx, orphaned, sfxOf, usesOf } from "./board";
 import { allowComedy, approve, GuardedError, leaveClean, nudge, reject, setGain, undecide } from "./decide";
-import { ideasFor, needsDecision, type IdeaCtx } from "./ideas";
+import { ideasFor, NEIGHBOUR_GUARD_MS, needsDecision, type IdeaCtx } from "./ideas";
 import { emptyTaste } from "./taste";
 import type { Safety } from "../../state/analysis";
 
@@ -169,4 +169,41 @@ describe("SFX Board on a project", () => {
     const p = tag(tag(proj(), 4, FUNNY), 0, FUNNY);
     expect(needsDecision(p).map((c) => c.id)).toEqual([clipAt(p, 0).id, clipAt(p, 4).id]);
   });
+
+  it("neighbour guard: no idea within 2 s of where a protected clip starts", () => {
+    // The funny clip ends at 24 s, so its moments sit close to where the next clip starts.
+    const full = tag(proj(), 2, FUNNY);
+    const base: Project = { ...full, seq: { ...full.seq, items: full.seq.items.map((it) => (it.kind === "clip" && it.clip.id === clipAt(full, 2).id ? { kind: "clip", clip: { ...it.clip, outF: 24 * 60 } } : it)) } };
+    const next = layout(base).find((x) => x.item.kind === "clip" && x.item.clip.id === clipAt(base, 3).id)!;
+    const startMs = (next.start / 60) * 1000;
+    const seqMsOf = (p: Project, srcMs: number) => anchor(p, clipAt(p, 2).mediaKey, Math.round((srcMs / 1000) * 60))!.seqMs;
+    // Unprotected neighbour: ideas may land right up to the cut.
+    const free = ideasFor(base, clipAt(base, 2), ctx()).ideas;
+    // Protected neighbour (Cinematic): every idea keeps 2 s away from its start.
+    const guarded = tag(base, 3, CINEMATIC);
+    const r = ideasFor(guarded, clipAt(guarded, 2), ctx());
+    for (const i of r.ideas) expect(Math.abs(seqMsOf(guarded, i.cue.srcMs) - startMs)).toBeGreaterThanOrEqual(NEIGHBOUR_GUARD_MS);
+    const near = free.filter((i) => Math.abs(seqMsOf(base, i.cue.srcMs) - startMs) < NEIGHBOUR_GUARD_MS);
+    for (const i of near) expect(r.ideas.some((x) => x.cue.srcMs === i.cue.srcMs)).toBe(false);
+    expect(near.length).toBeGreaterThan(0);
+    // The rule follows the timeline: once the protected clip moves away, the guard goes with it.
+    const prot = clipAt(guarded, 3).id;
+    const moved = moveTo(guarded, prot, 0);
+    const funny = allClips(moved).find((c) => c.tags.includes(FUNNY))!;
+    expect(ideasFor(moved, funny, ctx()).ideas.map((i) => i.cue.srcMs)).toEqual(free.map((i) => i.cue.srcMs));
+  });
+
+  it("a clip under half a second says so in plain words; an offline library says to plug the drive in", () => {
+    let p = tag(proj(), 2, FUNNY);
+    const c = clipAt(p, 2);
+    p = { ...p, seq: { ...p.seq, items: p.seq.items.map((it) => (it.kind === "clip" && it.clip.id === c.id ? { kind: "clip", clip: { ...it.clip, outF: it.clip.inF + 20 } } : it)) } };
+    const short = ideasFor(p, clipAt(p, 2), ctx());
+    expect(short.ideas).toEqual([]);
+    expect(short.none).toMatch(/^Too short for a sound cue/);
+    const q = tag(proj(), 2, FUNNY);
+    const off = ideasFor(q, clipAt(q, 2), ctx({ sounds: SOUNDS.map((x) => ({ ...x, offline: true })) }));
+    expect(off.ideas).toEqual([]);
+    expect(off.none).toMatch(/offline\. Plug the drive in/);
+  });
 });
+

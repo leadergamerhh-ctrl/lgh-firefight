@@ -359,3 +359,99 @@ tr:hover .sfx-wave path,
   font-size: 12px;
   color: var(--orange);
 }
+
+/* ---------- density line + "hear while playing" (M5) ---------- */
+.sfx-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--hairline);
+  font-size: 12px;
+}
+.sfx-strip > .grow {
+  min-width: 0;
+}
+.sfx-hear {
+  gap: var(--space-1);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ---------- Bin: the ♪ Funny queue ---------- */
+.sfx-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sfx-queue li > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-queue li > button:hover {
+  background: var(--raised);
+}
+.sfx-queue li > button:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: -1px;
+}
+.sfx-queue .q-state {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.sfx-queue .q-state.needs {
+  color: var(--gold);
+}
+
+/* ---------- Swipe review: ♪ counter + right-away tray ---------- */
+.swipe-sfx-count {
+  background: var(--gold);
+  color: var(--on-gold);
+  border-radius: 999px;
+  padding: 0 var(--space-2);
+  font-weight: 600;
+}
+.swipe-sfx-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  width: min(640px, 100%);
+}
+.swipe-sfx-tray .tray-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  min-width: 0;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.swipe-sfx-tray .tray-card.on {
+  border-color: var(--gold);
+}
+.swipe-sfx-tray .tray-card:hover {
+  border-color: var(--gold-hover);
+}
+.swipe-stage:has(.swipe-sfx-tray) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.swipe-sfx-tray .tray-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+}

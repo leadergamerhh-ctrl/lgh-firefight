@@ -15,7 +15,7 @@ import { caption, wordsOfClip } from "../callout/core";
 import { prettyKey } from "../state/keys";
 import { CalloutPanel } from "./callout/CalloutPanel";
 import { SfxPanel } from "./sfxboard/SfxPanel";
-import { needsDecision } from "../sfxboard/engine/ideas";
+import { waitingCount } from "../sfxboard/queue";
 import { Zap } from "lucide-react";
 import { Ic } from "./Icon";
 
@@ -56,19 +56,12 @@ function InspectorBody({ p, clips }: { p: Project; clips: Clip[] }) {
 }
 
 /** Funny clips still waiting for a decision, counted once per project version (the store updates far more often). */
-const counted = new WeakMap<Project, number>();
-function waiting(p: Project): number {
-  let n = counted.get(p);
-  if (n === undefined) counted.set(p, (n = needsDecision(p).length));
-  return n;
-}
-
 /** Inspector | Callout, in the same panel (Ctrl+T switches). */
 function PanelTabs({ tab }: { tab: "inspector" | "callout" | "sfx" }) {
   const km = useApp((s) => s.keymap);
   const busy = useApp((s) => s.jobs.some((j) => j.kind === "transcribe" && j.status.state === "running"));
   const set = (t: "inspector" | "callout" | "sfx") => useCallout.setState({ tab: t });
-  const funny = useApp((s) => (s.h ? waiting(s.h.present) : 0));
+  const funny = useApp((s) => (s.h ? waitingCount(s.h.present) : 0));
   const key = km.callout[0] ? prettyKey(km.callout[0]) : "";
   return (
     <div className="panel-tabs" role="tablist" aria-label="Inspector, Callout or SFX Board">

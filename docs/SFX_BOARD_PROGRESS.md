@@ -10,7 +10,7 @@ into `main` ships it). Target version: **2.1.0** (first release with SFX Board).
 - [x] M2 · Suggestion engine — full suite 13/13 (vitest 297; 5,000-sound library test < 250 ms)
 - [x] M3 · Panel, preview, decisions — full suite 12/13, then the UI step re-run alone 40/40 (vitest 298); see DEVLOG 40 on two timing-sensitive tests
 - [x] M4 · Export  ← STOP POINT A — full suite 13/13 (vitest 308, Playwright 41). Needs Hayden: PREMIERE_IMPORT_CHECK.md step 7
-- [ ] M5 · SFX Board polish
+- [x] M5 · SFX Board polish — full suite 13/13 (vitest 313, Playwright 43 + browser edition, Rust, GUI smoke 12 + Callout steps)
 
 ## Where things really are (M0 recon, commit 89108b0 = 2.0.22)
 - **Tags:** `Project.tags: TagDef[] {id, name, color}`; defaults in `src/edit/model.ts` `DEFAULT_TAGS`: 1 ★ Select,

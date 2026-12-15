@@ -16,6 +16,11 @@ import { dragView, exitTo, release, type DragView } from "./gestures";
 import { Pool } from "./preload";
 import { play as sfx } from "./sfx";
 import { WheelSwipe } from "./trackpad";
+import { backend } from "../backend";
+import { waitingCount } from "../sfxboard/queue";
+import { pickSoundsNow } from "../sfxboard/jump";
+import { SwipeSfxTray } from "../ui/sfxboard/SwipeSfxTray";
+import { useSfxPrefs } from "../sfxboard/store";
 
 const RATES = [1, 1.5, 2];
 const SKIP_KEY = "ff-swipe-skip";
@@ -190,6 +195,7 @@ export function SwipeReview() {
     const k = (e: KeyboardEvent) => {
       if (useApp.getState().dialog) return;
       if ((e.target as HTMLElement)?.tagName === "SELECT") return;
+      if ((e.target as HTMLElement)?.closest?.(".swipe-sfx-tray") && (e.key === "Enter" || e.key === " " || e.key === "Escape" || e.key === "Tab")) return;
       if (e.repeat) {
         e.preventDefault();
         return;
@@ -270,6 +276,8 @@ export function SwipeReview() {
   };
 
   const done = index >= deck.length;
+  const sfxWaiting = waitingCount(p);
+  const sfxPrefs = useSfxPrefs();
   const reviewed = Math.min(index, deck.length);
   const runtime = ops.runtimeMs(p);
   const target = p.settings.targetRuntimeMs;
@@ -297,6 +305,11 @@ export function SwipeReview() {
         <span className="tot later" title="Later">
           ⏱ {totals.later}
         </span>
+        {backend.sfx && sfxWaiting ? (
+          <span className="tot swipe-sfx-count" title="Funny clips waiting for sounds (SFX Board)" data-testid="swipe-sfx-count">
+            ♪ {sfxWaiting}
+          </span>
+        ) : null}
         <span className={`tot ${runtime > target ? "over" : ""}`} title="Runtime of the timeline vs your target">
           {hms(runtime)} / {hms(target)}
         </span>
@@ -353,7 +366,10 @@ export function SwipeReview() {
           <Summary totals={totals} runtime={runtime} target={target} later={ops.allClips(p).filter((c) => c.later).length} onLater={() => {
             setFilter("later");
             rebuild("later", false);
-          }} onClose={close} onUndo={undo} />
+          }} onClose={close} onUndo={undo} sfxWaiting={backend.sfx ? sfxWaiting : 0} onPickSounds={() => {
+            close();
+            pickSoundsNow();
+          }} />
         ) : (
           <div className="card-box" ref={cardBox}>
             {clips[1] ? <Card key={`n-${clips[1].id}`} p={p} clip={clips[1]} media={mediaOf(clips[1].mediaKey)} player={players.get(clips[1].id)} role="next" /> : null}
@@ -385,6 +401,9 @@ export function SwipeReview() {
             ) : null}
           </div>
         )}
+        {!done && deck.length > 0 && current && backend.sfx && sfxPrefs.swipeMode === "now" ? (
+          <SwipeSfxTray p={p} clip={current} approve={(f) => sideEdit(f)} />
+        ) : null}
       </main>
 
       {prefs.swipeHints && !done && deck.length ? (
@@ -454,7 +473,7 @@ function GhostCard({ g, reduce }: { g: Ghost; reduce: boolean }) {
   );
 }
 
-function Summary({ totals, runtime, target, later, onLater, onClose, onUndo }: { totals: Totals; runtime: number; target: number; later: number; onLater: () => void; onClose: () => void; onUndo: () => void }) {
+function Summary({ totals, runtime, target, later, onLater, onClose, onUndo, sfxWaiting, onPickSounds }: { totals: Totals; runtime: number; target: number; later: number; onLater: () => void; onClose: () => void; onUndo: () => void; sfxWaiting: number; onPickSounds: () => void }) {
   return (
     <div className="swipe-end" data-testid="swipe-summary">
       <h2 className="display">Review done</h2>
@@ -479,6 +498,16 @@ function Summary({ totals, runtime, target, later, onLater, onClose, onUndo }: {
       <p className={runtime > target ? "warn-text" : "dim"}>
         The timeline runs {hms(runtime)} ({runtime > target ? `${hms(runtime - target)} over` : `${hms(target - runtime)} under`} your {hms(target)} target).
       </p>
+      {sfxWaiting ? (
+        <p className="row" data-testid="swipe-sfx-prompt">
+          <span>
+            ♪ {sfxWaiting} funny clip{sfxWaiting === 1 ? " is" : "s are"} waiting for sounds.
+          </span>
+          <button className="btn small" onClick={onPickSounds} data-testid="swipe-pick-sounds">
+            Pick sounds now
+          </button>
+        </p>
+      ) : null}
       <div className="row">
         {later ? (
           <button className="btn" onClick={onLater}>

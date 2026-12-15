@@ -373,6 +373,17 @@ Each entry gives what changed and why.
     golden files, checked again with rejected/clean cues and the track box ticked). New goldens: sfx-markers.xml,
     sfx-track.xml, sfx.edl, sfx-markers.csv, sound_cues.csv/.md. The Export dialog now follows the project (it read
     it once, so a choice saved in the project didn't show). PREMIERE_IMPORT_CHECK.md has a new step 7 for Hayden.
+    M5: polish. Timeline diamonds on V1's top edge (approved = gold, pending = gold outline, left clean = grey dash;
+    hover names the sound, a click selects the clip and opens SFX Board; a 160 ms gold ping on approve, off with
+    Reduce motion). Right-click a clip: "Suggest sounds" and "Add sound here…" (the sound picker for that exact spot,
+    on any clip). Bin: a "♪ Funny" tab (only when funny clips exist) listing each with its status. Swipe review: a gold
+    ♪ N counter, an end-of-deck "N funny clips are waiting for sounds [Pick sounds now]", and with "right away" a
+    3-card tray under the card (Tab in, Enter approves, Esc leaves them; one Backspace undoes it). Panel: the density
+    line and "Hear while playing". Engine: the neighbour guard (no idea within 2 s of where a protected clip starts,
+    and it follows clips when they move), "Too short for a sound cue" under 0.5 s (manual placement still works), and
+    an offline-library message. Names: the prompt's `trigger.ts`/`guards.ts`/`DensityMeter.tsx` are `actions.ts`,
+    `engine/ideas.ts` + `engine/suggest.ts` and the panel's `SfxStrip`; queue helpers are `queue.ts` (pure) and
+    `jump.ts` (selecting/opening, kept apart so the queue tests need no app).
 
 ## Blockers (only Hayden can clear these)
 

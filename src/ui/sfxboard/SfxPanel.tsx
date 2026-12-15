@@ -16,7 +16,11 @@ import { clock } from "../../sfxboard/engine/cues";
 import { denseNear, placeStartMs, autoGain, type Idea } from "../../sfxboard/engine/suggest";
 import { needsDecision } from "../../sfxboard/engine/ideas";
 import { allowComedy, approveIdea, ideasNow, leaveClean, nudgeCue, rejectIdea, setCueGain, undecide } from "../../sfxboard/actions";
-import { startSfx, useSfx, useSfxPrefs } from "../../sfxboard/store";
+import { setSfxPrefs, startSfx, useSfx, useSfxPrefs } from "../../sfxboard/store";
+import { densityText, waitingCount } from "../../sfxboard/queue";
+import { useManualCue } from "../../sfxboard/jump";
+import { runtimeMs } from "../../edit/ops";
+import type { CueCandidate } from "../../sfxboard/engine/cues";
 import { previewSound, stopPreview, usePreview } from "../../sfxboard/preview";
 import { Wave } from "./LibrarySettings";
 
@@ -155,12 +159,15 @@ function Approved({ p, cue }: { p: Project; cue: SfxCue }) {
 }
 
 /** Replace: any sound from the library (search), placed at the best moment. */
-function Replace({ p, clip, onDone }: { p: Project; clip: Clip; onDone: () => void }) {
+function Replace({ p, clip, onDone, atMs }: { p: Project; clip: Clip; onDone: () => void; atMs?: number }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<Category | "all">("all");
   const sounds = useSfx((s) => s.sounds);
   const base = ideasNow(p, clip, { categories: CATEGORIES });
-  const cue = base.ideas[0]?.cue;
+  const media = p.media.find((m) => m.key === clip.mediaKey);
+  // "Add sound here…" puts the cue where Hayden right-clicked; otherwise the best moment, or the clip's middle.
+  const here = (ms: number, what: string): CueCandidate => ({ srcMs: Math.round(ms), type: "manual", score: 0, evidence: `${what} at ${clock(ms)}`, hints: [] });
+  const cue = atMs !== undefined ? here(atMs, "You placed it") : base.ideas[0]?.cue ?? (media ? here((f2ms(clip.inF, media.fps) + f2ms(clip.outF, media.fps)) / 2, "Middle of the clip") : undefined);
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return sounds.filter((s) => !s.offline && (cat === "all" || s.category === cat) && words.every((w) => `${s.name} ${s.tags.join(" ")}`.toLowerCase().includes(w))).slice(0, 60);
@@ -168,6 +175,7 @@ function Replace({ p, clip, onDone }: { p: Project; clip: Clip; onDone: () => vo
   if (!cue) return <p className="dim">No moment found in this clip.</p>;
   return (
     <div className="sfx-replace" data-testid="sfx-replace">
+      {atMs !== undefined ? <p className="faint">Pick a sound for {clock(atMs)} in the recording.</p> : null}
       <div className="row sfx-replace-bar">
         <input className="input small grow" autoFocus placeholder="Search your sounds" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search your sounds" />
         <select className="input small" value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} aria-label="Category">
@@ -193,7 +201,7 @@ function Replace({ p, clip, onDone }: { p: Project; clip: Clip; onDone: () => vo
             <button
               className="btn small"
               onClick={() => {
-                if (approveIdea(clip.id, { cue: { ...cue, type: "manual", evidence: `Your pick · ${cue.evidence}` }, sound: s, score: 0, why: "Your pick", gainDb: autoGain(s), soundStartMs: Math.round(s.headMs) })) onDone();
+                if (approveIdea(clip.id, { cue: { ...cue, type: "manual", evidence: cue.type === "manual" ? cue.evidence : `Your pick · ${cue.evidence}` }, sound: s, score: 0, why: "Your pick", gainDb: autoGain(s), soundStartMs: Math.round(s.headMs) })) onDone();
               }}
               data-testid="sfx-replace-use"
             >
@@ -209,7 +217,12 @@ function Replace({ p, clip, onDone }: { p: Project; clip: Clip; onDone: () => vo
 function ClipBoard({ p, clip }: { p: Project; clip: Clip }) {
   const r = ideasNow(p, clip);
   const [focus, setFocus] = useState(0);
-  const [replacing, setReplacing] = useState(false);
+  const manual = useManualCue((s) => (s.at?.clipId === clip.id ? s.at.srcMs : undefined));
+  const [replacing, setReplacingRaw] = useState(false);
+  const setReplacing = (on: boolean | ((x: boolean) => boolean)) => {
+    if (!on) useManualCue.setState({ at: null });
+    setReplacingRaw(on);
+  };
   const s = sfxOf(p);
   const prot = protectedTag(clip, s);
   const tagName = p.tags.find((t) => t.id === prot)?.name;
@@ -273,8 +286,8 @@ function ClipBoard({ p, clip }: { p: Project; clip: Clip }) {
                 Change
               </button>
             </p>
-          ) : replacing ? (
-            <Replace p={p} clip={clip} onDone={() => setReplacing(false)} />
+          ) : replacing || manual !== undefined ? (
+            <Replace p={p} clip={clip} atMs={manual} onDone={() => setReplacing(false)} />
           ) : (
             <>
               {r.rough ? <p className="callout-note">Analysis isn't ready for this recording yet, so the timing is a rough guess.</p> : null}
@@ -327,14 +340,19 @@ export function SfxPanel() {
   const sel = useApp((s) => s.sel);
   const lib = useSfx((s) => s.lib);
   const count = useSfx((s) => s.sounds.length);
+  const manualFor = useManualCue((s) => s.at?.clipId);
   useEffect(() => {
     void startSfx();
   }, []);
+  useEffect(() => {
+    if (manualFor && sel[0] !== manualFor) useManualCue.setState({ at: null });
+  }, [sel, manualFor]);
   if (!p) return null;
   const clip = sel.length === 1 ? findClip(p, sel[0]!) : undefined;
   const s = sfxOf(p);
-  const waiting = needsDecision(p).length;
+  const waiting = waitingCount(p);
   const placed = approvedPlaced(p).length;
+  const density = densityText(p, runtimeMs(p));
   return (
     <>
       <div className="panel-head">
@@ -344,6 +362,7 @@ export function SfxPanel() {
           {waiting ? `${waiting} funny clip${waiting === 1 ? "" : "s"} to decide` : "All decided"} · {placed} approved
         </span>
       </div>
+      {backend.sfx && (density || placed) ? <SfxStrip density={density} /> : null}
       <div className="panel-body pad sfx-panel" data-testid="sfx-panel">
         {!backend.sfx ? (
           <p className="dim">SFX Board needs the desktop app: it reads sounds from folders on your PC.</p>
@@ -357,6 +376,16 @@ export function SfxPanel() {
               Add sound folders…
             </button>
           </div>
+        ) : lib && lib.folders.every((f) => f.offline) ? (
+          <div className="sfx-empty" data-testid="sfx-offline">
+            <p>
+              <strong>Your sound folder is offline</strong> ({lib.folders.map((f) => f.path).join(", ")}).
+            </p>
+            <p className="dim">Plug the drive in or choose another folder.</p>
+            <button className="btn small" onClick={() => openDialog({ kind: "settings", tab: "sfx" })}>
+              Sound folders…
+            </button>
+          </div>
         ) : !clip ? (
           <div>
             <p className="dim">Select a clip tagged {p.tags.find((t) => t.id === s.funnyTag)?.name ?? "Funny"} to see sound ideas.</p>
@@ -367,7 +396,7 @@ export function SfxPanel() {
             ) : null}
             <p className="faint">{count} sounds in your library.</p>
           </div>
-        ) : !isFunny(clip, s) ? (
+        ) : !isFunny(clip, s) && manualFor !== clip.id && !cuesOf(p, clip).some((q) => q.status === "approved") ? (
           <div>
             <p className="dim">This clip isn't tagged {p.tags.find((t) => t.id === s.funnyTag)?.name ?? "Funny"}. SFX Board only suggests sounds for funny clips.</p>
             {waiting ? (
@@ -381,5 +410,19 @@ export function SfxPanel() {
         )}
       </div>
     </>
+  );
+}
+
+/** The density line ("Comedy sounds: 7 in 12:40 · about 1 every 1:50") and "Hear approved sounds while playing". */
+function SfxStrip({ density }: { density: string | null }) {
+  const prefs = useSfxPrefs();
+  return (
+    <div className="sfx-strip" data-testid="sfx-density">
+      <span className="grow faint">{density ?? "No comedy sounds approved yet."}</span>
+      <label className="row sfx-hear" title="Play approved sounds on top while the timeline plays">
+        <input type="checkbox" checked={prefs.hearApproved} onChange={(e) => void setSfxPrefs({ hearApproved: e.target.checked })} data-testid="sfx-hear" />
+        Hear while playing
+      </label>
+    </div>
   );
 }
