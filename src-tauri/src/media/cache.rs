@@ -60,6 +60,9 @@ pub struct Done {
     /// Callout: which speech model transcribed this recording ("accurate" / "fast").
     #[serde(default)]
     pub transcript: Option<String>,
+    /// Cinematic Open: the shot finder wrote `shots.json` (absent in caches made before 2.1).
+    #[serde(default)]
+    pub shots: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

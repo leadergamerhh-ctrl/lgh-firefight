@@ -66,6 +66,7 @@ export function mockBackend(): Backend {
             v.done.filmstrip = full.done.filmstrip;
           }
           if (j.kind === "proxy") v.done.proxy = full.done.proxy;
+          if (j.kind === "shots") v.done.shots = full.done.shots;
           if (j.kind === "transcribe") {
             // Like the real job: a recording with no talking still gets a transcript, with a note per track.
             v.done.transcript = full.done.transcript ?? "empty";
@@ -96,6 +97,7 @@ export function mockBackend(): Backend {
     if (!v.done.audio.length && full.done.audio.length) push("audio", v.key, v.name);
     if (!v.done.analysis) push("analysis", v.key, v.name);
     if (!v.done.proxy && full.done.proxy) push("proxy", v.key, v.name);
+    if (!v.done.shots && full.done.shots) push("shots", v.key, v.name);
   };
   const saveSettings = () => {
     try {

@@ -1,5 +1,6 @@
 //! Eclipse Slash (formerly Firefight): LGH Studios' rough-cut editor. Local only; never modifies a recording.
 pub mod analysis;
+pub mod cinematic;
 pub mod commands;
 pub mod export;
 pub mod ffmpeg;

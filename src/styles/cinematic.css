@@ -1,0 +1,36 @@
+/* Cinematic Open (2.1). Eclipse tokens only; gold stays the single accent. */
+
+/* Read-only graphite chip on HUD-free recordings in the bin. */
+.chip.cine {
+  color: var(--dim);
+  background: var(--raised);
+  border-color: var(--hairline-strong);
+  letter-spacing: 0.06em;
+  flex: none;
+}
+
+.cine-explain {
+  margin: 0;
+  padding-left: 1.1em;
+  display: grid;
+  gap: var(--space-2);
+  color: var(--dim);
+}
+.cine-explain b {
+  color: var(--text);
+}
+.cine-recs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.cine-recs li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}

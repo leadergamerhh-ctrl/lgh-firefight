@@ -384,6 +384,15 @@ Each entry gives what changed and why.
     an offline-library message. Names: the prompt's `trigger.ts`/`guards.ts`/`DensityMeter.tsx` are `actions.ts`,
     `engine/ideas.ts` + `engine/suggest.ts` and the panel's `SfxStrip`; queue helpers are `queue.ts` (pure) and
     `jump.ts` (selecting/opening, kept apart so the queue tests need no app).
+    M6 (Cinematic Open, shot finder): a new job kind `Shots` (Rust, `src-tauri/src/cinematic/`), last in priority and
+    started only when no other job is waiting or running, so it never delays anything; it waits while video plays
+    and checks between every 10 frames. It reads 2 frames a second at 320×180 from the original (read-only) and writes
+    `shots.json` to the cache. HUD: a corner counts as HUD when its sharp edges stay still while the centre moves
+    (per-pixel still-edge share, not a mean difference: moving margins around a HUD panel fooled the first version).
+    Roles, scores and "why" lines are pure TypeScript (`src/cinematic/roles.ts`, weight table snapshot-tested). The bin
+    shows a CINEMATIC badge on recordings ≥ 90% HUD-free; right-click corrects it (one undo step; stored as optional
+    `project.cinematic.hud`). The project format stays 5: `cinematic` is an optional field that older builds keep
+    untouched (projectfile.test.ts and tracks.test.ts assert format 5, and a bump would change no behaviour).
 
 ## Blockers (only Hayden can clear these)
 

@@ -25,6 +25,8 @@ describe("no network at runtime", () => {
       'src/backend/mock.ts: fetch("mock-media/callout-index.json")',
       'src/backend/mock.ts: fetch("mock-media/index.json")',
       "src/backend/mock.ts: fetch(`mock-media/${key}/transcript.json`)",
+      // 2.1 Cinematic Open: the shot finder's results, from the same local cache.
+      'src/cinematic/store.ts: fetch(backend.cacheUrl(key, "shots.json"))',
       'src/state/store.ts: fetch(backend.cacheUrl(key, "lanes.bin"))',
       'src/state/store.ts: fetch(backend.cacheUrl(key, "thumbs.json"))',
       "src/ui/dialogs/Tracks.tsx: fetch(backend.cacheUrl(mediaKey, `wave_${index}.bin`))",

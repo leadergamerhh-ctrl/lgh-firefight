@@ -40,7 +40,7 @@ export type Dialog =
   | { kind: "auto"; text: string }
   | { kind: "fightCut"; ids: string[]; ripple: boolean; range?: [number, number]; words?: { fights: number; go: () => void } }
   | { kind: "bulk"; bulk: import("../edit/ops").BulkKind; count: number; ms: number }
-  | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" | "callout" | "sfx" }
+  | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" | "callout" | "sfx" | "cinematic" }
   | { kind: "export" }
   | { kind: "help" }
   | { kind: "palette" }
@@ -659,7 +659,8 @@ export function chips(key: string): { text: string; tone: "busy" | "ok" | "bad" 
   if (pj) out.push({ text: pj.status.state === "held" ? "PROXY · waiting" : pj.status.state === "paused" ? "PROXY · paused" : `PROXY ${Math.round(pj.progress * 100)}%`, tone: "busy", pct: pj.progress });
   const aj = job("analysis") ?? job("audio");
   if (aj) out.push({ text: `ANALYSING ${Math.round((aj.kind === "audio" ? aj.progress * 0.2 : 0.2 + aj.progress * 0.8) * 100)}%`, tone: "busy", pct: aj.progress });
-  const failed = s.jobs.find((j) => j.key === key && j.status.state === "failed");
+  // The shot finder is optional: a recording it can't read is skipped (listed in Cinematic Open), not a PROBLEM.
+  const failed = s.jobs.find((j) => j.key === key && j.status.state === "failed" && j.kind !== "shots");
   if (failed) out.push({ text: "PROBLEM", tone: "bad" });
   if (ready && !pj && !aj && !failed) out.unshift({ text: "READY", tone: "ok" });
   else if (d.playable || d.proxy) out.unshift({ text: "PLAYABLE", tone: "ok" });

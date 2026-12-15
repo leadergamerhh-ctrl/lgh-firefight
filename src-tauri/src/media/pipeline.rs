@@ -86,6 +86,9 @@ pub fn enqueue(q: &Queue, e: &cache::Entry) {
     if e.probe.video.is_some() && !e.done.proxy {
         q.push(Kind::Proxy, key, &name, dur, serde_json::Value::Null);
     }
+    if e.probe.video.is_some() && !e.done.shots {
+        q.push(Kind::Shots, key, &name, dur, serde_json::Value::Null);
+    }
 }
 
 fn need(key: &str) -> Result<cache::Entry, RunError> {
@@ -145,6 +148,15 @@ pub fn run_job(tools: &Tools, job: &Job, ctx: &Ctx) -> Result<(), RunError> {
             need(&job.key)?;
             let params: crate::transcribe::Params = serde_json::from_value(job.params.clone()).map_err(|e| fail(format!("bad speech job: {e}")))?;
             crate::transcribe::run(tools, &job.key, &params, ctx)
+        }
+        Kind::Shots => {
+            let e = need(&job.key)?;
+            let ix = crate::cinematic::shots::run(tools, &e.path, e.probe.duration_ms, &ctx.cancel, &p, &|| ctx.wait_if_held())?;
+            crate::cinematic::shots::save(&cache::dir_for(&job.key), &ix).map_err(fail)?;
+            let free = (ix.hud_free * 100.0).round();
+            ctx.set_result(if ix.cinematic { format!("Cinematic footage ({free}% without HUD)") } else { format!("{} shots, {free}% without HUD", ix.windows.len()) });
+            cache::update(&job.key, |e| e.done.shots = true);
+            Ok(())
         }
         Kind::Render => crate::export::render(tools, job, ctx).map_err(|e| match e {
             RunError::Cancelled => RunError::Cancelled,

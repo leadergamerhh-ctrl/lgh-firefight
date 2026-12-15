@@ -21,6 +21,8 @@ export interface Done {
   proxyEncoder: string | null;
   /** Callout: the transcript file in the cache folder, once the words are ready. */
   transcript?: string | null;
+  /** Cinematic Open: the shot finder has measured this recording (`shots.json` in the cache folder). */
+  shots?: boolean;
 }
 
 export interface MediaView {
@@ -33,7 +35,7 @@ export interface MediaView {
   offline: boolean;
 }
 
-export type JobKind = "playable" | "remux" | "audio" | "analysis" | "render" | "proxy" | "transcribe";
+export type JobKind = "playable" | "remux" | "audio" | "analysis" | "render" | "proxy" | "transcribe" | "shots";
 export type JobStatus = { state: "queued" | "running" | "paused" | "done" | "cancelled" } | { state: "held" | "failed"; detail: string };
 
 export interface Job {

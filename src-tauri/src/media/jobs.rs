@@ -1,4 +1,4 @@
-//! The background job queue. Priorities: playable > export remux > audio > analysis > render > speech > proxy. At most two
+//! The background job queue. Priorities: playable > export remux > audio > analysis > render > speech > proxy > shots. At most two
 //! jobs run at once and at most one heavy video job (proxy or render). Jobs report progress with measured speed
 //! ("×14 real time") and an ETA; they can be paused, resumed and cancelled; unfinished jobs are written to disk
 //! and restarted when the app starts again (the proxy resumes from its last finished chunk).
@@ -21,6 +21,8 @@ pub enum Kind {
     /// Callout: speech to text for the voice tracks (after analysis, before the proxy).
     Transcribe,
     Proxy,
+    /// Cinematic Open's shot finder: last of all, and only while nothing else is waiting (it never delays other jobs).
+    Shots,
 }
 impl Kind {
     fn priority(self) -> u8 {
@@ -32,6 +34,7 @@ impl Kind {
             Kind::Render => 4,
             Kind::Transcribe => 5,
             Kind::Proxy => 6,
+            Kind::Shots => 7,
         }
     }
     fn heavy(self) -> bool {
@@ -236,6 +239,7 @@ impl Queue {
         let (dep, what) = match j.kind {
             Kind::Analysis => (Kind::Audio, "the audio tracks couldn't be read"),
             Kind::Transcribe => (Kind::Analysis, "the recording couldn't be analysed"),
+            Kind::Shots => (Kind::Analysis, "the recording couldn't be analysed"),
             _ => return Ok(true),
         };
         match st.jobs.iter().filter(|a| a.kind == dep && a.key == j.key).last() {
@@ -254,10 +258,12 @@ impl Queue {
             return None;
         }
         let heavy_running = st.jobs.iter().any(|j| j.status == Status::Running && j.kind.heavy());
+        // The shot finder starts only when no other job is waiting or running, so it never takes a slot from them.
+        let others_busy = st.jobs.iter().any(|j| j.kind != Kind::Shots && matches!(j.status, Status::Queued | Status::Running));
         let mut best: Option<usize> = None;
         let mut fail: Vec<(usize, String)> = Vec::new();
         for (i, j) in st.jobs.iter().enumerate() {
-            if j.status != Status::Queued || (j.kind.heavy() && heavy_running) {
+            if j.status != Status::Queued || (j.kind.heavy() && heavy_running) || (j.kind == Kind::Shots && others_busy) {
                 continue;
             }
             match Self::deps_done(st, j) {
@@ -385,6 +391,9 @@ impl Queue {
 
     /// Why a job of this kind should wait right now (heavy video jobs, and speech while Hayden plays video).
     pub fn hold_reason(&self, k: Kind) -> Option<String> {
+        if k == Kind::Shots {
+            return self.playing.load(Ordering::Relaxed).then(|| "Waiting while you play video".to_string());
+        }
         if k == Kind::Transcribe {
             return (self.playing.load(Ordering::Relaxed) && self.speech_waits_for_playback.load(Ordering::Relaxed)).then(|| "Waiting while you play video".to_string());
         }
@@ -541,6 +550,25 @@ mod tests {
         assert!(q.hold_reason(Kind::Transcribe).is_some());
         q.speech_waits_for_playback.store(false, Ordering::Relaxed);
         assert!(q.hold_reason(Kind::Transcribe).is_none());
+    }
+
+    #[test]
+    fn shot_finder_runs_last_and_never_takes_a_slot_from_other_jobs() {
+        let log = Arc::new(StdMutex::new(Vec::new()));
+        let q = queue(log.clone(), false);
+        q.push(Kind::Audio, "s", "s", 1000.0, serde_json::Value::Null);
+        q.push(Kind::Analysis, "s", "s", 1000.0, serde_json::Value::Null);
+        q.push(Kind::Shots, "s", "s", 1000.0, serde_json::Value::Null);
+        // Work for another recording that arrives later must still go first.
+        q.push(Kind::Audio, "o", "o", 1000.0, serde_json::Value::Null);
+        q.push(Kind::Proxy, "o", "o", 1000.0, serde_json::Value::Null);
+        assert!(q.wait_idle(std::time::Duration::from_secs(5)));
+        let l = log.lock().unwrap().clone();
+        assert_eq!(l.last().map(String::as_str), Some("Shots:s"), "{l:?}");
+        q.playing.store(true, Ordering::Relaxed);
+        assert!(q.hold_reason(Kind::Shots).is_some());
+        q.playing.store(false, Ordering::Relaxed);
+        assert!(q.hold_reason(Kind::Shots).is_none());
     }
 
     #[test]

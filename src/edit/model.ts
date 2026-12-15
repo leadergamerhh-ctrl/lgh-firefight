@@ -210,6 +210,8 @@ export interface Project {
   tracksLegacy?: boolean;
   /** SFX Board: Hayden's sound decisions and its per-project rules (format 5). Absent: nothing decided yet. */
   sfx?: import("../sfxboard/types").SfxProject;
+  /** Cinematic Open (2.1): Hayden's HUD corrections per recording, and later his intro versions. Absent: nothing yet. */
+  cinematic?: import("../cinematic/types").CinematicProject;
 }
 
 export const DEFAULT_TAGS: TagDef[] = [

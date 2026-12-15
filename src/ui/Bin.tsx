@@ -21,6 +21,7 @@ import { Ic } from "./Icon";
 import { queueRows, STATE_TEXT, waitingCount } from "../sfxboard/queue";
 import { openSfxFor } from "../sfxboard/jump";
 import { clock } from "../sfxboard/engine/cues";
+import { CineBadge, CineMenu, type CineMenuAt } from "./cinematic/CineBadge";
 
 /** The ♪ Funny tab: not a bin of its own, just the SFX Board queue (shown only when funny clips exist). */
 export const SFX_QUEUE_TAB = "sfx:queue";
@@ -73,6 +74,7 @@ const selects = (p: Project) => ops.allClips(p).filter((c) => c.starred || c.tag
 
 function Recordings({ p }: { p: Project }) {
   const media = useApp((s) => s.media);
+  const [cineMenu, setCineMenu] = useState<CineMenuAt | null>(null);
   useApp((s) => s.jobs);
   const reading = Object.entries(media).filter(([k, v]) => k.startsWith("reading:") && v.reading);
   if (!p.media.length && !reading.length)
@@ -107,11 +109,21 @@ function Recordings({ p }: { p: Project }) {
         const offline = rt?.view?.offline;
         const subs = p.subclips.filter((s) => s.mediaKey === m.key);
         return (
-          <div key={m.key} className={`rec ${offline ? "offline" : ""}`} data-testid="recording">
+          <div
+            key={m.key}
+            className={`rec ${offline ? "offline" : ""}`}
+            data-testid="recording"
+            onContextMenu={(e) => {
+              if (!rt?.view?.probe.video) return;
+              e.preventDefault();
+              setCineMenu({ key: m.key, x: e.clientX, y: e.clientY });
+            }}
+          >
             <div className="row">
               <div className="rec-name ellipsis" title={m.path}>
                 {m.name}
               </div>
+              <CineBadge mediaKey={m.key} p={p} />
               <span className="grow" />
               <span className="faint mono">{hms(m.durationMs)}</span>
             </div>
@@ -152,6 +164,7 @@ function Recordings({ p }: { p: Project }) {
           </div>
         );
       })}
+      {cineMenu ? <CineMenu at={cineMenu} p={p} close={() => setCineMenu(null)} /> : null}
     </div>
   );
 }

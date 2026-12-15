@@ -2,6 +2,7 @@
  * Settings: Analysis (with a live "Would suggest cutting…" preview before anything changes), Keys (rebind, conflicts,
  * reset), App (UI scale, motion, sounds, tags) and Cache (size, limit, clear: only Firefight's own files).
  */
+import { CineSettings } from "../cinematic/CineSettings";
 import { Logo } from "../Logo";
 import { Wordmark } from "../Wordmark";
 import { TAG_COLOURS } from "../../theme/palette";
@@ -119,7 +120,7 @@ function CalloutTab() {
   );
 }
 
-type Tab = "analysis" | "keys" | "app" | "callout" | "sfx" | "cache" | "updates";
+type Tab = "analysis" | "keys" | "app" | "callout" | "sfx" | "cinematic" | "cache" | "updates";
 
 export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial ?? "analysis");
@@ -135,6 +136,7 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
               ["app", "Look, sound & tags"],
               ["callout", "Callout"],
               ["sfx", "SFX Board"],
+              ["cinematic", "Cinematic Open"],
               ["cache", "Storage"],
               ["updates", "Updates"],
             ] as [Tab, string][]
@@ -163,6 +165,8 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
             <CalloutTab />
           ) : tab === "sfx" ? (
             <LibrarySettings />
+          ) : tab === "cinematic" ? (
+            <CineSettings />
           ) : tab === "cache" ? (
             <Cache />
           ) : tab === "updates" ? (

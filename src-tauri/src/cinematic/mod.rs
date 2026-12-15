@@ -1,0 +1,5 @@
+//! Cinematic Open's measurements of Hayden's footage and music (the intro itself is put together in TypeScript).
+pub mod features;
+pub mod hud;
+pub mod music;
+pub mod shots;
