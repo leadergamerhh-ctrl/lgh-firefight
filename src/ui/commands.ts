@@ -13,6 +13,8 @@ import * as engine from "./playback/engine";
 import * as callout from "../state/callout";
 import { buildDoc } from "../callout/core";
 import { fx } from "./fx";
+import { nextNeedingDecision } from "./sfxboard/SfxPanel";
+import { useCallout } from "../state/callout";
 import { sfx } from "./sfx";
 
 const get = () => useApp.getState();
@@ -473,6 +475,11 @@ export function run(a: Action) {
       return void importAudioDialog();
     case "callout":
       return callout.toggleCallout();
+    case "sfxSuggest":
+      return openSfxBoard();
+    case "sfxNext":
+      nextNeedingDecision();
+      return openSfxBoard();
     case "cleanUp":
       return callout.openCleanup();
     case "restoreWords":
@@ -508,4 +515,10 @@ export function runAuto() {
 export function runBulk(k: ops.BulkKind) {
   rippleEdit((p) => ops.applyBulk(p, k), ops.BULK[k].name);
   toast(`${ops.BULK[k].name}: done.`, "good", [{ label: "Undo", run: doUndo }]);
+}
+
+/** SFX Board panel, focused so its keys (P, Enter, Shift+Backspace, Alt+E, , and .) work at once. */
+export function openSfxBoard() {
+  useCallout.setState({ tab: "sfx" });
+  requestAnimationFrame(() => (document.querySelector("[data-testid=sfx-clip]") as HTMLElement | null)?.focus());
 }

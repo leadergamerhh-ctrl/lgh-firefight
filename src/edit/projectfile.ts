@@ -4,10 +4,11 @@
  */
 import { DEFAULT_SETTINGS } from "../analysis/presets";
 import { legacyTable } from "../tracks/trackTable";
-import { DEFAULT_TAGS, uid, type Media, type Project } from "./model";
+import { DEFAULT_TAGS, uid, type Media, type Project, type TagDef } from "./model";
+import { TAG_DEFAULTS } from "../theme/palette";
 
 export const FORMAT = "lgh-firefight-project";
-export const VERSION = 4;
+export const VERSION = 5;
 
 /** Each migration takes version N to N+1. */
 const MIGRATIONS: Record<number, (p: Record<string, unknown>) => Record<string, unknown>> = {
@@ -27,7 +28,16 @@ const MIGRATIONS: Record<number, (p: Record<string, unknown>) => Record<string, 
     tracksLegacy: p.tracks ? (p.tracksLegacy ?? false) : true,
     version: 4,
   }),
+  // v4 → v5 (SFX Board): only adds the Emotional tag (protected from comedy sounds) when the project has no tag of
+  // that name. Hayden's sound decisions are added later, only once he makes one (`sfx`).
+  4: (p) => ({ ...p, tags: withEmotional((p.tags as TagDef[]) ?? []), version: 5 }),
 };
+
+function withEmotional(tags: TagDef[]): TagDef[] {
+  if (tags.some((t) => t.name.trim().toLowerCase() === "emotional")) return tags;
+  const id = tags.some((t) => t.id === 9) ? Math.max(0, ...tags.map((t) => t.id)) + 1 : 9;
+  return [...tags, { id, name: "Emotional", color: TAG_DEFAULTS.emotional }];
+}
 
 export function newProject(name = "Untitled"): Project {
   return { version: VERSION, id: uid("p"), name, createdAt: Date.now(), media: [], segments: {}, seq: { fps: [60, 1], items: [], markers: [] }, cutPile: [], bins: defaultBins(), tags: DEFAULT_TAGS.map((t) => ({ ...t })), subclips: [], settings: { ...DEFAULT_SETTINGS }, dontAskFightRipple: false, log: [], wordEdits: {}, tracks: [], audioClips: [], audioFiles: [], tracksLegacy: false };

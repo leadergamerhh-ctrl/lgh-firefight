@@ -21,7 +21,7 @@ export function Dialogs() {
     case "tracks":
       return <TracksDialog keys={d.keys} />;
     case "settings":
-      return <SettingsDialog tab={d.tab === "analysis" || d.tab === "keys" || d.tab === "app" || d.tab === "cache" ? d.tab : undefined} />;
+      return <SettingsDialog tab={d.tab} />;
     case "export":
       return <ExportDialog />;
     case "auto":

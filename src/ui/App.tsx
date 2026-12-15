@@ -13,6 +13,8 @@ import { Start } from "./Start";
 import { Toasts } from "./Toasts";
 import { UpdateCard } from "./UpdateCard";
 import { checkOnStart } from "../state/update";
+import { startSfx } from "../sfxboard/store";
+import { startHearing } from "../sfxboard/hear";
 
 const typing = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -47,6 +49,13 @@ export function App() {
 
   // Updates: a few seconds after start, when Hayden allows it (Settings → Updates).
   useEffect(() => (booted ? checkOnStart() : undefined), [booted]);
+
+  // SFX Board: load the sound library index and play approved sounds along with the timeline (desktop app only).
+  useEffect(() => {
+    if (!booted) return;
+    void startSfx();
+    startHearing();
+  }, [booted]);
 
   // Motion and scale on the root, so CSS follows them everywhere.
   useEffect(() => {

@@ -12,6 +12,7 @@ export const TAG_DEFAULTS = {
   hook: "#4ade80",
   ending: "#f472b6",
   maybe: "#9a98a8",
+  emotional: "#38bdf8",
 } as const;
 
 export const TAG_COLOURS = ["#f5c451", "#22d3ee", "#ff5a1f", "#ff3b4a", "#a28dff", "#4ade80", "#f472b6", "#9a98a8", "#38bdf8", "#facc15", "#fb923c", "#c084fc"];

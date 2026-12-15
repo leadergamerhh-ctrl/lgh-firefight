@@ -10,7 +10,7 @@ export type Action =
   | "nextSuggestion" | "prevSuggestion" | "nextAuto" | "accept" | "reject" | "keepLock" | "trimAction" | "fightReel" | "swipe"
   | "tag1" | "tag2" | "tag3" | "tag4" | "tag5" | "tag6" | "tag7" | "tag8" | "insert" | "overwrite" | "snapping" | "maximise" | "help"
   | "newBin" | "rename" | "import" | "export" | "autoRoughCut" | "newProject" | "openProject" | "saveAs"
-  | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "importAudio";
+  | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "importAudio" | "sfxSuggest" | "sfxNext";
 
 export interface ActionInfo {
   name: string;
@@ -63,6 +63,8 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   fightReel: { name: "Fight reel (play only fights)", group: "Review", keys: ["F"] },
   swipe: { name: "Swipe review", group: "Review", keys: ["R"] },
   autoRoughCut: { name: "Auto rough cut…", group: "Review", keys: ["Ctrl+Shift+R"] },
+  sfxSuggest: { name: "SFX Board: sound ideas for this clip", group: "Review", keys: ["G"] },
+  sfxNext: { name: "SFX Board: next funny clip to decide", group: "Review", keys: ["Shift+G"] },
   tag1: { name: "Tag 1", group: "Tags", keys: ["1"] },
   tag2: { name: "Tag 2", group: "Tags", keys: ["2"] },
   tag3: { name: "Tag 3", group: "Tags", keys: ["3"] },

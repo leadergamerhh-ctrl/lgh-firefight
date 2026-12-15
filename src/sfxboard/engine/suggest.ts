@@ -2,7 +2,7 @@
  * Which of Hayden's sounds fit a funny moment (§A3). Pure and deterministic: the same library, clip, decisions and
  * taste always give the same 2–3 ideas in the same order. Nothing here approves, places or plays anything.
  */
-import { CATEGORY_NAME, FUNNY_CATEGORIES, LONG_SOUND_MS, type Category, type MomentType, type SfxPrefs, type Sound } from "../types";
+import { FUNNY_CATEGORIES, LONG_SOUND_MS, type Category, type MomentType, type SfxPrefs, type Sound } from "../types";
 import { clock, type CueCandidate } from "./cues";
 import { tasteScore, type Taste } from "./taste";
 
@@ -110,16 +110,18 @@ function scoreOne(s: Sound, c: CueCandidate, seqMs: number, inp: SuggestInput): 
   return { score, notes };
 }
 
+/** How the sound sits on the moment, in plain words (the second half of each "why" line). */
 const MOMENT_WORDS: Record<MomentType, string> = {
-  reaction: "your reaction",
-  pause: "the awkward pause",
-  sudden: "the sudden moment",
-  fail: "the letdown",
-  marker: "your marker",
-  fallback: "this moment",
-  manual: "this moment",
-  intro: "this beat",
+  reaction: "lands as your reaction ends",
+  pause: "fills the awkward pause",
+  sudden: "hits the sudden moment",
+  fail: "lands on the letdown",
+  marker: "sits on your marker",
+  fallback: "a best guess for this clip",
+  manual: "where you put it",
+  intro: "marks this beat",
 };
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** 2–3 ideas: the best sound for the best moment, then alternates that differ in sound family (and, if possible, kind). */
 export function suggest(inp: SuggestInput, count = 3): Idea[] {
@@ -130,7 +132,7 @@ export function suggest(inp: SuggestInput, count = 3): Idea[] {
       const r = scoreOne(s, c, seqMs, inp);
       if (!r) continue;
       const score = r.score + c.score / 5;
-      const why = [`${CATEGORY_NAME[s.category]} on ${MOMENT_WORDS[c.type]}: ${c.evidence}`, ...r.notes].join(" · ");
+      const why = [`${cap(c.evidence)} — ${MOMENT_WORDS[c.type]}`, ...r.notes].join(" · ");
       all.push({ cue: c, sound: s, score, why, gainDb: autoGain(s), soundStartMs: Math.max(0, Math.round(s.headMs)) });
     }
   });

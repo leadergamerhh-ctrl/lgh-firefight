@@ -84,7 +84,8 @@ describe("old projects (format 3 → 4)", () => {
     const fixed = syncTable(p);
     expect(fixed.tracksLegacy).toBe(false);
     expect(missingStreams(fixed)).toEqual([]);
-    expect(JSON.parse(serialise(fixed, null)).version).toBe(4);
+    // Format 5 (SFX Board) is the current format; it only adds fields.
+    expect(JSON.parse(serialise(fixed, null)).version).toBe(5);
   });
 });
 

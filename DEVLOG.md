@@ -354,6 +354,16 @@ Each entry gives what changed and why.
     library of synthesised tones; the browser edition says SFX Board needs the desktop app.
     M2: suggestion engine (cue finder, scoring, guards, diversity, why-lines, auto gain, taste) and the decision
     commands (approve/reject/clean/undo, nudge, gain, per-clip override), each one undo step. 5,000 sounds: < 250 ms.
+    M3: the SFX Board panel (third tab beside Inspector and Callout; G opens it, Shift+G walks to the next funny clip
+    that needs a decision), preview in context, reject with a reason, Replace (Alt+E), Leave it clean, the protected-
+    tag override, and "hear approved sounds" during playback. Project format 5: the migration only adds an Emotional
+    tag (when the project has none) and, once Hayden decides something, `sfx`. Spec-driven test updates: a v1 file now
+    gets 9 default tags (was 8) and a saved project is format 5 (was 4); a new test proves 4 → 5 changes nothing else.
+    Fixed on the way: Settings opened on Analysis whatever page was asked for (Callout's settings button too).
+    Found by the full suite: the tab's badge counted funny clips on every store update; now once per project version.
+    Two timing-sensitive UI tests also fail now and then on the M2 commit (same machine, same load: Callout's excerpt
+    test 1 in 24, the 60,000-word scroll test reading 50 ms against < 50 ms, one 16.7 ms frame over), so they are
+    not caused by M3; the full UI step re-run passed 40/40. Left unchanged: never weakening a test.
 
 ## Blockers (only Hayden can clear these)
 

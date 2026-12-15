@@ -41,7 +41,7 @@ export interface CleanupSheet {
 }
 
 interface CalloutState {
-  tab: "inspector" | "callout";
+  tab: "inspector" | "callout" | "sfx";
   transcripts: Record<string, Transcript>;
   /** Plain-English problem per recording ("Speech model missing, reinstall Firefight"). */
   problem: Record<string, string>;

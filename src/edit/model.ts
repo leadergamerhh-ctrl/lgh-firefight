@@ -221,6 +221,8 @@ export const DEFAULT_TAGS: TagDef[] = [
   { id: 6, name: "Hook", color: TAG_DEFAULTS.hook },
   { id: 7, name: "Ending", color: TAG_DEFAULTS.ending },
   { id: 8, name: "Maybe", color: TAG_DEFAULTS.maybe },
+  // SFX Board (format 5): protected from comedy sounds, like Cinematic. No quick key (1-8 stay as they were).
+  { id: 9, name: "Emotional", color: TAG_DEFAULTS.emotional },
 ];
 /** Tags are unlimited since 1.2 (keys 1–9 and Shift+1–9 reach the first 18). Kept as a soft cap for the UI. */
 export const MAX_TAGS = 99;

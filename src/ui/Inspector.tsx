@@ -14,6 +14,8 @@ import { openCallout, useCallout, wordIndex } from "../state/callout";
 import { caption, wordsOfClip } from "../callout/core";
 import { prettyKey } from "../state/keys";
 import { CalloutPanel } from "./callout/CalloutPanel";
+import { SfxPanel } from "./sfxboard/SfxPanel";
+import { needsDecision } from "../sfxboard/engine/ideas";
 import { Zap } from "lucide-react";
 import { Ic } from "./Icon";
 
@@ -27,7 +29,7 @@ export function Inspector() {
   return (
     <div className="panel panel-inspector" data-panel="inspector" onPointerEnter={() => useApp.setState({ hoverPanel: "inspector" })}>
       <PanelTabs tab={tab} />
-      {tab === "callout" ? <CalloutPanel /> : <InspectorBody p={p} clips={clips} />}
+      {tab === "callout" ? <CalloutPanel /> : tab === "sfx" ? <SfxPanel /> : <InspectorBody p={p} clips={clips} />}
     </div>
   );
 }
@@ -53,19 +55,31 @@ function InspectorBody({ p, clips }: { p: Project; clips: Clip[] }) {
   );
 }
 
+/** Funny clips still waiting for a decision, counted once per project version (the store updates far more often). */
+const counted = new WeakMap<Project, number>();
+function waiting(p: Project): number {
+  let n = counted.get(p);
+  if (n === undefined) counted.set(p, (n = needsDecision(p).length));
+  return n;
+}
+
 /** Inspector | Callout, in the same panel (Ctrl+T switches). */
-function PanelTabs({ tab }: { tab: "inspector" | "callout" }) {
+function PanelTabs({ tab }: { tab: "inspector" | "callout" | "sfx" }) {
   const km = useApp((s) => s.keymap);
   const busy = useApp((s) => s.jobs.some((j) => j.kind === "transcribe" && j.status.state === "running"));
-  const set = (t: "inspector" | "callout") => useCallout.setState({ tab: t });
+  const set = (t: "inspector" | "callout" | "sfx") => useCallout.setState({ tab: t });
+  const funny = useApp((s) => (s.h ? waiting(s.h.present) : 0));
   const key = km.callout[0] ? prettyKey(km.callout[0]) : "";
   return (
-    <div className="panel-tabs" role="tablist" aria-label="Inspector or Callout">
+    <div className="panel-tabs" role="tablist" aria-label="Inspector, Callout or SFX Board">
       <button role="tab" aria-selected={tab === "inspector"} className={`ptab ${tab === "inspector" ? "on" : ""}`} onClick={() => set("inspector")} data-testid="tab-inspector">
         Inspector
       </button>
       <button role="tab" aria-selected={tab === "callout"} className={`ptab ${tab === "callout" ? "on" : ""}`} onClick={() => set("callout")} title={key ? `Callout: the words (${key})` : "Callout: the words"} data-testid="tab-callout">
         Callout{busy ? <span className="ptab-dot" aria-label="writing down words" /> : null}
+      </button>
+      <button role="tab" aria-selected={tab === "sfx"} className={`ptab ${tab === "sfx" ? "on" : ""}`} onClick={() => set("sfx")} title="SFX Board: sound ideas for funny clips (G)" data-testid="tab-sfx">
+        SFX Board{funny ? <span className="ptab-count mono">{funny}</span> : null}
       </button>
     </div>
   );

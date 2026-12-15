@@ -143,7 +143,7 @@ export function findCues(f: Features | null, r: ClipRange, fps: number, triggerW
     }
     if (best) {
       const loud = f.voiceDb ? ` (${Math.round(bestV)} dB)` : "";
-      out.push({ srcMs: best[1] + 150, type: "reaction", score: 50 + Math.min(20, (best[1] - best[0]) / 100), evidence: `${f.voiceDb ? "loud " : ""}reaction on your mic at ${clock(best[0])}${loud}`, hints: [] });
+      out.push({ srcMs: best[1] + 150, type: "reaction", score: 50 + Math.min(20, (best[1] - best[0]) / 100), evidence: `${f.voiceDb ? "loud " : ""}reaction on your mic from ${clock(best[0])} to ${clock(best[1])}${loud}`, hints: [] });
     }
     // Comedic pause: ≥ 0.8 s of silence on every voice track right after talking.
     for (let i = 0; i < runs.length; i++) {

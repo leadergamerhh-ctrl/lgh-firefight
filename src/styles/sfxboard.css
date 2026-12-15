@@ -168,3 +168,170 @@ tr:hover .sfx-wave path,
 .btn.icon.fav.on {
   color: var(--gold);
 }
+
+/* ---- the panel ---- */
+.sfx-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.sfx-clip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  outline: none;
+}
+.sfx-clip:focus-visible {
+  box-shadow: 0 0 0 1px var(--gold);
+  border-radius: var(--radius-md);
+}
+.sfx-ideas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sfx-idea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--panel-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  cursor: default;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+.sfx-idea:hover {
+  background: var(--surface-hover);
+}
+.sfx-idea.on {
+  border-color: var(--gold);
+}
+.sfx-idea-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sfx-idea-n {
+  color: var(--text-faint);
+  width: 1ch;
+}
+.sfx-idea.on .sfx-idea-n {
+  color: var(--gold);
+}
+.ellip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.sfx-why {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.sfx-meta {
+  font-size: 11px;
+}
+.sfx-actions,
+.sfx-reasons,
+.sfx-confirm,
+.sfx-tune,
+.sfx-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sfx-confirm {
+  font-size: 12px;
+}
+.sfx-approved {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-md);
+  background: var(--surface-active);
+}
+.sfx-tick {
+  color: var(--gold);
+  font-weight: 600;
+}
+.sfx-gain {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sfx-gain input {
+  flex: 1;
+  min-width: 60px;
+}
+.sfx-guard,
+.sfx-clean {
+  padding: var(--space-3);
+  border: 1px dashed var(--hairline-strong);
+  border-radius: var(--radius-md);
+  margin: 0;
+}
+.sfx-guard p {
+  margin: 0 0 var(--space-2);
+}
+.sfx-replace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sfx-replace-bar {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.sfx-replace-bar > input {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.sfx-replace-bar > select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sfx-replace-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+.sfx-replace-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px var(--space-2);
+  border-bottom: 1px solid var(--hairline);
+  font-size: 12px;
+}
+.sfx-replace-list li:hover {
+  background: var(--surface-hover);
+}
+
+/* Inspector tab badge: funny clips still waiting for a decision. */
+.ptab-count {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  vertical-align: 1px;
+}

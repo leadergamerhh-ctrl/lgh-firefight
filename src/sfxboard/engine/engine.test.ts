@@ -161,7 +161,7 @@ describe("suggestions", () => {
     expect(ideas.length).toBeLessThanOrEqual(3);
     expect(ideas[0]!.sound.name).toBe("sad trombone");
     expect(new Set(ideas.map((i) => i.sound.family)).size).toBe(ideas.length);
-    expect(ideas[0]!.why).toContain("action stops at 0:05.0");
+    expect(ideas[0]!.why).toMatch(/^Action stops at 0:05\.0, then you talk at 0:05\.6 — lands on the letdown/);
     for (const i of ideas) expect(["comedy", "fail", "reaction", "impact", "stop"]).toContain(i.sound.category);
   });
 
