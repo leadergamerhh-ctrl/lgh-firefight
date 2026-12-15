@@ -7,7 +7,7 @@ into `main` ships it). Target version: **2.1.0** (first release with SFX Board).
 ## Milestones (Part A)
 - [x] M0 · Recon + baseline (this file + docs/CINEMATIC_OPEN_PROGRESS.md)
 - [x] M1 · Sound library — full suite 13/13 (vitest 285, Rust incl. real-file library test, Playwright 38, smoke)
-- [ ] M2 · Suggestion engine
+- [x] M2 · Suggestion engine — full suite 13/13 (vitest 297; 5,000-sound library test < 250 ms)
 - [ ] M3 · Panel, preview, decisions
 - [ ] M4 · Export  ← STOP POINT A
 - [ ] M5 · SFX Board polish

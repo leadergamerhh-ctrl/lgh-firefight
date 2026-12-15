@@ -352,6 +352,8 @@ Each entry gives what changed and why.
     hidden, moved file keeps id and tags, deleted file drops out, unplugged folder offline and back, sound folder
     byte-identical throughout), 37-name auto-tag table, Settings e2e. The mock backend has a 14-sound in-memory
     library of synthesised tones; the browser edition says SFX Board needs the desktop app.
+    M2: suggestion engine (cue finder, scoring, guards, diversity, why-lines, auto gain, taste) and the decision
+    commands (approve/reject/clean/undo, nudge, gain, per-clip override), each one undo step. 5,000 sounds: < 250 ms.
 
 ## Blockers (only Hayden can clear these)
 

@@ -238,6 +238,16 @@ describe("suggestions", () => {
     expect(denseNear(80_000, uses, DEFAULT_PREFS)).toHaveLength(0);
   });
 
+  it("stays fast on a big library (5,000 sounds, 3 moments)", () => {
+    const big = Array.from({ length: 5000 }, (_, i) => snd(["bonk", "sad trombone", "crowd gasp", "boom hit", "freeze stop"][i % 5]! + ` ${i}`));
+    const cues = [cue, { ...cue, srcMs: 6000, type: "pause" as const, hints: [] }, { ...cue, srcMs: 7000, type: "reaction" as const, hints: [] }];
+    const t0 = performance.now();
+    const ideas = suggest(base({ sounds: big, cues, cueSeqMs: [30_000, 31_000, 32_000] }));
+    const ms = performance.now() - t0;
+    expect(ideas.length).toBe(3);
+    expect(ms).toBeLessThan(250);
+  });
+
   it("empty library: no ideas, no crash", () => {
     expect(suggest(base({ sounds: [] }))).toEqual([]);
   });
