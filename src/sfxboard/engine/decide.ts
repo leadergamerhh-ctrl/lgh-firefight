@@ -25,6 +25,7 @@ export function cueFromIdea(p: Project, clip: Clip, idea: Idea, now: number): Sf
     category: idea.sound.category,
     gainDb: idea.gainDb,
     soundStartMs: idea.soundStartMs,
+    leadMs: Math.max(0, Math.round(idea.sound.attackMs - idea.sound.headMs)),
     durMs: idea.sound.durMs,
     status: "pending",
     source: idea.cue.type === "manual" ? "manual" : "suggested",

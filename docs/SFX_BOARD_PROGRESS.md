@@ -9,7 +9,7 @@ into `main` ships it). Target version: **2.1.0** (first release with SFX Board).
 - [x] M1 · Sound library — full suite 13/13 (vitest 285, Rust incl. real-file library test, Playwright 38, smoke)
 - [x] M2 · Suggestion engine — full suite 13/13 (vitest 297; 5,000-sound library test < 250 ms)
 - [x] M3 · Panel, preview, decisions — full suite 12/13, then the UI step re-run alone 40/40 (vitest 298); see DEVLOG 40 on two timing-sensitive tests
-- [ ] M4 · Export  ← STOP POINT A
+- [x] M4 · Export  ← STOP POINT A — full suite 13/13 (vitest 308, Playwright 41). Needs Hayden: PREMIERE_IMPORT_CHECK.md step 7
 - [ ] M5 · SFX Board polish
 
 ## Where things really are (M0 recon, commit 89108b0 = 2.0.22)

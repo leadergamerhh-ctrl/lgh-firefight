@@ -12,12 +12,15 @@ import { toEdl } from "../../export/edl";
 import { exportTracks, toXmeml, type XmlOpts } from "../../export/xmeml";
 import { audible, streamOn, tracksOf } from "../../tracks/trackTable";
 import { runtimeMs } from "../../edit/ops";
-import { closeDialog, project, toast, useApp } from "../../state/store";
+import { closeDialog, toast, useApp } from "../../state/store";
 import { Modal } from "./Modal";
 import { calloutSettings, seqWords } from "../../state/callout";
 import { srt, txt } from "../../callout/export";
+import { cueSheetCsv, cueSheetMd } from "../../export/soundCueSheet";
+import { sfxPlan, type SfxExportOpts } from "../../sfxboard/exportPlan";
+import { ExportSfx, pendingCues, useOffline } from "../sfxboard/ExportSfx";
 
-type Kind = "xml" | "edl" | "csv" | "render" | "srt" | "txt";
+type Kind = "xml" | "edl" | "csv" | "render" | "srt" | "txt" | "cues";
 
 /** The browser edition can hand over text files but can't run FFmpeg, so it offers no quick render or MP4 copies. */
 const WEB = import.meta.env.VITE_WEB === "1";
@@ -35,8 +38,12 @@ const WORD_KINDS: typeof ALL_KINDS = [
   { id: "txt", name: "Script (TXT)", blurb: "Everything said in the cut as a readable script, with the timeline time and speaker for each paragraph.", ext: "txt", filter: "Text" },
 ];
 
+/** SFX Board's cue sheet: only offered once Hayden has decided on a sound (without one the dialog is as it was). */
+const CUE_KIND: (typeof ALL_KINDS)[number] = { id: "cues", name: "Sound cue sheet", blurb: "SFX Board's approved sounds as a log: where each one goes, why, the file and its licence. Saves a .csv and a .md side by side.", ext: "csv", filter: "CSV" };
+
 export function ExportDialog() {
-  const p = project();
+  // Follows the project, so choices saved in it (SFX Board's track box) show at once.
+  const p = useApp((s) => s.h!.present);
   const jobs = useApp((s) => s.jobs);
   const [kind, setKind] = useState<Kind>("xml");
   const [height, setHeight] = useState(720);
@@ -44,12 +51,17 @@ export function ExportDialog() {
   const [exclude, setExclude] = useState<string[]>([]);
   const [skipEmpty, setSkipEmpty] = useState(false);
   const [stereo, setStereo] = useState<"stereo" | "mono">("stereo");
-  const xopts: XmlOpts = { exclude, skipEmpty, stereo };
+  const [sfxMarkers, setSfxMarkers] = useState(true);
+  const offline = useOffline(p);
+  const sfxOpts: SfxExportOpts = { markers: sfxMarkers, offline };
+  const sx = sfxPlan(p, sfxOpts);
+  const sfxDecided = (p.sfx?.cues ?? []).some((q) => q.status === "approved" || q.status === "rejected");
+  const xopts: XmlOpts = { exclude, skipEmpty, stereo, sfx: sfxOpts };
   const xt = exportTracks(p, xopts);
   const allTracks = p.tracks ? tracksOf(p) : [...xt.on, ...xt.off];
   const ev = events(p);
   const sw = seqWords(p);
-  const kinds = sw.length ? [...KINDS, ...WORD_KINDS] : KINDS;
+  const kinds = [...KINDS, ...(sw.length ? WORD_KINDS : []), ...(sfxDecided ? [CUE_KIND] : [])];
   const mkv = p.media.filter((m) => needsRemux(m) && ev.some((e) => e.media.key === m.key));
   const remuxing = jobs.filter((j) => j.kind === "remux" && ["queued", "running"].includes(j.status.state));
   const base = (p.name || "Eclipse Slash rough cut").replace(/[\\/:*?"<>|]/g, "_");
@@ -62,7 +74,7 @@ export function ExportDialog() {
 
   const go = async () => {
     const k = kinds.find((x) => x.id === kind)!;
-    const path = await backend.saveAs({ title: `Export ${k.name}`, defaultPath: `${base}.${k.ext}`, ext: k.ext, name: k.filter });
+    const path = await backend.saveAs({ title: `Export ${k.name}`, defaultPath: kind === "cues" ? `${base}_sound_cues.csv` : `${base}.${k.ext}`, ext: k.ext, name: k.filter });
     if (!path) return;
     setBusy(true);
     try {
@@ -76,8 +88,14 @@ export function ExportDialog() {
         await backend.exportRender({ out: path, segments, height });
         useApp.setState({ jobsOpen: true });
         toast("Rendering in the background. You can keep editing.", "info");
+      } else if (kind === "cues") {
+        const co = { includeIdeas: p.sfx?.exportIdeas ?? false, pending: p.sfx?.exportIdeas ? pendingCues(p) : [] };
+        const md = path.replace(/\.csv$/i, "") + ".md";
+        await backend.exportWrite(path, cueSheetCsv(p, co));
+        await backend.exportWrite(md, cueSheetMd(p, co));
+        toast(`Exported ${path.split(/[\\/]/).pop()} and ${md.split(/[\\/]/).pop()}`, "good", undefined, 8000);
       } else {
-        const text = kind === "xml" ? toXmeml(p, undefined, xopts) : kind === "edl" ? toEdl(p) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Eclipse Slash rough cut") : toCsv(p);
+        const text = kind === "xml" ? toXmeml(p, undefined, xopts) : kind === "edl" ? toEdl(p, undefined, sfxOpts) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Eclipse Slash rough cut") : toCsv(p, sfxOpts);
         if (kind === "xml") {
           const problems = checkXmeml(text, undefined, { allowMkv: true });
           if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
@@ -177,6 +195,7 @@ export function ExportDialog() {
           ) : null}
         </div>
       ) : null}
+      {(sx.marks.length || sx.orphans.length) && ["xml", "edl", "csv", "cues"].includes(kind) ? <ExportSfx p={p} opts={sfxOpts} setMarkers={setSfxMarkers} cueSheet={kind === "cues"} /> : null}
       {kind === "edl" ? <p className="hint" data-testid="edl-note">An EDL carries 2 audio tracks; use the Premiere XML for all {allTracks.length || "your"} audio tracks.</p> : null}
       {kind === "render" ? (
         <label className="setting">

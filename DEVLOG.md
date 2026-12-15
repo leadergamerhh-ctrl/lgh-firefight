@@ -364,6 +364,15 @@ Each entry gives what changed and why.
     Two timing-sensitive UI tests also fail now and then on the M2 commit (same machine, same load: Callout's excerpt
     test 1 in 24, the 60,000-word scroll test reading 50 ms against < 50 ms, one 16.7 ms frame over), so they are
     not caused by M3; the full UI step re-run passed 40/40. Left unchanged: never weakening a test.
+    M4: exports. Premiere XML gets one `SFX: <name>` sequence marker per approved sound, from the sound's start (its
+    hit lands on the cue: cues now store `leadMs`, older ones count it as 0) to its end; with "Also place the sounds
+    on an SFX track" ticked, an "SFX Board" track after every other track holds the original files at their gain (a
+    sound that would overlap the one before goes on "SFX Board 2", so none is cut short). Offline sounds stay markers
+    only; orphans never go out. EDL: `* SFX:` comment lines under the clip they sit on. Markers CSV: SFX rows after
+    the clip rows. New: Sound cue sheet (.csv + .md). With no approved sounds every export is byte-identical (the old
+    golden files, checked again with rejected/clean cues and the track box ticked). New goldens: sfx-markers.xml,
+    sfx-track.xml, sfx.edl, sfx-markers.csv, sound_cues.csv/.md. The Export dialog now follows the project (it read
+    it once, so a choice saved in the project didn't show). PREMIERE_IMPORT_CHECK.md has a new step 7 for Hayden.
 
 ## Blockers (only Hayden can clear these)
 

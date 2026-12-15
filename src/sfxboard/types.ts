@@ -131,6 +131,8 @@ export interface SfxCue {
   gainDb: number;
   /** Where in the sound file playback starts (skips silence at its head). */
   soundStartMs: number;
+  /** From that start to the sound's hit (its attack), so the hit lands on the cue. Older cues: 0. */
+  leadMs?: number;
   durMs: number;
   status: CueStatus;
   reason?: RejectReason;

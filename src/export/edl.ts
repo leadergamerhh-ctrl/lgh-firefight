@@ -2,9 +2,13 @@
 import { LABEL_INFO } from "../core/types";
 import { timecode, type Project } from "../edit/model";
 import { events, roleTrack } from "./common";
+import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
+import { CATEGORY_NAME } from "../sfxboard/types";
 
-export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut"): string {
+export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut", sfx?: SfxExportOpts): string {
   const ev = events(p);
+  // SFX Board: a `* SFX:` comment at each approved sound's record time, under the clip it sits on. Events unchanged.
+  const marks = sfx?.markers === false ? [] : sfxPlan(p, { ...sfx, track: false }).marks;
   const lines = [`TITLE: ${title.replace(/[^\x20-\x7e]/g, "").slice(0, 70)}`, "FCM: NON-DROP FRAME", ""];
   let n = 0;
   const reel = (k: string) => `AX`.padEnd(8) + k;
@@ -25,6 +29,9 @@ export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut"): 
       lines.push(`* COMMENT: ${LABEL_INFO[e.clip.label].name}${e.clip.reaction ? " REACTION" : ""}${e.clip.note ? ` - ${e.clip.note.replace(/\s+/g, " ")}` : ""}`);
       lines.push("");
     }
+    const here = marks.filter((m) => m.at.clip.id === e.clip.id);
+    for (const m of here) lines.push(`* SFX: ${timecode(m.at.seqF, p.seq.fps)} ${m.cue.soundName ?? "sound"} - ${m.cue.category ? CATEGORY_NAME[m.cue.category] : "Sound"} - ${m.cue.gainDb > 0 ? "+" : ""}${m.cue.gainDb} dB - ${m.cue.soundPath ?? ""}`);
+    if (here.length) lines.push("");
   }
   return lines.join("\r\n");
 }

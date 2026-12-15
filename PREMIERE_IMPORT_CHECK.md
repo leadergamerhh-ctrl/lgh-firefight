@@ -39,5 +39,15 @@ way it should. Do this once with a real recording, and again if Premiere has a m
    - The XML still has exactly the cuts the timeline shows: Callout's cuts are ordinary cuts, and nothing about words
      is written into the XML.
 
+7. **SFX Board sounds (about 2 more minutes).** Tag a clip Funny (`2`), press `G` and **Approve** one sound. Do the
+   same on a second clip. Export the **Premiere Pro** XML (SFX Board section: markers on, track off) and import it.
+   - The sequence shows one marker per approved sound, named `SFX: <sound name>`, at the moment you picked. Open a
+     marker: its comment has the category, gain, moment, the sound's full path and its licence note.
+   - Export again with **Change → Also place the sounds on an SFX track** ticked and import that XML. A new audio track
+     named **SFX Board** sits after all your other tracks (they keep their order and count). Each sound is on it at its
+     marker, at the gain shown, and **Reveal in Project** points at the file in your own sound folder (nothing copied).
+   - `Ctrl+E` → **Sound cue sheet** saves a `_sound_cues.csv` and a `_sound_cues.md`. Open the CSV in Excel: one row per
+     approved sound with the recording, timestamps, why, the file and the licence.
+
 **All good?** Then you're done; tell Claude "Premiere check passed".
 **Something off?** Note the step number and what you saw (a screenshot helps), and Firefight will be fixed to match.

@@ -28,4 +28,12 @@ test("SFX Board screens", async ({ page }) => {
   await page.getByTestId("sfx-replace-open").click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/sfx-4-replace.png` });
+
+  // Approve the first idea, then the Export dialog's SFX Board section.
+  await page.getByTestId("sfx-replace-use").first().click();
+  await page.getByTestId("sfx-approved").waitFor();
+  await page.keyboard.press("Control+e");
+  await page.getByTestId("export-sfx-change").click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/sfx-5-export.png` });
 });

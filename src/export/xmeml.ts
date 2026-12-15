@@ -11,6 +11,7 @@ import { LABEL_INFO, type Label } from "../core/types";
 import { fpsValue, type AudioClip, type AudioFile, type Media, type Project, type TimelineTrack } from "../edit/model";
 import { dbToGain, legacyTable, streamOn, tracksOf } from "../tracks/trackTable";
 import { events, isNtsc, pathUrl, premierePath, timebase, xmlEscape as x, type Event } from "./common";
+import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
 
 export const PREMIERE_LABEL: Record<Label, string> = { FIGHT: "Mango", TALK: "Caribbean", QUIET: "Lavender", DOWNTIME: "Tan", DEAD_AIR: "Brown", UNSURE: "Purple" };
 
@@ -21,6 +22,8 @@ export interface XmlOpts {
   skipEmpty?: boolean;
   /** Stereo streams as one stereo clip per track (default), or split into two mono tracks. */
   stereo?: "stereo" | "mono";
+  /** SFX Board: markers for approved sounds (on by default) and the optional SFX Board track. Nothing without approved cues. */
+  sfx?: SfxExportOpts;
 }
 
 const rate = (fps: Media["fps"]) => `<rate><timebase>${timebase(fps)}</timebase><ntsc>${isNtsc(fps) ? "TRUE" : "FALSE"}</ntsc></rate>`;
@@ -49,12 +52,14 @@ export const isLegacyExport = (p: Project, opts: XmlOpts = {}) => (p.tracksLegac
 
 export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", opts: XmlOpts = {}): string {
   const legacy = isLegacyExport(p, opts);
-  const tracks = exportTracks(p, opts).on;
+  // SFX Board's track(s) go after every other track, so the others keep their order and count.
+  const sx = sfxPlan(p, opts.sfx);
+  const tracks = [...exportTracks(p, opts).on, ...sx.tracks];
   const mono = !legacy && opts.stereo === "mono";
   const ev = events(p);
   const seqFps = p.seq.fps;
-  const filesOf = new Map((p.audioFiles ?? []).map((f) => [f.key, f]));
-  const freeClips = (p.audioClips ?? []).filter((c) => filesOf.has(c.mediaId) && tracks.some((t) => t.id === c.trackId && t.kind === "free"));
+  const filesOf = new Map([...(p.audioFiles ?? []), ...sx.files].map((f) => [f.key, f]));
+  const freeClips = [...(p.audioClips ?? []), ...sx.clips].filter((c) => filesOf.has(c.mediaId) && tracks.some((t) => t.id === c.trackId && t.kind === "free"));
   const fr = (ms: number) => Math.round((ms / 1000) * fpsValue(seqFps));
   const freeLen = (c: AudioClip) => Math.max(1, fr(c.srcOutMs - c.srcInMs));
   const freeEnd = freeClips.reduce((mx, c) => Math.max(mx, c.seqStartFrames + freeLen(c)), 0);
@@ -153,6 +158,8 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
     .filter((e) => e.clip.note)
     .map((e) => `<marker><comment>${x(e.clip.note)}</comment><name>${x(clipName(e))}</name><in>${e.start}</in><out>-1</out></marker>`)
     .join("");
+  // One marker per approved sound: from where the sound starts to where it ends, inside the sequence.
+  const sfxMarkers = opts.sfx?.markers === false ? "" : sx.marks.map((m) => `<marker><comment>${x(m.comment)}</comment><name>${x(m.name)}</name><in>${Math.min(m.startF, total - 1)}</in><out>${Math.min(m.endF, total)}</out></marker>`).join("");
   const side = (st: SeqTrack) => (st.part === null ? "" : st.part === 0 ? " L" : " R");
   // Premiere may not show track names from XML, so a marker at 0 lists them (legacy exports keep their bytes).
   const nameMarker = legacy || !seqTracks.length ? "" : `<marker><comment>${x(seqTracks.map((st, i) => `A${i + 1} = ${st.t.name}${side(st)}`).join(", "))}</comment><name>Audio tracks</name><in>0</in><out>-1</out></marker>`;
@@ -172,7 +179,7 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
     `<audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>`,
     ...seqTracks.map((st, t) => `<track${trackAttrs(st)}>${aTrack(t)}<enabled>TRUE</enabled><locked>FALSE</locked><name>${x(st.t.name)}${side(st)}</name><outputchannelindex>${st.part === null ? (t % 2) + 1 : st.part + 1}</outputchannelindex></track>`),
     `</audio></media>`,
-    nameMarker + markers + clipNoteMarkers,
+    nameMarker + markers + clipNoteMarkers + sfxMarkers,
     `</sequence>`,
     `</xmeml>`,
     ``,
