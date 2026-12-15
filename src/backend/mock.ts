@@ -5,6 +5,7 @@
  * exposed on window.__ff for the tests. Same-origin only: it makes no outside requests either.
  */
 import type { AppSettings, Backend, Job, MediaView, TranscribeParams, UpdateInfo } from "./types";
+import { mockSfxBackend } from "../sfxboard/backend";
 
 interface Fixture {
   view: MediaView;
@@ -105,6 +106,7 @@ export function mockBackend(): Backend {
   };
   return {
     kind: "mock",
+    sfx: mockSfxBackend(),
     async appInfo() {
       return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows", ...(g.speech ? { speech: { engineOk: true, accurateOk: true, fastOk: true } } : {}) };
     },

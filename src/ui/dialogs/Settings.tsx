@@ -24,6 +24,7 @@ import {
   useApp,
 } from "../../state/store";
 import { Modal } from "./Modal";
+import { LibrarySettings } from "../sfxboard/LibrarySettings";
 import { FAST_BELOW, resolvedModel, setCalloutSettings, useCalloutSettings } from "../../state/callout";
 import { checkForUpdates, setUpdateSettings, useUpdate, useUpdateSettings } from "../../state/update";
 
@@ -118,7 +119,7 @@ function CalloutTab() {
   );
 }
 
-type Tab = "analysis" | "keys" | "app" | "callout" | "cache" | "updates";
+type Tab = "analysis" | "keys" | "app" | "callout" | "sfx" | "cache" | "updates";
 
 export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial ?? "analysis");
@@ -133,6 +134,7 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
               ["keys", "Keyboard"],
               ["app", "Look, sound & tags"],
               ["callout", "Callout"],
+              ["sfx", "SFX Board"],
               ["cache", "Storage"],
               ["updates", "Updates"],
             ] as [Tab, string][]
@@ -159,6 +161,8 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
             <AppTab />
           ) : tab === "callout" ? (
             <CalloutTab />
+          ) : tab === "sfx" ? (
+            <LibrarySettings />
           ) : tab === "cache" ? (
             <Cache />
           ) : tab === "updates" ? (

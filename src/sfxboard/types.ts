@@ -1,0 +1,187 @@
+/**
+ * SFX Board: comedy sound ideas from Hayden's own sound library for clips he marks Funny (and, later, intro sound
+ * design for Cinematic Open). Nothing here plays, places or exports a sound by itself: every idea is Pending until
+ * Hayden approves it.
+ */
+
+/** Sound categories, from the LGH Sound Design Guide. */
+export type Category = "comedy" | "fail" | "reaction" | "impact" | "stop" | "transition" | "suspense" | "ambience" | "uncategorised";
+export const CATEGORIES: Category[] = ["comedy", "fail", "reaction", "impact", "stop", "transition", "suspense", "ambience", "uncategorised"];
+export const CATEGORY_NAME: Record<Category, string> = {
+  comedy: "Comedy accent",
+  fail: "Fail / letdown",
+  reaction: "Reaction",
+  impact: "Impact / emphasis",
+  stop: "Stop / pause",
+  transition: "Transition",
+  suspense: "Suspense",
+  ambience: "Cinematic ambience",
+  uncategorised: "Uncategorised",
+};
+/** Categories SFX Board may offer for a funny clip. */
+export const FUNNY_CATEGORIES: Category[] = ["comedy", "fail", "reaction", "impact", "stop"];
+
+export type Mood = "comedy" | "neutral" | "serious";
+export const MOOD_OF: Record<Category, Mood> = {
+  comedy: "comedy",
+  fail: "comedy",
+  reaction: "comedy",
+  stop: "comedy",
+  impact: "neutral",
+  transition: "neutral",
+  uncategorised: "neutral",
+  suspense: "serious",
+  ambience: "serious",
+};
+
+/** Sounds longer than this are treated as ambience / long beds unless Hayden re-tags them. */
+export const LONG_SOUND_MS = 8000;
+
+/** What the scan measured about one file (src-tauri/src/sfxboard/scan.rs). Never changes the file. */
+export interface SoundFacts {
+  id: string;
+  /** SHA-256 of the first 1 MB + the size: finds duplicates and relinks moved files. */
+  hash: string;
+  path: string;
+  folderId: string;
+  /** File name without the extension. */
+  name: string;
+  /** Folder names between the library folder and the file (help auto-tagging). */
+  subdirs: string[];
+  durMs: number;
+  /** Integrated loudness (LUFS); short sounds fall back to their loudest 400 ms. */
+  lufs: number;
+  truePeakDb: number;
+  /** From the start of the file to 3 dB under its peak. */
+  attackMs: number;
+  /** Where the sound starts (first sample within 40 dB of the peak), for skipping silence at the head. */
+  headMs: number;
+  /** 200 peak values, 0–1, for the waveform thumbnail. */
+  peaks: number[];
+  offline: boolean;
+  /** Other places the same file (same hash) was found. */
+  also?: string[];
+}
+
+/** Hayden's own edits to a sound (kept by content hash, so a rescan or a move never loses them). */
+export interface SoundEdit {
+  category?: Category;
+  tags?: string[];
+  mood?: Mood;
+  favourite?: boolean;
+  neverSuggest?: boolean;
+  licence?: string;
+}
+
+export interface LibraryFolder {
+  id: string;
+  path: string;
+  recursive: boolean;
+  licence: string;
+  scannedAt: number | null;
+  count: number;
+  offline: boolean;
+  unreadable: { path: string; reason: string }[];
+}
+
+export interface LibraryState {
+  folders: LibraryFolder[];
+  sounds: SoundFacts[];
+  edits: Record<string, SoundEdit>;
+  scan: { done: number; total: number; etaS: number | null; folder: string } | null;
+}
+
+/** A sound as the rest of the app sees it: the facts plus the auto-tags, overridden by Hayden's edits. */
+export interface Sound extends SoundFacts {
+  category: Category;
+  tags: string[];
+  family: string;
+  mood: Mood;
+  licence: string;
+  favourite: boolean;
+  neverSuggest: boolean;
+  tagSource: "auto" | "hayden";
+}
+
+// ------------------------------------------------------------------ cues (stored in the project)
+
+export type MomentType = "reaction" | "pause" | "sudden" | "fail" | "marker" | "fallback" | "manual" | "intro";
+export type CueStatus = "pending" | "approved" | "rejected" | "clean";
+export type RejectReason = "vibe" | "much" | "timing" | "sound";
+export const REJECT_REASON: Record<RejectReason, string> = { vibe: "Wrong vibe", much: "Too much", timing: "Bad timing", sound: "Don't like this sound" };
+
+/**
+ * A decision on a sound idea. Anchored to the recording's own frames (`mediaKey` + `srcF`), so trims, moves and
+ * ripple deletes keep it on the same moment; when no kept clip covers that frame any more it is Orphaned (hidden,
+ * never exported). "clean" = "Leave it clean": Hayden decided this clip gets no sound.
+ */
+export interface SfxCue {
+  id: string;
+  /** The clip it was decided on (for the panel; the anchor is the source frame). */
+  clipId: string;
+  mediaKey: string;
+  /** Source frame at the recording's own rate. */
+  srcF: number;
+  momentType: MomentType;
+  soundId: string | null;
+  soundHash: string | null;
+  soundPath: string | null;
+  soundName: string | null;
+  category: Category | null;
+  gainDb: number;
+  /** Where in the sound file playback starts (skips silence at its head). */
+  soundStartMs: number;
+  durMs: number;
+  status: CueStatus;
+  reason?: RejectReason;
+  /** Approved on a protected clip after Hayden allowed it. */
+  override?: boolean;
+  source: "suggested" | "manual";
+  /** The evidence line shown when it was suggested (goes into the cue sheet). */
+  evidence: string;
+  licence: string;
+  createdAt: number;
+  decidedAt: number | null;
+}
+
+/** Per-project SFX Board data (project format 5). */
+export interface SfxProject {
+  cues: SfxCue[];
+  /** Tag ids that never get comedy sounds (default: Cinematic, Emotional). */
+  protectedTags: number[];
+  /** Tag id that triggers suggestions (default: the tag named Funny). */
+  funnyTag: number;
+  /** Clip ids where Hayden allowed comedy sounds despite a protected tag. */
+  overrides: string[];
+  /** Export dialog choices, remembered per project. */
+  exportTrack: boolean;
+  exportIdeas: boolean;
+}
+
+/** App-wide SFX Board preferences (settings.json → sfxBoard). */
+export interface SfxPrefs {
+  /** Don't re-suggest a sound used within this much sequence time. */
+  repeatWindowMs: number;
+  /** …or more than this many times in the video. */
+  maxUses: number;
+  /** Heavy penalty for the same family within this window. */
+  familyWindowMs: number;
+  /** Ask before approving more than one comedy sound in this window. */
+  densityWindowMs: number;
+  /** Swipe review: pick sounds at the end of the deck, or right away under the card. */
+  swipeMode: "end" | "now";
+  /** Play approved sounds while the timeline plays. */
+  hearApproved: boolean;
+  /** Words that hint at a funny moment (lower case). */
+  triggerWords: string[];
+}
+
+export const DEFAULT_PREFS: SfxPrefs = {
+  repeatWindowMs: 180_000,
+  maxUses: 2,
+  familyWindowMs: 90_000,
+  densityWindowMs: 20_000,
+  swipeMode: "end",
+  hearApproved: true,
+  triggerWords: ["bruh", "no way", "what", "oh no", "bro", "nah", "how", "why"],
+};

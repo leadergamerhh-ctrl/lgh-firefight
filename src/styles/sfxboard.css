@@ -1,0 +1,170 @@
+/* SFX Board: Settings library, the panel, cue sheet. Eclipse tokens only (gold is the single accent). */
+
+.sfx-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.sfx-empty {
+  border: 1px dashed var(--hairline-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sfx-empty p {
+  margin: 0;
+}
+.sfx-folders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sfx-folder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--panel-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+.sfx-folder.offline {
+  border-color: var(--danger);
+}
+.sfx-folder-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sfx-folder .path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sfx-folder .link,
+.sfx-panel .link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--gold);
+  cursor: pointer;
+  font: inherit;
+}
+.sfx-folder .link:hover,
+.sfx-panel .link:hover {
+  color: var(--gold-hover);
+  text-decoration: underline;
+}
+.sfx-unreadable {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: 12px;
+}
+.setting.check.tight {
+  margin: 0;
+}
+.sfx-scan {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.sfx-scan .bar {
+  flex: 1;
+  height: 4px;
+  background: var(--hairline);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.sfx-scan .bar .fill {
+  height: 100%;
+  background: var(--gold);
+  transition: width var(--dur-base) var(--ease-out);
+}
+.sfx-rules .num {
+  width: 72px;
+}
+.sfx-rules .col-setting {
+  flex-direction: column;
+  align-items: stretch;
+}
+.sfx-library {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sfx-filter .input:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-table-wrap {
+  overflow: auto;
+  max-height: 360px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+.sfx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.sfx-table th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--hairline);
+  z-index: 1;
+}
+.sfx-table td {
+  padding: 4px var(--space-2);
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: middle;
+}
+.sfx-table tr:hover td {
+  background: var(--surface-hover);
+}
+.sfx-table tr.offline td {
+  opacity: 0.5;
+}
+.sfx-table .name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sfx-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.sfx-table .input.small {
+  width: 100%;
+  min-width: 90px;
+}
+.sfx-table .auto-tag {
+  font-size: 10px;
+}
+.sfx-wave path {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+}
+tr:hover .sfx-wave path,
+.sfx-idea.on .sfx-wave path {
+  stroke: var(--gold);
+}
+.btn.icon.fav {
+  color: var(--text-faint);
+}
+.btn.icon.fav.on {
+  color: var(--gold);
+}

@@ -1,7 +1,8 @@
 //! The loopback media server the viewer plays from: 127.0.0.1 only, a random port, a random token in every URL,
-//! HTTP Range support (seeking), GET/HEAD only. Two routes:
+//! HTTP Range support (seeking), GET/HEAD only. Three routes:
 //!   /{token}/c/{key}/{file}  a file from that recording's cache folder
 //!   /{token}/s/{key}         the original recording itself, opened read-only (for direct playback of H.264 MP4)
+//!   /{token}/x/{id}          an SFX Board library sound, by id, opened read-only
 use crate::media::cache;
 use axum::body::Body;
 use axum::extract::{Path as AxPath, State};
@@ -62,6 +63,7 @@ fn router(token: String) -> Router {
     Router::new()
         .route("/{token}/c/{key}/{file}", get(cache_file).head(cache_file).options(preflight))
         .route("/{token}/s/{key}", get(source_file).head(source_file).options(preflight))
+        .route("/{token}/x/{id}", get(sound_file).head(sound_file).options(preflight))
         .fallback(|| async { StatusCode::NOT_FOUND })
         .with_state(S { token: Arc::new(token) })
 }
@@ -115,10 +117,27 @@ async fn source_file(State(s): State<S>, AxPath((token, key)): AxPath<(String, S
     serve(e.path, method, &h).await
 }
 
+/// A sound from SFX Board's library, by id: only files the library indexed (in folders Hayden chose), read-only.
+async fn sound_file(State(s): State<S>, AxPath((token, id)): AxPath<(String, String)>, method: Method, h: HeaderMap) -> Response {
+    if token != *s.token {
+        return status(StatusCode::FORBIDDEN);
+    }
+    if !safe_name(&id) {
+        return status(StatusCode::BAD_REQUEST);
+    }
+    let Some(p) = crate::sfxboard::path_of(&id) else { return status(StatusCode::NOT_FOUND) };
+    serve(p, method, &h).await
+}
+
 fn mime(p: &std::path::Path) -> &'static str {
     match p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
         Some("mp4") | Some("m4v") | Some("mov") => "video/mp4",
         Some("m4a") => "audio/mp4",
+        Some("wav") => "audio/wav",
+        Some("mp3") => "audio/mpeg",
+        Some("ogg") => "audio/ogg",
+        Some("flac") => "audio/flac",
+        Some("aif") | Some("aiff") => "audio/aiff",
         Some("mkv") => "video/x-matroska",
         Some("jpg") => "image/jpeg",
         Some("json") => "application/json",

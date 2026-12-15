@@ -40,7 +40,7 @@ export type Dialog =
   | { kind: "auto"; text: string }
   | { kind: "fightCut"; ids: string[]; ripple: boolean; range?: [number, number]; words?: { fights: number; go: () => void } }
   | { kind: "bulk"; bulk: import("../edit/ops").BulkKind; count: number; ms: number }
-  | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" | "callout" }
+  | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" | "callout" | "sfx" }
   | { kind: "export" }
   | { kind: "help" }
   | { kind: "palette" }

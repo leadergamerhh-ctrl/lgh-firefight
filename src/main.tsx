@@ -8,6 +8,7 @@ import "./theme/tokens.css";
 import "./styles/app.css";
 import "./styles/editor.css";
 import "./styles/callout.css";
+import "./styles/sfxboard.css";
 import "./styles/tracks.css";
 import "./theme/components.css";
 import { StrictMode } from "react";
@@ -16,10 +17,11 @@ import { App } from "./ui/App";
 import { useApp } from "./state/store";
 import { usePlay } from "./state/playhead";
 // Callout plugs its hooks into the store when loaded (transcribe after analysis, load finished words).
+import { useSfx } from "./sfxboard/store";
 import { useCallout } from "./state/callout";
 
 // Test hook for the browser UI tests (mock builds only; the desktop app never exposes its state).
-if (import.meta.env.VITE_MOCK) Object.assign(window, { __ffApp: useApp, __ffPlay: usePlay, __ffCallout: useCallout });
+if (import.meta.env.VITE_MOCK) Object.assign(window, { __ffApp: useApp, __ffPlay: usePlay, __ffCallout: useCallout, __ffSfx: useSfx });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

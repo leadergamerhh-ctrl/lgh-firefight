@@ -120,6 +120,8 @@ export interface AppSettings {
   introSeen?: boolean;
   swipeHints?: boolean;
   callout?: Partial<CalloutSettings>;
+  /** Settings → SFX Board (suggestion rules). The library and the learned taste have their own files. */
+  sfxBoard?: Partial<import("../sfxboard/types").SfxPrefs>;
   /** Settings → Updates. */
   updates?: Partial<UpdateSettings>;
 }
@@ -181,6 +183,8 @@ export interface TranscribeParams {
 
 export interface Backend {
   readonly kind: "tauri" | "mock" | "browser";
+  /** SFX Board's sound library; null where there are no sound folders to read (the browser edition). */
+  readonly sfx: import("../sfxboard/backend").SfxBackend | null;
   appInfo(): Promise<AppInfo>;
   importMedia(paths: string[]): Promise<{ media: MediaView[]; failed: { path: string; message: string }[]; skipped: string[] }>;
   mediaViews(keys: string[]): Promise<(MediaView | null)[]>;

@@ -5,6 +5,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AppInfo, Backend, UpdateProgress } from "./types";
+import type { SfxBackend } from "../sfxboard/backend";
+import type { LibraryState } from "../sfxboard/types";
 
 const MEDIA_EXTS = ["mkv", "mp4", "mov", "m4v", "flv", "ts", "webm", "avi"];
 export const AUDIO_EXTS = ["wav", "mp3", "m4a", "aac", "flac", "ogg"];
@@ -18,6 +20,7 @@ export function tauriBackend(): Backend {
   const first = { info: ready as Promise<AppInfo> | null };
   return {
     kind: "tauri",
+    sfx: tauriSfx(() => base),
     async appInfo() {
       // The first call returns the start-up info (including the crash flag); later calls ask again.
       if (first.info) {
@@ -116,5 +119,30 @@ export function tauriBackend(): Backend {
         un?.();
       };
     },
+  };
+}
+
+/** SFX Board through Rust: the library is read-only on disk; sounds play from the local media server by id. */
+function tauriSfx(base: () => string): SfxBackend {
+  return {
+    library: () => invoke<LibraryState>("sfx_library"),
+    addFolder: (path, recursive, licence) => invoke("sfx_add_folder", { path, recursive, licence }),
+    updateFolder: (id, patch) => invoke("sfx_update_folder", { id, recursive: patch.recursive ?? null, licence: patch.licence ?? null }),
+    removeFolder: (id) => invoke("sfx_remove_folder", { id }),
+    rescan: (id) => invoke("sfx_rescan", { id: id ?? null }),
+    cancelScan: () => invoke("sfx_cancel_scan"),
+    edit: (hashes, patch) => invoke("sfx_edit", { hashes, patch }),
+    onLibrary(cb) {
+      let un: (() => void) | null = null;
+      let dead = false;
+      void listen<LibraryState>("sfx-library", (e) => cb(e.payload)).then((u) => (dead ? u() : (un = u)));
+      return () => {
+        dead = true;
+        un?.();
+      };
+    },
+    soundUrl: (id) => `${base()}/x/${encodeURIComponent(id)}`,
+    tasteGet: () => invoke("sfx_taste_get"),
+    tasteSet: (taste) => invoke("sfx_taste_set", { taste }),
   };
 }

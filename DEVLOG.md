@@ -332,6 +332,27 @@ Each entry gives what changed and why.
     the real-app smoke test accepts a saved `.eclipse` or `.firefight` file, and the token lint finds `src/` on
     Windows (it built the path from a URL, giving `D:\D:\…`). Full scripts/test-all.sh: 13 passed, 0 failed.
 
+40. **SFX Board + Cinematic Open (branch `sfx-cinematic`; progress in docs/SFX_BOARD_PROGRESS.md and
+    docs/CINEMATIC_OPEN_PROGRESS.md).** Where the brief's names differ from the code, the code wins:
+    - Keys: Replace is Alt+E, not Alt+R (Alt+R is Callout's restore-words). G / Shift+G and Alt+O were free.
+    - Library scan runs on its own low-priority thread, not the per-recording job queue (that queue is keyed by
+      recording). It waits while a video plays. A 10-second polling watcher stands in for a file-watch crate
+      (nothing new to vet; reads only names, sizes and dates). SHA-256 of the first 1 MB + size identifies a file
+      (sha2 is already a dependency; no xxhash).
+    - Sounds play from the existing local media server through a new read-only route, `/{token}/x/{id}`, which
+      serves only files the library indexed. No new file-writing calls: the library and taste files go through
+      `write_atomic` (the safety audit is unchanged and green).
+    - Pending ideas are computed (deterministic), not stored; only Hayden's decisions go into the project. Cues are
+      anchored to the recording's own frames, so trims, moves, splits and ripple deletes need no bookkeeping.
+    - Transition sounds are never offered for a funny clip (they stay reachable through Replace).
+    M1: sound library. Settings → SFX Board (folders, licence, subfolders, rescan, remove-from-list, the sound table
+    with search, category filter, re-tag, tags, favourite, never suggest, preview, and the suggestion rules).
+    `scripts/make-sfxboard-fixtures.mjs` makes 39 synthetic sounds plus a duplicate, a corrupt file, a text file and
+    a hidden folder. Tests: Rust scan on real FFmpeg-made files (measuring, duplicates, unreadable, subfolders,
+    hidden, moved file keeps id and tags, deleted file drops out, unplugged folder offline and back, sound folder
+    byte-identical throughout), 37-name auto-tag table, Settings e2e. The mock backend has a 14-sound in-memory
+    library of synthesised tones; the browser edition says SFX Board needs the desktop app.
+
 ## Blockers (only Hayden can clear these)
 
 - **Premiere check for every track** (PREMIERE_IMPORT_CHECK.md step 3): import an XML from a 4-track recording and

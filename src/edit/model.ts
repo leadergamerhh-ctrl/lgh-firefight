@@ -208,6 +208,8 @@ export interface Project {
    * exports byte-identically until its table changes (DEVLOG 38). Cleared by any change to the table.
    */
   tracksLegacy?: boolean;
+  /** SFX Board: Hayden's sound decisions and its per-project rules (format 5). Absent: nothing decided yet. */
+  sfx?: import("../sfxboard/types").SfxProject;
 }
 
 export const DEFAULT_TAGS: TagDef[] = [

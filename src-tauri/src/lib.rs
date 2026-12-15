@@ -7,6 +7,7 @@ pub mod media;
 pub mod migrate;
 pub mod paths;
 pub mod project;
+pub mod sfxboard;
 pub mod transcribe;
 pub mod update;
 
@@ -43,6 +44,14 @@ pub fn run() {
             let server = media::server::start()?;
             let open_keys = Arc::new(parking_lot::Mutex::new(Vec::new()));
             commands::start_monitor(queue.clone(), open_keys.clone());
+            {
+                // SFX Board's library: scans wait while a video plays; changes go to the page as "sfx-library".
+                let q = queue.clone();
+                let h = app.handle().clone();
+                sfxboard::init(tools.clone(), Arc::new(move || q.playing.load(std::sync::atomic::Ordering::Relaxed)), Box::new(move |v| {
+                    let _ = h.emit("sfx-library", v);
+                }));
+            }
             app.manage(commands::AppState { tools, queue, server, open_keys, crashed: parking_lot::Mutex::new(crashed) });
             Ok(())
         })
@@ -55,6 +64,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            sfxboard::cmd::sfx_library,
+            sfxboard::cmd::sfx_add_folder,
+            sfxboard::cmd::sfx_update_folder,
+            sfxboard::cmd::sfx_remove_folder,
+            sfxboard::cmd::sfx_rescan,
+            sfxboard::cmd::sfx_cancel_scan,
+            sfxboard::cmd::sfx_edit,
+            sfxboard::cmd::sfx_taste_get,
+            sfxboard::cmd::sfx_taste_set,
             commands::import_media,
             commands::media_views,
             commands::ensure_media,
