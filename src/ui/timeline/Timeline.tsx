@@ -3,6 +3,8 @@ import { useCustom } from "../../settings/store";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms, layout, type Clip, type Placed } from "../../edit/model";
+import { slotOf } from "../../edit/tagKeys";
+import { tagKeyText } from "../../state/keys";
 import * as ops from "../../edit/ops";
 import { usePlay } from "../../state/playhead";
 import { doUndo, edit, fitZoom, openDialog, project, safety, toast, useApp } from "../../state/store";
@@ -688,6 +690,7 @@ function ClipTip({ x, y, clip, ms }: { x: number; y: number; clip: Clip; ms: num
 }
 
 function ClipMenu({ menu, close }: { menu: Menu; close: () => void }) {
+  const km = useApp((s) => s.keymap);
   const p = project();
   const c = ops.findClip(p, menu.clip.id) ?? menu.clip;
   const ids = useApp.getState().sel.length ? useApp.getState().sel : [c.id];
@@ -740,7 +743,7 @@ function ClipMenu({ menu, close }: { menu: Menu; close: () => void }) {
       ) : null}
       <div className="menu-sep" />
       <div className="menu-tags">
-        {p.tags.slice(0, 8).map((t, i) => (
+        {p.tags.slice(0, 8).map((t) => (
           <button
             key={t.id}
             className={`tag-btn ${c.tags.includes(t.id) ? "on" : ""}`}
@@ -748,7 +751,7 @@ function ClipMenu({ menu, close }: { menu: Menu; close: () => void }) {
               toggleTag(t.id, ids);
               close();
             }}
-            title={`${t.name} (${i + 1})`}
+            title={tagKeyText(km, slotOf(p.tags, t.id)) ? `${t.name} (${tagKeyText(km, slotOf(p.tags, t.id))})` : t.name}
           >
             <span className="tag-dot" style={{ background: t.color }} />
             {t.name}

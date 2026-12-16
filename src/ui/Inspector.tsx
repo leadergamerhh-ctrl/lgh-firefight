@@ -12,7 +12,8 @@ import { choosePreset, edit, openDialog, useApp } from "../state/store";
 import { acceptTargets, keepLock, rejectTargets, run, setStar, toggleTag, trimToAction, moveToSafe } from "./commands";
 import { openCallout, useCallout, wordIndex } from "../state/callout";
 import { caption, wordsOfClip } from "../callout/core";
-import { prettyKey } from "../state/keys";
+import { prettyKey, tagKeyText } from "../state/keys";
+import { slotOf } from "../edit/tagKeys";
 import { CalloutPanel } from "./callout/CalloutPanel";
 import { SfxPanel } from "./sfxboard/SfxPanel";
 import { waitingCount } from "../sfxboard/queue";
@@ -104,6 +105,7 @@ function WordsExcerpt({ c }: { c: Clip }) {
 }
 
 function ClipInfo({ p, c }: { p: Project; c: Clip }) {
+  const km = useApp((s) => s.keymap);
   const info = LABEL_INFO[c.label];
   const m = p.media.find((x) => x.key === c.mediaKey);
   const seg = p.segments[c.mediaKey]?.find((s) => s.id === c.segId);
@@ -202,13 +204,16 @@ function ClipInfo({ p, c }: { p: Project; c: Clip }) {
       </div>
       <h3 className="sub">Tags</h3>
       <div className="row wrap">
-        {p.tags.map((t, i) => (
-          <button key={t.id} className={`tag-btn ${c.tags.includes(t.id) ? "on" : ""}`} onClick={() => toggleTag(t.id, [c.id])} title={i < 8 ? `Key ${i + 1}` : undefined}>
-            <span className="tag-dot" style={{ background: t.color }} />
-            {t.name}
-            {i < 8 ? <span className="faint mono"> {i + 1}</span> : null}
-          </button>
-        ))}
+        {p.tags.map((t) => {
+          const k = tagKeyText(km, slotOf(p.tags, t.id));
+          return (
+            <button key={t.id} className={`tag-btn ${c.tags.includes(t.id) ? "on" : ""}`} onClick={() => toggleTag(t.id, [c.id])} title={k ? `Key ${k}` : undefined} data-testid={`clip-tag-${t.id}`}>
+              <span className="tag-dot" style={{ background: t.color }} />
+              {t.name}
+              {k ? <span className="faint mono"> {k}</span> : null}
+            </button>
+          );
+        })}
         <button className="btn small ghost" onClick={() => openDialog({ kind: "settings", tab: "tags" })} title="Edit tags">
           Edit tags…
         </button>

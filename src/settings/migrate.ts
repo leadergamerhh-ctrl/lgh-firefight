@@ -177,7 +177,8 @@ function tags(x: unknown): TagDef[] | null {
     if (!isObj(t) || typeof t.id !== "number" || !Number.isInteger(t.id) || t.id < 1) continue;
     const name = str(t.name, 24);
     if (!name || out.some((o) => o.id === t.id)) continue;
-    out.push({ id: t.id, name, color: isHex(t.color) ? t.color : NEUTRAL });
+    const key = typeof t.key === "number" && Number.isInteger(t.key) && t.key >= 0 && t.key <= 18 ? t.key : undefined;
+    out.push({ id: t.id, name, color: isHex(t.color) ? t.color : NEUTRAL, ...(key === undefined ? {} : { key }) });
   }
   return out.length ? out.slice(0, 99) : null;
 }

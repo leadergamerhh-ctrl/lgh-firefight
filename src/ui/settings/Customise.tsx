@@ -7,6 +7,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { backend } from "../../backend";
 import { LABEL_DEFAULT, LABEL_INFO, LABELS, ROLES, ROLE_NAME, type Label } from "../../core/types";
 import { MAX_TAGS, type TagDef } from "../../edit/model";
+import { setSlot, slotOf, tagForSlot, TAG_SLOTS } from "../../edit/tagKeys";
 import { describeKey } from "../../tracks/layouts";
 import { ROLE_COLOURS, TAG_COLOURS, TRACK_SWATCHES } from "../../theme/palette";
 import { ACCENT_PRESETS, accentWarnings } from "../../theme/accent";
@@ -21,7 +22,7 @@ import { cleanupOpts, detectionPreset, fillerList, safePattern } from "../../set
 import { blankPreset } from "../../settings/exportPresets";
 import { exportSettings, importSettings, readSettingsFile, SECTIONS, SETTINGS_EXT, SettingsFileError, type SectionId, type SettingsFile } from "../../settings/backup";
 import { AUTOSAVE_CHOICES, DEFAULT_CUSTOM, EXTRA_FILES, freeName, newId, SPEEDS, type Custom, type DetectionPreset, type ExportPreset } from "../../settings/schema";
-import { prettyKey } from "../../state/keys";
+import { prettyKey, tagKeyText } from "../../state/keys";
 
 export function SectionHead({ title, blurb, onReset, children }: { title: string; blurb?: ReactNode; onReset?: () => void; children?: ReactNode }) {
   const [sure, setSure] = useState(false);
@@ -296,10 +297,11 @@ export function LookSection() {
 
 // ------------------------------------------------------------------ Tags & labels
 
-const TAG_KEY = (i: number) => (i < 9 ? String(i + 1) : i < 18 ? `⇧${i - 8}` : "");
 
 function TagEditor() {
   const tags = useApp((s) => s.h!.present.tags);
+  const km = useApp((s) => s.keymap);
+  const setKey = (id: number, n: number | null) => edit((p) => ({ ...p, tags: setSlot(p.tags, id, n) }), "Change tag key");
   const set = (id: number, patch: Partial<TagDef>) => edit((p) => ({ ...p, tags: p.tags.map((t) => (t.id === id ? { ...t, ...patch } : t)) }), "Edit tag");
   const move = (i: number, by: -1 | 1) =>
     edit((p) => {
@@ -313,9 +315,26 @@ function TagEditor() {
     <div className="col" style={{ gap: 4 }} data-testid="tag-editor">
       {tags.map((t, i) => (
         <div key={t.id} className="row">
-          <span className="mono faint" style={{ width: 22 }} title={i < 18 ? `Quick key ${TAG_KEY(i)}` : "No quick key (move it into the first 18)"}>
-            {TAG_KEY(i)}
-          </span>
+          <select
+            className="mono"
+            style={{ width: 62 }}
+            value={slotOf(tags, t.id) ?? 0}
+            onChange={(e) => setKey(t.id, Number(e.target.value) || null)}
+            aria-label={`Quick key for ${t.name}`}
+            title="The key that tags the selected clips with this tag"
+            data-testid={`tag-key-${t.id}`}
+          >
+            <option value={0}>none</option>
+            {Array.from({ length: TAG_SLOTS }, (_, k) => k + 1).map((n) => {
+              const who = tagForSlot(tags, n);
+              return (
+                <option key={n} value={n}>
+                  {tagKeyText(km, n) || `(unbound ${n})`}
+                  {who && who.id !== t.id ? ` · ${who.name}` : ""}
+                </option>
+              );
+            })}
+          </select>
           <input type="color" value={t.color} onChange={(e) => set(t.id, { color: e.target.value })} aria-label={`Colour of ${t.name}`} />
           <input type="text" value={t.name} maxLength={24} onChange={(e) => set(t.id, { name: e.target.value })} aria-label={`Name of tag ${i + 1}`} />
           <button className="btn small ghost" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${t.name} up`}>
@@ -362,7 +381,9 @@ function TagEditor() {
           Use these tags for new projects
         </button>
       </div>
-      <p className="hint">Keys 1–9 and Shift+1–9 tag the selected clips with the first 18 tags, in this order (change the keys in Keyboard).</p>
+      <p className="hint">
+        Pick any tag&apos;s quick key; picking a key another tag has swaps the two. Tags you haven&apos;t given a key take 1–9 and Shift+1–9 in list order. Change the keys themselves in Keyboard.
+      </p>
     </div>
   );
 }

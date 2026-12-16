@@ -24,6 +24,7 @@ import { waitingCount } from "../sfxboard/queue";
 import { pickSoundsNow } from "../sfxboard/jump";
 import { SwipeSfxTray } from "../ui/sfxboard/SwipeSfxTray";
 import { useSfxPrefs } from "../sfxboard/store";
+import { tagForSlot } from "../edit/tagKeys";
 
 const RATES = [1, 1.5, 2];
 const SKIP_KEY = "ff-swipe-skip";
@@ -233,7 +234,7 @@ export function SwipeReview() {
       else if (e.key === "Enter" && current) doSwipe(suggestedDir(current));
       else if ((e.key === "t" || e.key === "T") && current) sideEdit(() => trimToAction([current.id]));
       else if (/^[1-8]$/.test(e.key) && current) {
-        const t = project().tags[Number(e.key) - 1];
+        const t = tagForSlot(project().tags, Number(e.key));
         if (t) sideEdit(() => toggleTag(t.id, [current.id]));
       } else handled = false;
       if (handled) {

@@ -186,4 +186,7 @@ export function mergeKeymap(saved?: Record<string, string[]>): Keymap {
   return km;
 }
 
+/** The key that quick tag slot n (1–18) is on right now, as shown on screen ("" when unbound). */
+export const tagKeyText = (km: Keymap, n: number | null) => (n === null ? "" : prettyKey(km[`tag${n}` as Action]?.[0] ?? "").replace("Shift+", "⇧"));
+
 export const prettyKey = (k: string) => k.replace("ArrowLeft", "←").replace("ArrowRight", "→").replace("ArrowUp", "↑").replace("ArrowDown", "↓").replace("Delete", "Del").replace("Backspace", "⌫").replace("Escape", "Esc");

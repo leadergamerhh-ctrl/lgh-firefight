@@ -53,7 +53,8 @@ describe("Make it yours: the settings schema", () => {
       templates: [{ id: "t1", name: "Music + SFX", tracks: [{ kind: "free", name: "Music", colour: "#4ade80", syncLock: true, volumeDb: -6 }] }],
       exports: [{ id: "e1", name: "Phone", pattern: "{project}_{date}", folder: "C:\\Exports", files: { xml: true, edl: false, csv: true, srt: true, txt: false, mp4: true }, stereo: "mono", skipEmpty: true, off: ["Party"], height: 480 }],
       defaultExport: "e1",
-      defaults: { autosaveSec: 15, backups: 40, targetMin: 8, tags: [{ id: 1, name: "Hype", color: "#ff0000" }] },
+      // 2.3: a tag's chosen quick key travels with the default tags.
+      defaults: { autosaveSec: 15, backups: 40, targetMin: 8, tags: [{ id: 1, name: "Hype", color: "#ff0000" }, { id: 2, name: "Clutch", color: "#00ff00", key: 4 }] },
     });
     const back = customOf(JSON.parse(JSON.stringify(c)));
     expect(back.look).toEqual(c.look);
@@ -69,6 +70,9 @@ describe("Make it yours: the settings schema", () => {
     expect(back.cleanup[0]!.opts.pauseMs).toBe(600);
     expect(back.cleanup[0]!.opts.extra).toEqual(["bruh"]);
     expect(back.detection[0]!.s.mergeMs).toBe(15000);
+    // A damaged quick key is dropped (the tag then follows its place in the list); the tag itself is kept.
+    const bad = customOf({ defaults: { tags: [{ id: 1, name: "Hype", color: "#ff0000", key: 99 }, { id: 2, name: "X", color: "#ff0000", key: "1" }] } });
+    expect(bad.defaults.tags).toEqual([{ id: 1, name: "Hype", color: "#ff0000" }, { id: 2, name: "X", color: "#ff0000" }]);
   });
 
   it("built-in workspaces always exist and keep their names; a dangling template or export id is dropped", () => {

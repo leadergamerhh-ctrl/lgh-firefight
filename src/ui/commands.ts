@@ -8,6 +8,7 @@ import { exportWithPreset } from "../settings/exportPresets";
 import { switchWorkspace } from "../settings/workspaces";
 import { hms, layout, ms2f, f2ms, type Clip, type Placed, type Project } from "../edit/model";
 import * as ops from "../edit/ops";
+import { tagForSlot } from "../edit/tagKeys";
 import type { Action } from "../state/keys";
 import { usePlay } from "../state/playhead";
 import { doRedo, doUndo, edit, fitZoom, mediaOf, nearestSafe, openDialog, project, safety, save, toast, useApp, importDialog, newProjectAction, openProjectDialog } from "../state/store";
@@ -470,8 +471,7 @@ export function run(a: Action) {
     case "tag16":
     case "tag17":
     case "tag18": {
-      const n = Number(a.slice(3));
-      const t = s.h.present.tags[n - 1];
+      const t = tagForSlot(s.h.present.tags, Number(a.slice(3)));
       if (t) toggleTag(t.id);
       return;
     }

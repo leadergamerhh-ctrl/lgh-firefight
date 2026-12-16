@@ -97,6 +97,9 @@ export interface TagDef {
   id: number;
   name: string;
   color: string;
+  /** Its quick key, chosen by Hayden: 1–18 (tag key 1–9, then Shift+1–9), 0 for none. Absent: follows the
+   *  tag's place in the list (the first 18 tags get keys 1–18, unless another tag chose that key). */
+  key?: number;
 }
 
 export interface Bin {

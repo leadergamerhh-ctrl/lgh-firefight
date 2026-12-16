@@ -159,3 +159,25 @@ test("Backup & move: export every setting, bring back just one section", async (
   // Labels weren't ticked: the rename stays.
   expect(await page.evaluate(() => (window as unknown as Mock).__ff.settings.custom)).toMatchObject({ labels: { TALK: { name: "CHAT" } } });
 });
+
+test("2.3: any tag can have any quick key; picking a taken key swaps the two", async ({ page }) => {
+  await openSession(page);
+  const dlg = await openSettings(page, "tags");
+  // Emotional (no key in 2.2) takes key 1 from ★ Select, which gets Emotional's old key 9.
+  await dlg.getByTestId("tag-key-9").selectOption("1");
+  await expect(dlg.getByTestId("tag-key-9")).toHaveValue("1");
+  await expect(dlg.getByTestId("tag-key-1")).toHaveValue("9");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
+
+  await selectClip(page, "FIGHT");
+  const tagsOfSel = () => state<number[]>(page, "clips.find(c => c.id === s.sel[0]).tags.slice().sort((a, b) => a - b)");
+  const before = await tagsOfSel();
+  await page.keyboard.press("1");
+  await expect.poll(tagsOfSel).toEqual([...before, 9].sort((a, b) => a - b));
+  await expect(page.getByTestId("clip-tag-9")).toContainText("1");
+  await page.keyboard.press("9");
+  await expect.poll(tagsOfSel).toEqual([...new Set([...before, 1, 9])].sort((a, b) => a - b));
+  // The choice is saved in the project (each project keeps its own tags and keys).
+  expect(await state<number | undefined>(page, "p.tags.find(t => t.id === 9).key")).toBe(1);
+});
