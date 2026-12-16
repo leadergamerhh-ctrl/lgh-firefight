@@ -61,14 +61,19 @@ export type SwipeResult = { kind: "done"; p: Project; what: string } | { kind: "
 
 /**
  * Applies one swipe. `fightArmedAt` is when the last ← bounced off this same fight (or null); `now` is the clock.
+ * `upTag` (Settings → Swipe review): ↑ keeps the clip and adds that tag instead of starring it.
  */
-export function swipe(p: Project, id: string, dir: Dir, fightArmedAt: number | null, now: number): SwipeResult {
+export function swipe(p: Project, id: string, dir: Dir, fightArmedAt: number | null, now: number, upTag?: number): SwipeResult {
   const c = ops.findClip(p, id);
   if (!c) return { kind: "missing" };
   switch (dir) {
     case "right":
       return { kind: "done", p: ops.patchClips(p, [id], { locked: true, rejected: false, later: false }, "Swipe: kept a clip"), what: "Kept" };
     case "up":
+      if (upTag !== undefined && p.tags.some((t) => t.id === upTag)) {
+        const tags = c.tags.includes(upTag) ? c.tags : [...c.tags, upTag];
+        return { kind: "done", p: ops.patchClips(p, [id], { tags, locked: true, rejected: false, later: false }, "Swipe: tagged a clip"), what: "Tagged" };
+      }
       return { kind: "done", p: ops.patchClips(p, [id], { starred: true, locked: true, rejected: false, later: false }, "Swipe: starred a clip"), what: "Starred" };
     case "down":
       return { kind: "done", p: ops.patchClips(p, [id], { later: true }, "Swipe: marked a clip for later"), what: "Later" };

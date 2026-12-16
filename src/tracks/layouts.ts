@@ -31,7 +31,10 @@ export function guessLayout(tracks: TrackDesc[], s: Pick<AppSettings, "layouts" 
 
 /** Saves (or replaces) a named layout for these tracks. */
 export function saveLayout(s: Pick<AppSettings, "obsLayouts">, tracks: TrackDesc[], l: Omit<ObsLayout, "savedAt">, now = Date.now()): Record<string, ObsLayout> {
-  return { ...(s.obsLayouts ?? {}), [layoutKey(tracks)]: { ...l, name: l.name.trim() || `${tracks.length}-track layout`, savedAt: now } };
+  const key = layoutKey(tracks);
+  // A detection preset chosen for this layout in Settings stays with it when the layout is saved again.
+  const keep = s.obsLayouts?.[key]?.detection;
+  return { ...(s.obsLayouts ?? {}), [key]: { ...(keep ? { detection: keep } : {}), ...l, name: l.name.trim() || `${tracks.length}-track layout`, savedAt: now } };
 }
 
 /** Plain English for a layout key: "4 tracks: Mix, Mic, Game, Party" or "4 tracks without names". */

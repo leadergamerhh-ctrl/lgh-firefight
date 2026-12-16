@@ -8,6 +8,14 @@ describe("keymap", () => {
     const km = defaultKeymap();
     for (const ks of Object.values(km)) for (const k of ks) expect(conflicts(km, k).length, k).toBe(1);
   });
+  it("has 18 quick tags (1–9, Shift+1–9), workspaces on Alt+1–9 and Export with preset on Ctrl+Shift+E", () => {
+    const km = defaultKeymap();
+    expect(matchAction(km, comboOf(ev("9", {}, "Digit9")))).toBe("tag9");
+    expect(matchAction(km, comboOf(ev("!", { shiftKey: true }, "Digit1")))).toBe("tag10");
+    expect(matchAction(km, comboOf(ev("(", { shiftKey: true }, "Digit9")))).toBe("tag18");
+    expect(matchAction(km, comboOf(ev("¡", { altKey: true }, "Digit1")))).toBe("ws1");
+    expect(matchAction(km, comboOf(ev("E", { ctrlKey: true, shiftKey: true }, "KeyE")))).toBe("exportPreset");
+  });
   it("matches the Premiere-style keys", () => {
     const km = defaultKeymap();
     expect(matchAction(km, comboOf(ev(" ")))).toBe("play");

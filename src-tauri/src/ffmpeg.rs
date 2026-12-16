@@ -118,9 +118,10 @@ impl Tools {
         command(&self.ffmpeg).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
     }
 
-    /// Decoder hardware acceleration flags: D3D11VA on Windows (AMD Radeon), none elsewhere.
+    /// Decoder hardware acceleration flags: D3D11VA on Windows (AMD Radeon), none elsewhere. Once the graphics chip
+    /// has refused to decode (no device, a driver problem), the rest of the session decodes on the processor.
     pub fn hwaccel(&self) -> &'static [&'static str] {
-        if cfg!(windows) {
+        if cfg!(windows) && !HW_OFF.load(Ordering::Relaxed) {
             &["-hwaccel", "d3d11va"]
         } else {
             &[]
@@ -148,8 +149,50 @@ pub enum RunError {
     Failed(String),
 }
 
+/// Set when hardware decoding failed once: later runs leave `-hwaccel` out.
+static HW_OFF: AtomicBool = AtomicBool::new(false);
+
+/// True when FFmpeg's error is about the hardware decoder itself (no device, setup failed), not the media.
+pub fn hw_decode_failed(err: &str) -> bool {
+    let e = err.to_ascii_lowercase();
+    ["device creation failed", "hardware device setup failed", "no device available for decoder", "failed setup for format d3d11", "hwaccel initialisation returned error"]
+        .iter()
+        .any(|k| e.contains(k))
+}
+
+/// The same arguments without the `-hwaccel …` / `-hwaccel_output_format …` pairs (decode on the processor).
+pub fn without_hwaccel(args: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(args.len());
+    let mut skip = false;
+    for a in args {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if a == "-hwaccel" || a == "-hwaccel_output_format" || a == "-hwaccel_device" {
+            skip = true;
+            continue;
+        }
+        out.push(a.clone());
+    }
+    out
+}
+
 /// Runs FFmpeg with `-progress pipe:1`, reporting the processed time (ms) as it goes. Kills it when cancelled.
+/// If hardware decoding is asked for and the graphics chip can't do it, runs once more decoding on the processor
+/// (same output, slower) and remembers that for the rest of the session.
 pub fn run_with_progress(tools: &Tools, args: &[String], cancel: &Cancel, mut on_ms: impl FnMut(f64)) -> Result<(), RunError> {
+    match run_once(tools, args, cancel, &mut on_ms) {
+        Err(RunError::Failed(e)) if args.iter().any(|a| a == "-hwaccel") && hw_decode_failed(&e) => {
+            HW_OFF.store(true, Ordering::Relaxed);
+            eprintln!("hardware decoding failed, decoding on the processor from now on: {}", e.lines().next().unwrap_or(""));
+            run_once(tools, &without_hwaccel(args), cancel, &mut on_ms)
+        }
+        r => r,
+    }
+}
+
+fn run_once(tools: &Tools, args: &[String], cancel: &Cancel, on_ms: &mut dyn FnMut(f64)) -> Result<(), RunError> {
     let mut c = command(&tools.ffmpeg);
     c.args(["-hide_banner", "-nostats", "-loglevel", "error", "-progress", "pipe:1"]).args(args);
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -192,6 +235,17 @@ pub fn run_with_progress(tools: &Tools, args: &[String], cancel: &Cancel, mut on
 
 #[cfg(test)]
 mod tests {
+    use super::{hw_decode_failed, without_hwaccel};
+
+    #[test]
+    fn a_missing_graphics_chip_means_decode_on_the_processor() {
+        let err = "Device creation failed: -1313558101.\n[dec:h264] No device available for decoder: device type d3d11va needed for codec h264.";
+        assert!(hw_decode_failed(err));
+        assert!(!hw_decode_failed("Invalid data found when processing input"));
+        let a: Vec<String> = ["-y", "-hwaccel", "d3d11va", "-i", "in.mp4", "out.mp4"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(without_hwaccel(&a), ["-y", "-i", "in.mp4", "out.mp4"]);
+    }
+
     #[cfg(target_os = "linux")]
     mod ends_with_app {
         use std::process::Command;

@@ -2,6 +2,9 @@
  * Swipe review (§6.7): one clip at a time, full screen. → keep, ← cut, ↑ star, ↓ later — by keys, mouse/touch drag,
  * trackpad swipe or gamepad. Every swipe is exactly one undo step (Backspace / Ctrl+Z). Fights bounce back once.
  */
+import { custom, useCustom } from "../settings/store";
+import { orderDeck } from "../settings/apply";
+import type { Project } from "../edit/model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LABEL_INFO } from "../core/types";
 import { hms, layout, type Clip } from "../edit/model";
@@ -39,12 +42,25 @@ interface Ghost {
   at: number;
 }
 
+/** The deck in the order chosen in Settings → Swipe review (timeline, longest first, shortest first). */
+function ordered(p: Project, ids: string[]): string[] {
+  const o = custom().swipe.order;
+  if (o === "timeline") return ids;
+  return orderDeck(ids, (id) => {
+    const c = ops.findClip(p, id);
+    return c ? clipMs(p, c) : 0;
+  }, o);
+}
+
 export function SwipeReview() {
   const h = useApp((s) => s.h)!;
   const prefs = useApp((s) => s.prefs);
   const rtAll = useApp((s) => s.media);
   const p = h.present;
-  const [filter, setFilter] = useState<Filter | "callout">(() => (useApp.getState().swipeDeck ? "callout" : "suggested"));
+  const upId = useCustom((s) => (typeof s.c.swipe.up === "number" ? s.c.swipe.up : null));
+  const upTag = upId === null ? null : (p.tags.find((t) => t.id === upId) ?? null);
+  const prefsSw = useCustom((s) => s.c.swipe);
+  const [filter, setFilter] = useState<Filter | "callout">(() => (useApp.getState().swipeDeck ? "callout" : custom().swipe.deck));
   const [skipShort, setSkipShort] = useState(() => {
     try {
       return localStorage.getItem(SKIP_KEY) === "1" || p.settings.skipShortMs > 0;
@@ -53,14 +69,14 @@ export function SwipeReview() {
     }
   });
   // Callout's "Swipe this" hands over a ready deck (the clips under the words being read).
-  const [deck, setDeck] = useState<string[]>(() => useApp.getState().swipeDeck ?? buildDeck(p, "suggested", skipShort ? 2000 : 0));
+  const [deck, setDeck] = useState<string[]>(() => useApp.getState().swipeDeck ?? ordered(p, buildDeck(p, custom().swipe.deck, skipShort ? 2000 : 0)));
   const [index, setIndex] = useState(0);
   const [totals, setTotals] = useState<Totals>(emptyTotals);
   const [drag, setDrag] = useState<DragView | null>(null);
   const [bounce, setBounce] = useState<{ id: string; at: number } | null>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [playing, setPlaying] = useState(true);
-  const [rate, setRate] = useState(1);
+  const [rate, setRate] = useState(() => custom().swipe.speed);
   const [progress, setProgress] = useState(0);
   const undoStack = useRef<UndoEntry[]>([]);
   const pool = useMemo(() => new Pool(), []);
@@ -72,7 +88,7 @@ export function SwipeReview() {
   // Rebuild the deck when the filter changes.
   const rebuild = useCallback(
     (f: Filter, skip: boolean) => {
-      setDeck(buildDeck(project(), f, skip ? 2000 : 0));
+      setDeck(ordered(project(), buildDeck(project(), f, skip ? 2000 : 0)));
       setIndex(0);
       undoStack.current = [];
     },
@@ -141,7 +157,7 @@ export function SwipeReview() {
       if (!current) return;
       const now = performance.now();
       const q = project();
-      const r = swipe(q, current.id, dir, bounce?.id === current.id ? bounce.at : null, now);
+      const r = swipe(q, current.id, dir, bounce?.id === current.id ? bounce.at : null, now, upTag?.id);
       if (r.kind === "missing") return setIndex((i) => i + 1);
       if (r.kind === "bounce") {
         setBounce({ id: current.id, at: now });
@@ -153,7 +169,7 @@ export function SwipeReview() {
       const before = totals;
       edit(() => r.p, `Swipe: ${r.what.toLowerCase()}`);
       undoStack.current.push({ index, totals: before, depth: useApp.getState().h!.past.length });
-      setTotals(addTotal(before, dir, ms));
+      setTotals(addTotal(before, dir === "up" && upTag ? "right" : dir, ms));
       setBounce(null);
       setDrag(null);
       const g: Ghost = { id: ++ghostId.current, dir, snap: snapshot(), clip: current, at: now };
@@ -164,7 +180,7 @@ export function SwipeReview() {
       setPlaying(true);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [current, bounce, totals, index, prefs],
+    [current, bounce, totals, index, prefs, upTag],
   );
 
   const undo = useCallback(() => {
@@ -371,7 +387,7 @@ export function SwipeReview() {
             pickSoundsNow();
           }} />
         ) : (
-          <div className="card-box" ref={cardBox}>
+          <div className={`card-box size-${prefsSw.card}`} ref={cardBox} data-size={prefsSw.card}>
             {clips[1] ? <Card key={`n-${clips[1].id}`} p={p} clip={clips[1]} media={mediaOf(clips[1].mediaKey)} player={players.get(clips[1].id)} role="next" /> : null}
             {current ? (
               <Card
@@ -386,6 +402,7 @@ export function SwipeReview() {
                 playing={playing}
                 progress={progress}
                 rate={rate}
+                upText={upTag ? upTag.name.toUpperCase() : undefined}
                 onPointerDown={onDown}
                 onPointerMove={onMove}
                 onPointerUp={onUp}
@@ -415,7 +432,7 @@ export function SwipeReview() {
             <kbd>→</kbd> keep
           </span>
           <span>
-            <kbd>↑</kbd> star
+            <kbd>↑</kbd> {upTag ? `tag “${upTag.name}”` : "star"}
           </span>
           <span>
             <kbd>↓</kbd> later

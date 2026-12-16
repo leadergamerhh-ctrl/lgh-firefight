@@ -21,7 +21,8 @@ How Firefight was built: the milestones, the decisions, and every place it devia
 | C3 | Callout core: ripple word deletes, Clean up planner, search, captions, SRT/TXT, project format 3 (adds fields only) + property tests | Done |
 | C4 | Callout panel and its hooks into the Inspector, Swipe review, bins, timeline search, export and settings | Done |
 | C5 | Byte-identical exports, Callout UI + perf tests, real-app Callout smoke, helpers end with the app, Windows build fix, docs | Done. CI green on Windows (tests, installer, portable; Callout truth on Windows) and Linux (full suite incl. real-app smoke). SER8 checks below |
-| T1 | Every audio track (add-on part 1 of 2): every OBS track on the timeline and in Premiere, any number; track table, Tracks dialog (Include, target track, names, saved layouts), track headers, old-project banner, own tracks for music/SFX with sync lock, Premiere XML with one track per timeline track | Done in code and tests; the Premiere import of 4+ tracks is a Hayden check. "Make it yours" (§4 customisation) and the remaining items listed in entry 38 are not started |
+| T1 | Every audio track (add-on part 1 of 2): every OBS track on the timeline and in Premiere, any number; track table, Tracks dialog (Include, target track, names, saved layouts), track headers, old-project banner, own tracks for music/SFX with sync lock, Premiere XML with one track per timeline track | Done in code and tests; the Premiere import of 4+ tracks is a Hayden check. "Make it yours" (§4 customisation) is done in 2.2 (entry 41) |
+| K1–K5 | "Make it yours" (tracks add-on §4): Settings search + 16 sections with Reset per section, workspaces (Alt+1…9), accent + contrast warning, label names/colours, 18 quick tags, detection presets (per OBS layout), Clean up presets + filler words, Swipe options, track templates + role colours + default sync lock, export presets (Ctrl+Shift+E), keymap search/import/export, defaults, Backup & move; 2.2.0 | Done in code and tests (unit, Rust, e2e). How it feels on the SER8 is a Hayden check |
 | U1 | Self-updating: signed updates from the public installers repo, update card with What's new, Settings → Updates, 1.1.<build> versions, release job | Done in code and tests (real updater refuses tampered, wrongly signed, unversioned and relabelled builds). Publishing waits on Hayden's three one-time steps (Blockers) |
 
 ## Decisions and deviations from the master prompt
@@ -487,6 +488,53 @@ Each entry gives what changed and why.
     Hayden check. Timings for the first three print as `[perf]` lines in the vitest output. New helper for these
     measurements: `firefight-cli render <params.json>` runs one export render (the same code the app calls) and
     prints where it wrote and how long it took.
+
+41. **"Make it yours" (branch `make-it-yours`, version 2.2.0).** The customisation part of the tracks add-on (§4).
+    Settings were split into searchable sections, each with Reset to default; the choices live in one `custom`
+    block in settings.json, read field by field (`src/settings/migrate.ts`): anything missing or damaged falls back
+    to its default, and nothing is removed from older settings files. Decisions and deviations, in plain English:
+    - Label renames and colours are display-only. Premiere XML, EDL and CSV keep the standard names
+      (`LABEL_DEFAULT`), so with nothing changed exports stay byte-identical (the golden-file tests still pass).
+    - Detection presets apply per project, because analysis settings belong to a project. A preset tied to an OBS
+      layout switches on when recordings with that layout are added, says so in a message, and Undo restores.
+    - Track templates hold Hayden's own tracks (music, SFX, voiceover…). Recording tracks follow the saved OBS
+      layouts and the role colours, which is how they were already set up.
+    - "Auto-analyse on import" off is not offered: the analysis is what makes the clips and playback. Moving the
+      cache folder is not offered either; Storage shows where it is. Film grain was removed by the Eclipse Slash
+      redesign, so Look has no grain switch.
+    - Workspaces store bin width, inspector width, timeline height and the right panel's tab. Panel sizes moved
+      from Editor's local state to a small store (`src/ui/panels.ts`) so a workspace can set them; the saved sizes
+      keep the same localStorage key.
+    - The accent reaches the CSS through the existing --gold variables and the canvas through a live object
+      (`LIVE` in `src/theme/accent.ts`), so the token lint still finds no colours outside src/theme/.
+    - Tags: keys 1–9 and Shift+1–9 (18 quick tags; the 9th key is new). Workspaces Alt+1…9, Export with preset
+      Ctrl+Shift+E. `comboOf` now reads Shift/Alt + digit by its key position, so Shift+1 works on any layout.
+    - Backups kept per project is now a setting (3–100, default 20, as before); Rust clamps it.
+    - Export presets never replace a file: a taken name gets " (2)", " (3)"…. The mock backend's `pathsExist` now
+      also sees files the tests exported, so that rule is tested end to end.
+    - Settings file: `.eclipse-settings` (kind `eclipse-slash-settings`); import shows the sections in the file and
+      brings in only the ticked ones. Shortcuts export as `.eclipse-keys`, detection presets as `.eclipse-preset`.
+    Spec-mandated test change: the packaging test's expected version moved from 2.1.0 to 2.2.0 (and CI's 2.1.<n> to
+    2.2.<n>); nothing else in it changed. New tests: `src/settings/settings.test.ts` (schema, damaged input, round
+    trip property, backup export/import with section choice and a tampered file, accent warnings, templates, export
+    names, deck order, search, sync lock default), swipe ↑-with-a-tag, the new keys, a Rust test for the backup
+    count limits, and `tests/e2e/customise.spec.ts` (search, accent + warning + reset, renamed labels with unchanged
+    CSV, workspaces, export presets + Ctrl+Shift+E + no overwrite, keyboard search, a detection preset switching on
+    for its OBS layout, Backup & move importing one section).
+    CI fixes found by the 2.1 run on main (run 23 failed, so 2.1 was never published): (1) GitHub's Windows
+    runners have no graphics chip, so Cinematic Open's renders, which ask FFmpeg to decode with D3D11VA, failed
+    with "Device creation failed". Shot finder and analysis already retried on the processor; the renders didn't.
+    Now `run_with_progress` retries any FFmpeg run once without `-hwaccel` when the error is about the hardware
+    decoder, and the session decodes on the processor from then on (same output, slower). Unit-tested; the
+    Windows CI run exercises it for real. This also protects Hayden if a graphics driver update breaks D3D11VA.
+    (2) A test helper drew a 0-pixel-wide bar on the first frame (`w='t*600'`); Windows FFmpeg refuses that, Linux
+    accepted it. It now starts 4 px wide (`4+t*600`); the assertions are unchanged. (3) The Linux job's
+    60-minute limit cut the full suite off in the real-app smoke; raised to 120 minutes like the Windows job.
+    (4) The Cinematic Open UI test failed once locally: it took its "main edit never changes" snapshot as soon as
+    the job list was empty, but labelling runs in a worker after the jobs end, so the last recording's clips were
+    rebuilt after the snapshot. The test now waits until the edit holds still for 1.5 s; what it checks is
+    unchanged. (5) The real-app smoke failed once locally with jobs "waiting": this container's disk was 99 % full,
+    and the app holds jobs back when space is low (as designed). Old build output was cleared and it passed.
 
 ## Blockers (only Hayden can clear these)
 

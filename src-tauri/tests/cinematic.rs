@@ -239,7 +239,7 @@ fn animated_card_frames_become_a_mov_with_alpha_and_the_frames_are_cleared() {
     let src = dir.path().join("src");
     std::fs::create_dir_all(&src).unwrap();
     let o = command(&tools.ffmpeg)
-        .args(["-v", "error", "-f", "lavfi", "-i", "color=c=black@0.0:s=320x180:r=30:d=0.5,format=rgba,drawbox=x=0:y=80:w='t*600':h=20:color=white@1:t=fill:replace=1"])
+        .args(["-v", "error", "-f", "lavfi", "-i", "color=c=black@0.0:s=320x180:r=30:d=0.5,format=rgba,drawbox=x=0:y=80:w='4+t*600':h=20:color=white@1:t=fill:replace=1"])
         .arg(src.join("f_%05d.png"))
         .output()
         .unwrap();

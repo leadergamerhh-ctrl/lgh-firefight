@@ -39,6 +39,22 @@ describe("swipe deck", () => {
     expect(d.kind === "done" && findClip(d.p, id)).toMatchObject({ later: true });
   });
 
+  it("↑ can add a tag instead of a star (Settings → Swipe review); an unknown tag falls back to the star", () => {
+    const p = session();
+    const id = allClips(p)[2]!.id;
+    const tag = p.tags[1]!.id;
+    const u = swipe(p, id, "up", null, 0, tag);
+    expect(u.kind === "done" && u.what).toBe("Tagged");
+    const c = u.kind === "done" ? findClip(u.p, id)! : null;
+    expect(c).toMatchObject({ locked: true, later: false });
+    expect(c!.tags).toEqual([tag]);
+    expect(c!.starred).toBeFalsy();
+    const again = u.kind === "done" ? swipe(u.p, id, "up", null, 0, tag) : null;
+    expect(again?.kind === "done" && findClip(again.p, id)!.tags).toEqual([tag]);
+    const gone = swipe(p, id, "up", null, 0, 9999);
+    expect(gone.kind === "done" && findClip(gone.p, id)).toMatchObject({ starred: true });
+  });
+
   it("← cuts with a ripple into the Cut pile", () => {
     const p = session();
     const id = allClips(p)[2]!.id;

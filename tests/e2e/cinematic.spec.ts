@@ -56,7 +56,17 @@ test("Cinematic Open tab: build, lock, shuffle, swap, music, versions, shot list
   await expect(page.getByTestId("cine-badge")).toHaveCount(1, { timeout: 15_000 });
   // Every background job (analysis, shot finding) has finished, so the rough cut is settled before the snapshot.
   await expect.poll(() => state<number>(page, `s.jobs.filter(j => ["queued", "running", "held"].includes(j.status.state)).length`), { timeout: 30_000 }).toBe(0);
-  const before = await state<string>(page, "JSON.stringify(p.seq) + JSON.stringify(p.cutPile)");
+  // Labelling runs in a worker after the jobs end; wait until the edit holds still for 1.5 s before taking the snapshot.
+  const snap = () => state<string>(page, "JSON.stringify(p.seq) + JSON.stringify(p.cutPile)");
+  let before = "";
+  await expect
+    .poll(async () => {
+      const a = await snap();
+      await page.waitForTimeout(1500);
+      before = await snap();
+      return a === before;
+    }, { timeout: 30_000 })
+    .toBe(true);
 
   // Alt+O opens the tab; the editor panels are gone, nothing has been built yet.
   await page.keyboard.press("Alt+o");

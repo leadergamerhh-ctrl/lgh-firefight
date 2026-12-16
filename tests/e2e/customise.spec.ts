@@ -1,0 +1,161 @@
+/**
+ * "Make it yours" (2.2): Settings search, Look (accent + contrast warning + Reset), renamed labels that leave exports
+ * alone, workspaces on Alt+1…9, export presets on Ctrl+Shift+E (never replacing a file), a detection preset that
+ * switches on by itself for an OBS layout, the keyboard list's search, and Backup & move round-tripping a section.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import { openSession, selectClip, state } from "./helpers";
+
+type Mock = { __ff: { settings: Record<string, unknown>; exports: Record<string, string> } };
+const ff = <T,>(page: Page, f: string) => page.evaluate(`(() => { const g = window.__ff; return (${f}); })()`) as Promise<T>;
+const openSettings = async (page: Page, tab?: string) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  const dlg = page.getByTestId("settings-dialog");
+  await dlg.waitFor();
+  if (tab) await dlg.getByTestId(`settings-tab-${tab}`).click();
+  return dlg;
+};
+const gold = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--gold").trim().toUpperCase());
+
+test("search, accent with contrast warning and reset, renamed labels, workspaces", async ({ page }) => {
+  await openSession(page);
+  const dlg = await openSettings(page);
+
+  // Search narrows the sections and jumps to the first match.
+  await dlg.getByTestId("settings-search").fill("accent");
+  await expect(dlg.getByRole("tab")).toHaveCount(1);
+  await expect(dlg.getByTestId("mk-look")).toBeVisible();
+
+  // An accent preset previews live and is saved; a dark pick warns in plain English; Reset puts it back.
+  await dlg.getByTestId("mk-accent-5").click();
+  await expect.poll(() => gold(page)).toBe("#4FC3FF");
+  await expect(dlg.getByTestId("mk-accent-ok")).toBeVisible();
+  await expect.poll(() => ff<string>(page, "g.settings.custom && g.settings.custom.look.accent")).toBe("#4FC3FF");
+  await dlg.getByTestId("mk-accent-pick").fill("#1a1a24");
+  await expect(dlg.getByTestId("mk-accent-warn")).toContainText(/dark/i);
+  await dlg.getByTestId("mk-reset").click();
+  await dlg.getByTestId("mk-reset-ok").click();
+  await expect.poll(() => gold(page)).toBe("#FFB940");
+
+  // Rename FIGHT: the app shows the new name, the export keeps the standard one.
+  await dlg.getByTestId("settings-search").fill("");
+  await dlg.getByTestId("settings-tab-tags").click();
+  await dlg.getByLabel("Name for FIGHT").fill("BRAWL");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
+  await selectClip(page, "FIGHT");
+  await expect(page.getByTestId("clip-inspector")).toContainText("BRAWL");
+  await page.keyboard.press("Control+e");
+  await page.getByTestId("export-csv").click();
+  await page.getByTestId("export-go").click();
+  await expect.poll(() => ff<number>(page, "Object.keys(g.exports).filter(k => k.endsWith('.csv')).length")).toBe(1);
+  const csv = await ff<string>(page, "Object.entries(g.exports).find(([k]) => k.endsWith('.csv'))[1]");
+  expect(csv).toContain("FIGHT");
+  expect(csv).not.toContain("BRAWL");
+
+  // Workspaces: Alt+3 is Callout (wide inspector), Alt+4 Big timeline, Alt+1 back to Editing.
+  const ws = () => page.getByTestId("workspace").evaluate((e) => [(e as HTMLElement).style.getPropertyValue("--insp-w"), (e as HTMLElement).style.getPropertyValue("--tl-h")]);
+  await page.keyboard.press("Alt+3");
+  await expect.poll(ws).toEqual(["520px", "260px"]);
+  await page.keyboard.press("Alt+4");
+  await expect.poll(ws).toEqual(["300px", "520px"]);
+  await page.keyboard.press("Alt+1");
+  await expect.poll(ws).toEqual(["330px", "300px"]);
+});
+
+test("export presets: save from the dialog, Ctrl+Shift+E, never replaces a file; shortcuts search", async ({ page }) => {
+  await openSession(page);
+  await page.keyboard.press("Control+e");
+  await page.getByTestId("export-save-preset").click();
+  await page.getByTestId("export-preset-name").fill("Daily");
+  await page.getByTestId("export-preset-ok").click();
+  await expect(page.getByTestId("export-preset")).toHaveValue(/.+/);
+  await page.keyboard.press("Escape");
+
+  const xml = () => ff<string[]>(page, "Object.keys(g.exports).filter(k => k.endsWith('.xml')).sort()");
+  await page.keyboard.press("Control+Shift+E");
+  await expect.poll(xml).toHaveLength(1);
+  expect((await xml())[0]).toMatch(/_\d{4}-\d{2}-\d{2}_roughcut\.xml$/);
+  await page.keyboard.press("Control+Shift+E");
+  await expect.poll(xml).toHaveLength(2);
+  expect((await xml()).some((k) => k.endsWith("_roughcut (2).xml"))).toBe(true);
+  expect((await xml())[0]).toMatch(/E:\\VIDEO DIRECTOR\\Recordings\\/);
+
+  // Keyboard: find, and "only the ones I changed".
+  const dlg = await openSettings(page, "keys");
+  await dlg.getByTestId("keys-find").fill("workspace 3");
+  await expect(dlg.locator(".key-row")).toHaveCount(1);
+  await dlg.getByTestId("keys-find").fill("");
+  await dlg.getByTestId("keys-changed").check();
+  await expect(dlg.locator(".key-row")).toHaveCount(0);
+});
+
+test("a detection preset switches on by itself for its OBS layout", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("add-recordings").click();
+  await page.getByTestId("tracks-dialog").waitFor();
+  await page.getByTestId("tracks-save").check();
+  await page.getByTestId("tracks-layout-name").fill("Squads");
+  await page.getByTestId("tracks-ok").click();
+  await expect.poll(() => state<number>(page, "p.media.length")).toBe(3);
+
+  // Tune this project, save it as a preset, and tie the preset to the saved layout.
+  const before = await state<number>(page, "p.settings.mergeMs");
+  let dlg = await openSettings(page, "analysis");
+  await dlg.getByRole("radio", { name: "Battle royale" }).click();
+  await dlg.getByTestId("settings-apply").click();
+  await expect.poll(() => state<string>(page, "p.settings.preset")).not.toBe("standard");
+  const tuned = await state<string>(page, "JSON.stringify(p.settings)");
+  dlg = await openSettings(page, "detection");
+  await dlg.getByTestId("mk-det-save").click();
+  await dlg.getByTestId("mk-det-save-name").fill("Warzone");
+  await dlg.getByTestId("mk-det-save-ok").click();
+  await expect(dlg.getByTestId("mk-det-0")).toBeVisible();
+  const sel = dlg.getByTestId("mk-layout-preset").first().locator("select");
+  await sel.selectOption({ label: "Warzone" });
+  await expect.poll(() => ff<string>(page, "Object.values(g.settings.obsLayouts || {}).map(l => l.detection || '').join(',')")).toContain("d");
+  await page.keyboard.press("Escape");
+
+  // A new project with the same recordings: the preset is used straight away, and it says so.
+  await page.getByTestId("file-menu").click();
+  await page.getByRole("menuitem", { name: /New project/ }).click();
+  await page.getByRole("button", { name: "Start new project" }).click();
+  expect(await state<number>(page, "p.settings.mergeMs")).toBe(before);
+  await page.getByTestId("add-recordings").click();
+  await expect(page.getByTestId("toast").filter({ hasText: "Using your “Warzone” detection preset" })).toBeVisible({ timeout: 15_000 });
+  const t = JSON.parse(tuned) as Record<string, unknown>;
+  const now = JSON.parse(await state<string>(page, "JSON.stringify(p.settings)")) as Record<string, unknown>;
+  for (const k of ["sensitivity", "mergeMs", "fightTailMs"]) expect(now[k], k).toEqual(t[k]);
+});
+
+test("Backup & move: export every setting, bring back just one section", async ({ page }) => {
+  await openSession(page);
+  const dlg = await openSettings(page, "app");
+  await dlg.getByTestId("mk-accent-3").click();
+  await expect.poll(() => gold(page)).not.toBe("#FFB940");
+  const picked = await gold(page);
+  await dlg.getByTestId("settings-tab-backup").click();
+  await dlg.getByTestId("mk-settings-export").click();
+  await expect.poll(() => ff<number>(page, "Object.keys(g.exports).filter(k => k.endsWith('.eclipse-settings')).length")).toBe(1);
+  const file = await ff<string>(page, "Object.entries(g.exports).find(([k]) => k.endsWith('.eclipse-settings'))[1]");
+  expect(JSON.parse(file).kind).toBe("eclipse-slash-settings");
+  expect(file).not.toContain("recent");
+
+  // Change the accent back and rename a label, then import only "Look" from the file.
+  await dlg.getByTestId("settings-tab-app").click();
+  await dlg.getByTestId("mk-accent-0").click();
+  await expect.poll(() => gold(page)).toBe("#FFB940");
+  await dlg.getByTestId("settings-tab-tags").click();
+  await dlg.getByLabel("Name for TALK").fill("CHAT");
+  await dlg.getByTestId("settings-tab-backup").click();
+  await dlg.getByTestId("mk-settings-import-file").setInputFiles({ name: "mine.eclipse-settings", mimeType: "application/json", buffer: Buffer.from(file) });
+  await expect(dlg.getByTestId("mk-import")).toBeVisible();
+  for (const box of await dlg.locator('[data-testid^="mk-import-"][type="checkbox"]').all()) await box.uncheck();
+  await dlg.getByTestId("mk-import-look").check();
+  await dlg.getByTestId("mk-import-go").click();
+  await expect.poll(() => gold(page)).toBe(picked);
+  // Labels weren't ticked: the rename stays.
+  expect(await page.evaluate(() => (window as unknown as Mock).__ff.settings.custom)).toMatchObject({ labels: { TALK: { name: "CHAT" } } });
+});

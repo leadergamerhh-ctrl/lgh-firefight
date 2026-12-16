@@ -35,12 +35,17 @@ export interface Toast {
   ttl?: number;
 }
 
+/** The sections of Settings (the dialog lists them in its own order). */
+export type SettingsTab =
+  | "workspaces" | "app" | "tags" | "analysis" | "detection" | "callout" | "swipe" | "tracks" | "exports" | "keys"
+  | "defaults" | "cache" | "backup" | "sfx" | "cinematic" | "updates";
+
 export type Dialog =
   | { kind: "tracks"; keys: string[] }
   | { kind: "auto"; text: string }
   | { kind: "fightCut"; ids: string[]; ripple: boolean; range?: [number, number]; words?: { fights: number; go: () => void } }
   | { kind: "bulk"; bulk: import("../edit/ops").BulkKind; count: number; ms: number }
-  | { kind: "settings"; tab?: "analysis" | "keys" | "app" | "cache" | "callout" | "sfx" | "cinematic" }
+  | { kind: "settings"; tab?: SettingsTab }
   | { kind: "export" }
   | { kind: "help" }
   | { kind: "palette" }
@@ -278,8 +283,9 @@ export function startProject(p: Project, path: string | null) {
   fitZoomSoon();
 }
 
-export function newProjectAction() {
-  startProject(newProject(), null);
+export function newProjectAction(from?: (p: Project) => Project) {
+  const p = projectHooks.fresh(newProject());
+  startProject(from ? from(p) : p, null);
 }
 
 export async function openProjectAt(path: string) {
@@ -350,13 +356,18 @@ export async function save(as = false): Promise<boolean> {
 }
 
 let autosaveTimer: number | null = null;
-/** Autosave 1 s after the last change: to the project file (atomic, with rolling backups) or to recovery. */
+/** How long after the last change autosave runs (Settings → Defaults sets it; 1 s by default). */
+export const autosaveDelay = { ms: 1000 };
+/** Hooks for "Make it yours" (src/settings/store.ts) without the store importing it: a new project's starting point. */
+export const projectHooks: { fresh: (p: Project) => Project; detection: (presetId: string, cur: AnalysisSettings) => { name: string; s: AnalysisSettings } | null } = { fresh: (p) => p, detection: () => null };
+
+/** Autosave after the last change (1 s unless Hayden chose longer): to the project file (with backups) or recovery. */
 export function scheduleAutosave() {
   if (autosaveTimer !== null) window.clearTimeout(autosaveTimer);
   autosaveTimer = window.setTimeout(() => {
     autosaveTimer = null;
     void autosaveNow();
-  }, 1000);
+  }, autosaveDelay.ms);
 }
 
 export async function autosaveNow() {
@@ -421,6 +432,13 @@ export async function importPaths(paths: string[]) {
       const fresh = ms.filter((m) => m.tracks.length > 1 && m.rolesHow !== "remembered");
       if (fresh.length) openDialog({ kind: "tracks", keys: fresh.map((m) => m.key) });
       else if (ms.some((m) => m.rolesHow === "remembered")) toast("Used your remembered track layout. Change it any time from the recording's Tracks button.", "info", undefined, 5000);
+      // A detection preset Hayden chose for this OBS layout (Settings → Detection presets) switches on by itself.
+      const want = ms.map((m) => get().settings.obsLayouts?.[layoutKey(m.tracks)]?.detection).find((d): d is string => !!d);
+      const d = want ? projectHooks.detection(want, project().settings) : null;
+      if (d && JSON.stringify(d.s) !== JSON.stringify(project().settings)) {
+        await setSettings(d.s, true);
+        toast(`Using your “${d.name}” detection preset for this OBS layout.`, "info", undefined, 5000);
+      }
       for (const v of added) void maybeAnalyse(v.key);
     }
     if (r.failed.length) toast(r.failed.map((f) => f.message).join(" "), "bad", undefined, 9000);

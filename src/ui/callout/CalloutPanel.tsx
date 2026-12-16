@@ -4,6 +4,7 @@
  * ✂ pills put them back; double-click fixes a word; Ctrl+F searches; Clean up removes pauses and fillers in one
  * undo step. A virtual list keeps a six-hour session as light as a six-minute one.
  */
+import { useCustom } from "../../settings/store";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LABEL_INFO } from "../../core/types";
 import { buildDoc, type Paragraph, type Removal, type SeqWord, type Token } from "../../callout/core";
@@ -179,11 +180,12 @@ function swipeThis(sel: { a: number; b: number } | null) {
 
 const PARA_GAP = 14;
 
-function estimate(para: Paragraph, width: number): number {
+function estimate(para: Paragraph, width: number, px = 15): number {
   let chars = 0;
   for (const t of para.tokens) chars += t.kind === "word" ? t.sw.w.text.length + 1 : 12;
-  const perLine = Math.max(20, Math.floor(Math.min(width, 72 * 8.4) / 8.4));
-  return 24 + Math.ceil(chars / perLine) * 26 + PARA_GAP;
+  const cw = 8.4 * (px / 15);
+  const perLine = Math.max(20, Math.floor(Math.min(width, 72 * cw) / cw));
+  return 24 + Math.ceil(chars / perLine) * Math.round(26 * (px / 15)) + PARA_GAP;
 }
 
 function Doc({ p, sw, doc, plan }: { p: Project; sw: SeqWord[]; doc: Paragraph[]; plan: Removal[] | null }) {
@@ -191,6 +193,12 @@ function Doc({ p, sw, doc, plan }: { p: Project; sw: SeqWord[]; doc: Paragraph[]
   const [view, setView] = useState({ top: 0, h: 600, w: 320 });
   const heights = useRef(new Map<string, number>());
   const [measureTick, setMeasureTick] = useState(0);
+  const textPx = useCustom((s) => s.c.look.transcriptPx);
+  useLayoutEffect(() => {
+    // A new text size changes every paragraph's height: measure them afresh.
+    heights.current.clear();
+    setMeasureTick((t) => t + 1);
+  }, [textPx]);
   const manualAt = useRef(0);
   const programmatic = useRef(false);
   const edits = p.wordEdits ?? NO_EDITS;
@@ -203,9 +211,9 @@ function Doc({ p, sw, doc, plan }: { p: Project; sw: SeqWord[]; doc: Paragraph[]
   const tops = useMemo(() => {
     void measureTick;
     const out = new Float64Array(doc.length + 1);
-    for (let i = 0; i < doc.length; i++) out[i + 1] = out[i]! + (heights.current.get(doc[i]!.key) ?? estimate(doc[i]!, view.w - 40));
+    for (let i = 0; i < doc.length; i++) out[i + 1] = out[i]! + (heights.current.get(doc[i]!.key) ?? estimate(doc[i]!, view.w - 40, textPx));
     return out;
-  }, [doc, view.w, measureTick]);
+  }, [doc, view.w, measureTick, textPx]);
 
   useLayoutEffect(() => {
     const el = scroller.current;

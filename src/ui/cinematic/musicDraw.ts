@@ -5,6 +5,7 @@
  */
 import type { Grid } from "../../cinematic/music";
 import { alpha, FONT, T } from "../../theme/tokens";
+import { LIVE } from "../../theme/accent";
 
 export interface MusicView {
   grid: Grid;
@@ -99,9 +100,9 @@ export function drawMusic(ctx: CanvasRenderingContext2D, v: MusicView, w: number
   }
   if (g.dropMs !== null) {
     const x = Math.round(xOf(g.dropMs, dur, w)) + 0.5;
-    ctx.fillStyle = T.gold;
+    ctx.fillStyle = LIVE.gold;
     ctx.fillRect(x - 1, top - 2, 2, h - top + 2);
-    ctx.strokeStyle = T.gold;
+    ctx.strokeStyle = LIVE.gold;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(x + 7, 7, 4.5, 0, Math.PI * 2);
@@ -110,7 +111,7 @@ export function drawMusic(ctx: CanvasRenderingContext2D, v: MusicView, w: number
     ctx.beginPath();
     ctx.arc(x + 8.5, 6, 3.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = T.gold;
+    ctx.fillStyle = LIVE.gold;
     ctx.font = `600 10px ${FONT.display}`;
     ctx.fillText("DROP", x + 14, 11);
   }

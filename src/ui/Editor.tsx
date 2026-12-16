@@ -1,5 +1,6 @@
 /** The editor: top bar, the four panels (resizable, ` maximises the one under the mouse), jobs drawer. */
 import { Wordmark } from "./Wordmark";
+import { useLabelsKey } from "../settings/store";
 import { useEffect, useRef, useState } from "react";
 import { usePlay } from "../state/playhead";
 import { openDialog, save, useApp } from "../state/store";
@@ -15,6 +16,7 @@ import { ArrowLeftRight, Clapperboard, Command, Keyboard, ListChecks, Redo2, Set
 import { Ic } from "./Icon";
 import { useCinematic } from "../cinematic/store";
 import { CinematicOpen } from "./cinematic/CinematicOpen";
+import { setPanels, usePanels } from "./panels";
 
 /** File ▾: New, Open, Save, Save as, Export, Backups, back to the start screen. Keyboard: Enter/Space opens, arrows move. */
 function FileMenu() {
@@ -37,6 +39,7 @@ function FileMenu() {
     { label: "Save as…", action: "saveAs", go: () => run("saveAs") },
     { label: "Add recordings…", action: "import", go: () => run("import") },
     { label: "Export…", action: "export", go: () => run("export") },
+    { label: "Export with preset", action: "exportPreset", go: () => run("exportPreset") },
     { label: "Backups…", go: () => openDialog({ kind: "backups" }) },
     {
       label: "Close project (start screen)",
@@ -91,26 +94,10 @@ function FileMenu() {
   );
 }
 
-const SIZES_KEY = "ff-panels";
-const load = (): { bin: number; insp: number; tl: number } => {
-  try {
-    return { bin: 280, insp: 330, tl: 300, ...JSON.parse(localStorage.getItem(SIZES_KEY) ?? "{}") };
-  } catch {
-    return { bin: 280, insp: 330, tl: 300 };
-  }
-};
-
 export function Editor() {
   const max = useApp((s) => s.maximised);
-  const [sz, setSz] = useState(load);
+  const sz = usePanels();
   const drag = useRef<{ which: "bin" | "insp" | "tl"; x: number; y: number; v: number } | null>(null);
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIZES_KEY, JSON.stringify(sz));
-    } catch {
-      /* private mode */
-    }
-  }, [sz]);
   const startDrag = (which: "bin" | "insp" | "tl") => (e: React.PointerEvent) => {
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { which, x: e.clientX, y: e.clientY, v: sz[which] };
@@ -125,10 +112,11 @@ export function Editor() {
           ? d.v - (e.clientX - d.x)
           : d.v - (e.clientY - d.y);
     const lim = d.which === "tl" ? [180, window.innerHeight - 260] : [200, Math.max(220, window.innerWidth / 2 - 200)];
-    setSz((s) => ({ ...s, [d.which]: Math.round(Math.max(lim[0]!, Math.min(lim[1]!, v))) }));
+    setPanels({ [d.which]: Math.round(Math.max(lim[0]!, Math.min(lim[1]!, v))) });
   };
   const endDrag = () => (drag.current = null);
   const ws = useCinematic((s) => s.ws);
+  const lk = useLabelsKey();
   // Closing the project (or opening another) always comes back to the edit.
   useEffect(() => () => useCinematic.setState({ ws: "edit", sel: null, shotList: false }), []);
   return (
@@ -148,7 +136,7 @@ export function Editor() {
           onPointerUp={endDrag}
           data-testid="workspace"
         >
-          <Bin />
+          <Bin key={`bin${lk}`} />
           <div
             className="splitter v split-a"
             onPointerDown={startDrag("bin")}
@@ -164,7 +152,7 @@ export function Editor() {
             aria-orientation="vertical"
             aria-label="Resize inspector"
           />
-          <Inspector />
+          <Inspector key={`insp${lk}`} />
           <div
             className="splitter h split-c"
             onPointerDown={startDrag("tl")}

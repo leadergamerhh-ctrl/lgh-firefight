@@ -97,6 +97,7 @@ pub fn run() {
             commands::recovery_clear,
             commands::backups_list,
             commands::backup_read,
+            commands::backups_keep,
             commands::settings_get,
             commands::settings_set,
             commands::export_write,

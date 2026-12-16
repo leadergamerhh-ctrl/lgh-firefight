@@ -28,8 +28,11 @@ export const TRACK_SWATCHES = SWATCHES;
 
 export const NO_TRACKS: TimelineTrack[] = [];
 
+/** Settings → Tracks: whether new music, SFX and voiceover tracks start with sync lock on (default on). */
+export const NEW_TRACK = { syncLock: true };
+
 export function newTrack(kind: TimelineTrack["kind"], name: string, colour: string, sources: TrackSource[] = []): TimelineTrack {
-  return { id: uid("t"), name, colour, kind, sources, include: true, mute: false, solo: false, volumeDb: 0, locked: false, syncLock: kind === "free", height: "M", collapsed: false };
+  return { id: uid("t"), name, colour, kind, sources, include: true, mute: false, solo: false, volumeDb: 0, locked: false, syncLock: kind === "free" && NEW_TRACK.syncLock, height: "M", collapsed: false };
 }
 
 export const roleOf = (m: Media, stream: number): Role => normRole(m.roles[stream] ?? "other");

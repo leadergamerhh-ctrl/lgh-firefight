@@ -13,6 +13,7 @@ export interface LabelInfo {
   suggest: "keep" | "cut" | "none";
   plain: string;
 }
+/** What the timeline and panels show. Settings → Labels may rename and recolour these (display only). */
 export const LABEL_INFO: Record<Label, LabelInfo> = {
   TALK: { name: "TALK", color: T.labelTalk, glyph: "✦", suggest: "keep", plain: "Someone is talking" },
   FIGHT: { name: "FIGHT", color: T.labelFight, glyph: "✕", suggest: "keep", plain: "Game action: shot-like sounds, rumbles or loud game audio. Protected." },
@@ -21,6 +22,11 @@ export const LABEL_INFO: Record<Label, LabelInfo> = {
   DEAD_AIR: { name: "DEAD AIR", color: T.labelDeadAir, glyph: "···", suggest: "cut", plain: "Silence on the game track" },
   UNSURE: { name: "UNSURE", color: T.labelUnsure, glyph: "?", suggest: "none", plain: "Eclipse Slash can't tell from the audio it has (never cut automatically)" },
 };
+
+/** The labels' own names and colours: exports always use these, so renaming a label never changes a file. */
+export const LABEL_DEFAULT: Readonly<Record<Label, Readonly<{ name: string; color: string }>>> = Object.freeze(
+  Object.fromEntries(LABELS.map((l) => [l, Object.freeze({ name: LABEL_INFO[l].name, color: LABEL_INFO[l].color })])) as Record<Label, { name: string; color: string }>,
+);
 
 /**
  * What a recording's audio track carries. Roles only tell the analysis and Callout what's on a track: every track

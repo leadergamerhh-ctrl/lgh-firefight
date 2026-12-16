@@ -6,6 +6,21 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 pub const KEEP_BACKUPS: usize = 20;
+/// Backups kept per project: Settings → Defaults (3–100); 20 until Hayden changes it.
+static KEEP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(KEEP_BACKUPS);
+
+/// The backup count Hayden can choose, kept within 3–100.
+pub fn clamp_keep(n: usize) -> usize {
+    n.clamp(3, 100)
+}
+
+pub fn set_keep_backups(n: usize) {
+    KEEP.store(clamp_keep(n), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn keep_backups() -> usize {
+    KEEP.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub const BACKUP_EVERY_MS: u64 = 60_000;
 
 fn now_ms() -> u64 {
@@ -65,7 +80,7 @@ pub fn backup(path: Option<&Path>, json: &str, force: bool) -> std::io::Result<O
     }
     let out = paths::backups_dir().join(format!("{}__{}__{}.firefight", stem(path), pid, now_ms()));
     paths::write_atomic(&out, json.as_bytes())?;
-    for old in list_backups(Some(&pid)).into_iter().skip(KEEP_BACKUPS) {
+    for old in list_backups(Some(&pid)).into_iter().skip(keep_backups()) {
         paths::remove_own_file(&old.path)?;
     }
     Ok(Some(out))
@@ -163,6 +178,14 @@ mod tests {
         save(&proj, r#"{"format":"lgh-firefight-project","version":3,"name":"old"}"#).unwrap();
         let b = list_backups(Some(&project_id(Some(&proj))));
         assert!(b.iter().any(|b| std::fs::read_to_string(&b.path).unwrap().contains("\"version\":2")), "{b:?}");
+    }
+
+    #[test]
+    fn backup_count_stays_within_limits() {
+        assert_eq!(clamp_keep(0), 3);
+        assert_eq!(clamp_keep(50), 50);
+        assert_eq!(clamp_keep(5000), 100);
+        assert_eq!(keep_backups(), KEEP_BACKUPS, "nothing changes it until Hayden does");
     }
 
     #[test]

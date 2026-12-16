@@ -1,4 +1,5 @@
 /** The timeline panel: toolbar plus the canvas (scrub, select, razor, drag to reorder, drag edges to trim). */
+import { useCustom } from "../../settings/store";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms, layout, type Clip, type Placed } from "../../edit/model";
@@ -63,6 +64,8 @@ export const Timeline = memo(function Timeline() {
   const [size, setSize] = useState({ w: 800, h: 220 });
   const [showFilter, setShowFilter] = useState(false);
   const filterOn = useApp((s) => filterActive(s.filter));
+  const look = useCustom((s) => s.c.look);
+  useCustom((s) => s.rev); // labels and colours changed: draw again
   const [menu, setMenu] = useState<Menu | null>(null);
   const [aMenu, setAMenu] = useState<AMenu | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; clip: Clip; ms: number } | null>(null);
@@ -142,6 +145,8 @@ export const Timeline = memo(function Timeline() {
       fx: S.fx,
       now,
       reduceMotion: s.prefs.reduceMotion,
+      clipThumbs: look.clipThumbs,
+      clipText: look.clipText,
       tool: s.tool,
       mouseX: S.mouseX,
       keep: filterActive(s.filter) ? (c) => matches(c, s.filter, saidIn) : null,

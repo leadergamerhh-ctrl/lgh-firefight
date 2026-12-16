@@ -181,7 +181,7 @@ export function mockBackend(): Backend {
     },
     async pathsExist(paths) {
       const fx = await all();
-      return paths.map((p) => !!fx[p] || !!g.files[p]);
+      return paths.map((p) => !!fx[p] || !!g.files[p] || g.exports[p] !== undefined);
     },
     async projectSave(path, json) {
       if (!/\.(eclipse|firefight)$/i.test(path)) throw new Error("Projects are saved as .eclipse files.");

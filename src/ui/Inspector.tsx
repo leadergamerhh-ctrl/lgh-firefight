@@ -209,7 +209,7 @@ function ClipInfo({ p, c }: { p: Project; c: Clip }) {
             {i < 8 ? <span className="faint mono"> {i + 1}</span> : null}
           </button>
         ))}
-        <button className="btn small ghost" onClick={() => openDialog({ kind: "settings", tab: "app" })} title="Edit tags">
+        <button className="btn small ghost" onClick={() => openDialog({ kind: "settings", tab: "tags" })} title="Edit tags">
           Edit tags…
         </button>
       </div>

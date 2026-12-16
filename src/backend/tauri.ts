@@ -61,6 +61,7 @@ export function tauriBackend(): Backend {
     recoveryClear: () => invoke("recovery_clear"),
     backupsList: (projectPath) => invoke("backups_list", { projectPath }),
     backupRead: (path) => invoke("backup_read", { path }),
+    backupsKeep: (n) => invoke("backups_keep", { n }),
     settingsGet: () => invoke("settings_get"),
     settingsSet: (value) => invoke("settings_set", { value }),
     exportWrite: (path, text) => invoke("export_write", { path, text }),

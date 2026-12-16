@@ -22,6 +22,8 @@ import { ExportSfx, pendingCues, useOffline } from "../sfxboard/ExportSfx";
 import { approvedIntroSounds, CINE_DEFAULT, chosenVersion, cinePath, cineXml, ExportCinematic, type CineExportChoice } from "../cinematic/ExportCinematic";
 import { useOfflineMedia } from "../cinematic/IntroExport";
 import { useMusic } from "../../cinematic/musicStore";
+import { useCustom } from "../../settings/store";
+import { exportWithPreset, savePreset } from "../../settings/exportPresets";
 
 type Kind = "xml" | "edl" | "csv" | "render" | "srt" | "txt" | "cues";
 
@@ -149,6 +151,16 @@ export function ExportDialog() {
       }
     >
       {!ev.length ? <div className="warnbox">The timeline is empty, so there's nothing to export yet.</div> : null}
+      <PresetBar
+        disabled={!ev.length || busy}
+        choices={() => ({
+          off: allTracks.filter((t) => exclude.includes(t.id)).map((t) => t.name),
+          skipEmpty,
+          stereo,
+          height,
+          files: { xml: kind === "xml", edl: kind === "edl", csv: kind === "csv", srt: kind === "srt", txt: kind === "txt", mp4: kind === "render" },
+        })}
+      />
       <div className="export-kinds" role="radiogroup" aria-label="Export type">
         {kinds.map((k) => (
           <button key={k.id} role="radio" aria-checked={kind === k.id} className={`export-kind ${kind === k.id ? "on" : ""}`} onClick={() => setKind(k.id)} data-testid={`export-${k.id}`}>
@@ -229,5 +241,62 @@ export function ExportDialog() {
       {kind === "srt" ? <p className="hint">{sw.length.toLocaleString()} words, timed to the cut. Speakers before each line: {calloutSettings().srtSpeakers ? "on" : "off"} (Settings → Callout). The Premiere XML is unchanged by Callout.</p> : null}
       {kind === "xml" ? <p className="hint">Notes on clips and timeline markers become Premiere markers. See PREMIERE_IMPORT_CHECK.md for the one-time check in Premiere.</p> : null}
     </Modal>
+  );
+}
+
+/** Export presets (Settings → Export presets): run one, or save the choices on screen as a new one. */
+function PresetBar({ disabled, choices }: { disabled: boolean; choices: () => Parameters<typeof savePreset>[1] }) {
+  const list = useCustom((s) => s.c.exports);
+  const def = useCustom((s) => s.c.defaultExport);
+  const [pick, setPick] = useState<string>(() => def ?? list[0]?.id ?? "");
+  const [naming, setNaming] = useState<string | null>(null);
+  const cur = list.find((x) => x.id === pick) ?? list[0];
+  return (
+    <div className="export-presets row wrap" data-testid="export-presets">
+      <b>Presets</b>
+      {cur ? (
+        <>
+          <select value={cur.id} onChange={(e) => setPick(e.target.value)} aria-label="Export preset" data-testid="export-preset">
+            {list.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+                {x.id === (def ?? list[0]?.id) ? " (Ctrl+Shift+E)" : ""}
+              </option>
+            ))}
+          </select>
+          <button className="btn small primary" disabled={disabled} onClick={() => void exportWithPreset(cur.id).then((ok) => ok && closeDialog())} data-testid="export-with-preset">
+            Export with preset
+          </button>
+        </>
+      ) : (
+        <span className="faint">None yet.</span>
+      )}
+      <span className="grow" />
+      {naming === null ? (
+        <button className="btn small ghost" onClick={() => setNaming(list.length ? `My export ${list.length + 1}` : "Premiere")} data-testid="export-save-preset">
+          Save these choices as a preset…
+        </button>
+      ) : (
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!naming.trim()) return;
+            const pr = savePreset(naming.trim(), choices());
+            setPick(pr.id);
+            setNaming(null);
+            toast(`Saved export preset “${pr.name}”. Change its file name and folder in Settings → Export presets.`, "good");
+          }}
+        >
+          <input type="text" value={naming} maxLength={32} autoFocus onChange={(e) => setNaming(e.target.value)} aria-label="Preset name" data-testid="export-preset-name" />
+          <button className="btn small primary" type="submit" data-testid="export-preset-ok">
+            Save
+          </button>
+          <button className="btn small ghost" type="button" onClick={() => setNaming(null)}>
+            Cancel
+          </button>
+        </form>
+      )}
+    </div>
   );
 }

@@ -8,6 +8,7 @@ import type { SeqWord, SoftFiller } from "../../callout/core";
 import { useApp } from "../../state/store";
 import { usePlay } from "../../state/playhead";
 import * as C from "../../state/callout";
+import { useCustom } from "../../settings/store";
 
 const SOFT: { id: SoftFiller; name: string }[] = [
   { id: "like", name: "like" },
@@ -21,6 +22,8 @@ export function CleanupSheet({ sw }: { sw: SeqWord[] }) {
   const c = C.useCallout((s) => s.cleanup)!;
   const sel = useApp((s) => s.sel);
   const p = useApp((s) => s.h?.present);
+  const fillers = useCustom((s) => s.c.fillers);
+  const presets = useCustom((s) => s.c.cleanup);
   // A new plan whenever the timeline changes under the sheet.
   useEffect(() => C.replan(), [p?.seq, sw]);
   const o = c.opts;
@@ -88,6 +91,32 @@ export function CleanupSheet({ sw }: { sw: SeqWord[] }) {
           <input type="checkbox" checked={o.maybe} onChange={(e) => C.setCleanupOpts({ maybe: e.target.checked })} data-testid="cu-maybe" />
           Possible fillers <span className="faint">[uh?] short sounds with no word</span>
         </label>
+        {fillers.length ? (
+          <label className="row">
+            <input type="checkbox" checked={!!o.extra?.length} onChange={(e) => C.setCleanupOpts({ extra: e.target.checked ? fillers : [] })} data-testid="cu-mine" />
+            Your words <span className="faint">{fillers.join(", ")}</span>
+          </label>
+        ) : null}
+        {presets.length ? (
+          <label className="row">
+            <span>Preset</span>
+            <select
+              value=""
+              onChange={(e) => {
+                const pr = presets.find((x) => x.id === e.target.value);
+                if (pr) C.setCleanupOpts({ ...pr.opts, extra: pr.opts.extra ?? o.extra });
+              }}
+              data-testid="cu-preset"
+            >
+              <option value="">Use a preset…</option>
+              {presets.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <div className="row seg" role="radiogroup" aria-label="Where">
           <button className={`btn small ${o.scope.kind === "all" ? "on" : ""}`} role="radio" aria-checked={o.scope.kind === "all"} onClick={() => C.setCleanupOpts({ scope: { kind: "all" } })}>
             Whole timeline

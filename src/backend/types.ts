@@ -146,6 +146,8 @@ export interface AppSettings {
   cinematic?: { musicFolder?: string; musicLicence?: string; /** Hayden's own styles ("Save my style"). */ styles?: import("../cinematic/styles").Style[]; /** The bumper's channel sting (default "LGH STUDIOS"), reused in every project. */ tagline?: string; /** Episode titles used before (the Recap card suggests them). */ recentTitles?: string[] };
   /** Settings → Updates. */
   updates?: Partial<UpdateSettings>;
+  /** "Make it yours" (workspaces, look, labels, presets, templates, defaults): read through settings/migrate.ts. */
+  custom?: import("../settings/schema").Custom;
 }
 
 /** A saved OBS track layout: what each audio track is, whether it goes on the timeline, and its track name. */
@@ -155,6 +157,8 @@ export interface ObsLayout {
   include: boolean[];
   names: string[];
   savedAt: number;
+  /** A detection preset (id) to switch to when a recording with this layout is added. */
+  detection?: string;
 }
 
 /** Updates (DEVLOG 36): Firefight's one use of the internet, which Hayden can switch off. */
@@ -231,6 +235,8 @@ export interface Backend {
   recoveryClear(): Promise<void>;
   backupsList(projectPath: string | null): Promise<Backup[]>;
   backupRead(path: string): Promise<string>;
+  /** How many backups to keep per project (Settings → Defaults). Desktop only. */
+  backupsKeep?(n: number): Promise<void>;
   settingsGet(): Promise<AppSettings>;
   settingsSet(s: AppSettings): Promise<void>;
   exportWrite(path: string, text: string): Promise<void>;

@@ -231,7 +231,7 @@
 }
 .para-text {
   margin: 0;
-  font: 400 calc(15px * var(--scale)) / 1.72 var(--ui);
+  font: 400 calc(var(--transcript-size, 15px) * var(--scale)) / 1.72 var(--ui);
   color: var(--text);
   word-wrap: break-word;
 }

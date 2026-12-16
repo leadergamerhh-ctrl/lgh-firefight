@@ -7,7 +7,7 @@
  *
  * A pre-1.2 project whose track table hasn't changed (`tracksLegacy`) exports exactly the bytes it always did.
  */
-import { LABEL_INFO, type Label } from "../core/types";
+import { LABEL_DEFAULT, type Label } from "../core/types";
 import { fpsValue, type AudioClip, type AudioFile, type Media, type Project, type TimelineTrack } from "../edit/model";
 import { dbToGain, legacyTable, streamOn, tracksOf } from "../tracks/trackTable";
 import { events, isNtsc, pathUrl, premierePath, timebase, xmlEscape as x, type Event } from "./common";
@@ -110,7 +110,7 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
     return out.join("");
   };
   const labelOf = (e: Event) => (e.clip.starred ? "Yellow" : PREMIERE_LABEL[e.clip.label]);
-  const clipName = (e: Event) => `${LABEL_INFO[e.clip.label].name}${e.clip.reaction ? " ★" : ""} · ${e.media.name}`;
+  const clipName = (e: Event) => `${LABEL_DEFAULT[e.clip.label].name}${e.clip.reaction ? " ★" : ""} · ${e.media.name}`;
   const durOf = (m: Media) => Math.round((m.durationMs / 1000) * fpsValue(m.fps));
   const notes = (e: Event) => (e.clip.note ? `<comments><mastercomment1>${x(e.clip.note)}</mastercomment1></comments>` : "");
   /** Audio Levels (linear gain), written only when a level isn't 0 dB, so unchanged projects keep their bytes. */

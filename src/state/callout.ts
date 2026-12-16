@@ -11,6 +11,7 @@ import { DEFAULT_CLEANUP, wordsOfClip, applyCleanup, cleanupPlan, deleteWords, f
 import { layout, uid, type Clip, type Media, type Project } from "../edit/model";
 import { closeDialog, doUndo, edit, hooks, maybeAnalyse, mediaOf, openDialog, project, saveSettings, toast, useApp } from "./store";
 import { sendTalk } from "./analysis";
+import { custom } from "../settings/store";
 import { usePlay } from "./playhead";
 
 export const DEFAULT_CALLOUT: CalloutSettings = { auto: true, model: "auto", accurateSpeed: null, pauseWhilePlaying: true, captions: true, srtSpeakers: false, cleanup: null };
@@ -321,7 +322,10 @@ export function guard(): CleanupGuard {
 export function openCleanup(scope?: CleanupOpts["scope"]) {
   if (!hasWords()) return toast(speechReady() ? "No words yet. Callout writes them down after each recording is analysed." : "Clean up needs Callout's words, and this edition can't write them down.", "info");
   const saved = calloutSettings().cleanup;
-  const opts: CleanupOpts = { ...DEFAULT_CLEANUP, ...(saved ?? {}), soft: { ...DEFAULT_CLEANUP.soft, ...(saved?.soft ?? {}) }, scope: scope ?? defaultScope() };
+  // Hayden's own filler words (Settings → Callout): on unless he switched them off in the sheet last time.
+  const mine = custom().fillers;
+  const extra = saved?.extra && saved.extra.length === 0 ? [] : mine;
+  const opts: CleanupOpts = { ...DEFAULT_CLEANUP, ...(saved ?? {}), soft: { ...DEFAULT_CLEANUP.soft, ...(saved?.soft ?? {}) }, extra, scope: scope ?? defaultScope() };
   openCallout();
   cset({ cleanup: { opts, plan: null, review: null } });
   replan();

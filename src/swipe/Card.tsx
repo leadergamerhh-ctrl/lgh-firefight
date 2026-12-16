@@ -40,12 +40,14 @@ interface Props {
   playing?: boolean;
   progress?: number;
   rate?: number;
+  /** What ↑ does when it isn't ★ (a tag's name). */
+  upText?: string;
   onPointerDown?: (e: RPE<HTMLDivElement>) => void;
   onPointerMove?: (e: RPE<HTMLDivElement>) => void;
   onPointerUp?: (e: RPE<HTMLDivElement>) => void;
 }
 
-export function Card({ p, clip, media, player, role, drag, bounce, playing, progress, rate, onPointerDown, onPointerMove, onPointerUp }: Props) {
+export function Card({ p, clip, media, player, role, drag, bounce, playing, progress, rate, upText, onPointerDown, onPointerMove, onPointerUp }: Props) {
   const slot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const s = slot.current;
@@ -72,7 +74,7 @@ export function Card({ p, clip, media, player, role, drag, bounce, playing, prog
       </div>
       {role === "current" && drag?.dir ? (
         <div className={`stamp ${STAMP[drag.dir].cls}`} style={{ opacity: Math.min(1, drag.amount) }}>
-          {STAMP[drag.dir].text}
+          {drag.dir === "up" && upText ? upText : STAMP[drag.dir].text}
         </div>
       ) : null}
       <div className="card-top">

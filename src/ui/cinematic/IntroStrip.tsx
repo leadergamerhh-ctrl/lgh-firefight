@@ -9,6 +9,7 @@ import type { Grid } from "../../cinematic/music";
 import { useCinematic } from "../../cinematic/store";
 import { ROLE_NAME } from "../../cinematic/types";
 import { alpha, T } from "../../theme/tokens";
+import { LIVE } from "../../theme/accent";
 import { ShotThumb } from "./ShotThumb";
 import { IntroSoundDiamonds } from "./IntroSoundCards";
 
@@ -151,7 +152,7 @@ function StripMusic({ grid, offsetMs, lengthMs, peaks, width }: { grid: Grid; of
       const d = grid.dropMs - offsetMs;
       if (d >= 0 && d <= lengthMs) {
         const xx = Math.round((d / lengthMs) * width);
-        ctx.fillStyle = T.gold;
+        ctx.fillStyle = LIVE.gold;
         ctx.fillRect(xx - 1, 0, 2, h);
       }
     }

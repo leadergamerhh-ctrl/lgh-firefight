@@ -4,6 +4,8 @@
  */
 import { addTrack } from "../tracks/ops";
 import { importAudioDialog } from "../tracks/importAudio";
+import { exportWithPreset } from "../settings/exportPresets";
+import { switchWorkspace } from "../settings/workspaces";
 import { hms, layout, ms2f, f2ms, type Clip, type Placed, type Project } from "../edit/model";
 import * as ops from "../edit/ops";
 import type { Action } from "../state/keys";
@@ -293,7 +295,7 @@ export function run(a: Action) {
     case "newProject": {
       const p = s.h?.present;
       if (p && !s.projectPath && (p.media.length || ops.allClips(p).length))
-        return openDialog({ kind: "confirm", title: "Start a new project?", body: `“${p.name || "Untitled"}” hasn't been saved to a file yet, so its autosave copy will be replaced. Use Save as first if you want to keep it.`, ok: "Start new project", run: newProjectAction });
+        return openDialog({ kind: "confirm", title: "Start a new project?", body: `“${p.name || "Untitled"}” hasn't been saved to a file yet, so its autosave copy will be replaced. Use Save as first if you want to keep it.`, ok: "Start new project", run: () => newProjectAction() });
       return newProjectAction();
     }
   }
@@ -457,7 +459,17 @@ export function run(a: Action) {
     case "tag5":
     case "tag6":
     case "tag7":
-    case "tag8": {
+    case "tag8":
+    case "tag9":
+    case "tag10":
+    case "tag11":
+    case "tag12":
+    case "tag13":
+    case "tag14":
+    case "tag15":
+    case "tag16":
+    case "tag17":
+    case "tag18": {
       const n = Number(a.slice(3));
       const t = s.h.present.tags[n - 1];
       if (t) toggleTag(t.id);
@@ -478,6 +490,18 @@ export function run(a: Action) {
     }
     case "export":
       return openDialog({ kind: "export" });
+    case "exportPreset":
+      return void exportWithPreset();
+    case "ws1":
+    case "ws2":
+    case "ws3":
+    case "ws4":
+    case "ws5":
+    case "ws6":
+    case "ws7":
+    case "ws8":
+    case "ws9":
+      return switchWorkspace(Number(a.slice(2)));
     case "addTrack": {
       let id = "";
       edit((p) => {

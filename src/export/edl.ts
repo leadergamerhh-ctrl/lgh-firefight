@@ -1,5 +1,5 @@
 /** CMX3600 EDL: one event per clip on V, A (Game) and A2 (Mic), with the clip name as a comment. */
-import { LABEL_INFO } from "../core/types";
+import { LABEL_DEFAULT } from "../core/types";
 import { timecode, type Project } from "../edit/model";
 import { events, roleTrack } from "./common";
 import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
@@ -26,7 +26,7 @@ export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut", s
       n++;
       lines.push(`${String(n).padStart(3, "0")}  AX       ${ch.padEnd(5)} C        ${src(e.clip.inF)} ${src(e.clip.outF)} ${rec(e.start)} ${rec(e.end)}`);
       lines.push(`* FROM CLIP NAME: ${e.media.name}`);
-      lines.push(`* COMMENT: ${LABEL_INFO[e.clip.label].name}${e.clip.reaction ? " REACTION" : ""}${e.clip.note ? ` - ${e.clip.note.replace(/\s+/g, " ")}` : ""}`);
+      lines.push(`* COMMENT: ${LABEL_DEFAULT[e.clip.label].name}${e.clip.reaction ? " REACTION" : ""}${e.clip.note ? ` - ${e.clip.note.replace(/\s+/g, " ")}` : ""}`);
       lines.push("");
     }
     const here = marks.filter((m) => m.at.clip.id === e.clip.id);

@@ -1,4 +1,5 @@
 /** Program monitor (the timeline, A/B decks) and Source monitor (one recording, with its own in/out). */
+import { useLabelsKey } from "../settings/store";
 import { FastForward, Pause, Play, Rewind, Scissors, SkipBack, SkipForward, StepBack, StepForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LABEL_INFO } from "../core/types";
@@ -65,6 +66,7 @@ function Volume() {
 }
 
 function Program() {
+  useLabelsKey(); // renamed labels show at once
   const a = useRef<HTMLVideoElement>(null);
   const b = useRef<HTMLVideoElement>(null);
   const frame = usePlay((s) => s.frame);

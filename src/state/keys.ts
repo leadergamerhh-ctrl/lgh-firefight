@@ -11,7 +11,9 @@ export type Action =
   | "tag1" | "tag2" | "tag3" | "tag4" | "tag5" | "tag6" | "tag7" | "tag8" | "insert" | "overwrite" | "snapping" | "maximise" | "help"
   | "newBin" | "rename" | "import" | "export" | "autoRoughCut" | "newProject" | "openProject" | "saveAs"
   | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "importAudio" | "sfxSuggest" | "sfxNext"
-  | "cinematic" | "cineBuild" | "cineShuffle" | "cineShuffleSlot" | "cineLock" | "cinePlay";
+  | "cinematic" | "cineBuild" | "cineShuffle" | "cineShuffleSlot" | "cineLock" | "cinePlay"
+  | "tag9" | "tag10" | "tag11" | "tag12" | "tag13" | "tag14" | "tag15" | "tag16" | "tag17" | "tag18"
+  | "ws1" | "ws2" | "ws3" | "ws4" | "ws5" | "ws6" | "ws7" | "ws8" | "ws9" | "exportPreset";
 
 export interface ActionInfo {
   name: string;
@@ -81,6 +83,16 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   tag6: { name: "Tag 6", group: "Tags", keys: ["6"] },
   tag7: { name: "Tag 7", group: "Tags", keys: ["7"] },
   tag8: { name: "Tag 8", group: "Tags", keys: ["8"] },
+  tag9: { name: "Tag 9", group: "Tags", keys: ["9"] },
+  tag10: { name: "Tag 10", group: "Tags", keys: ["Shift+1"] },
+  tag11: { name: "Tag 11", group: "Tags", keys: ["Shift+2"] },
+  tag12: { name: "Tag 12", group: "Tags", keys: ["Shift+3"] },
+  tag13: { name: "Tag 13", group: "Tags", keys: ["Shift+4"] },
+  tag14: { name: "Tag 14", group: "Tags", keys: ["Shift+5"] },
+  tag15: { name: "Tag 15", group: "Tags", keys: ["Shift+6"] },
+  tag16: { name: "Tag 16", group: "Tags", keys: ["Shift+7"] },
+  tag17: { name: "Tag 17", group: "Tags", keys: ["Shift+8"] },
+  tag18: { name: "Tag 18", group: "Tags", keys: ["Shift+9"] },
   undo: { name: "Undo", group: "App", keys: ["Ctrl+Z"] },
   redo: { name: "Redo", group: "App", keys: ["Ctrl+Shift+Z", "Ctrl+Y"] },
   save: { name: "Save", group: "App", keys: ["Ctrl+S"] },
@@ -96,6 +108,16 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   rename: { name: "Rename", group: "App", keys: ["F2"] },
   import: { name: "Add recordings…", group: "App", keys: ["Ctrl+I"] },
   export: { name: "Export…", group: "App", keys: ["Ctrl+E"] },
+  exportPreset: { name: "Export with my default export preset", group: "App", keys: ["Ctrl+Shift+E"] },
+  ws1: { name: "Workspace 1 (Editing)", group: "App", keys: ["Alt+1"] },
+  ws2: { name: "Workspace 2 (Swipe)", group: "App", keys: ["Alt+2"] },
+  ws3: { name: "Workspace 3 (Callout)", group: "App", keys: ["Alt+3"] },
+  ws4: { name: "Workspace 4 (Big timeline)", group: "App", keys: ["Alt+4"] },
+  ws5: { name: "Workspace 5", group: "App", keys: ["Alt+5"] },
+  ws6: { name: "Workspace 6", group: "App", keys: ["Alt+6"] },
+  ws7: { name: "Workspace 7", group: "App", keys: ["Alt+7"] },
+  ws8: { name: "Workspace 8", group: "App", keys: ["Alt+8"] },
+  ws9: { name: "Workspace 9", group: "App", keys: ["Alt+9"] },
   // Callout. Ctrl+E is already Export (kept as it was), so the panel toggles with Ctrl+T ("transcript").
   callout: { name: "Show / hide Callout (the words)", group: "Callout", keys: ["Ctrl+T"] },
   cleanUp: { name: "Clean up pauses and fillers…", group: "Callout", keys: ["Ctrl+Shift+C"] },
@@ -121,6 +143,8 @@ export function comboOf(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "
   if (e.altKey && e.code === "Comma") k = ",";
   if (e.altKey && e.code === "Period") k = ".";
   if (e.code === "Backquote") k = "`";
+  // Shift+1…9 (tags 10–18) and Alt+1…9 (workspaces): the digit, whatever character the layout puts on it ("!", "\"", "§"…).
+  if ((e.shiftKey || e.altKey) && !e.ctrlKey && !e.metaKey && /^Digit[0-9]$/.test(e.code)) k = e.code.slice(5);
   if (k.length === 1) k = k.toUpperCase();
   const printable = k.length === 1 && !/[A-Z0-9]/.test(k);
   const parts: string[] = [];

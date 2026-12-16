@@ -306,7 +306,8 @@ removes all of it; anything needed is rebuilt next time.
 
 ## Keyboard map
 
-Premiere-style defaults. Every key can be rebound in Settings → Keys, which warns about clashes and has Reset. Press
+Premiere-style defaults. Every key can be rebound in Settings → Keyboard, which warns about clashes, finds a
+shortcut by name, shows only the ones you changed, saves and loads your keymap as a file, and has Reset. Press
 `?` in the app for this list.
 
 | Playback | |
@@ -372,7 +373,8 @@ Premiere-style defaults. Every key can be rebound in Settings → Keys, which wa
 
 ## Organising
 
-- **Tags:** keys `1`–`8`, editable in the bin.
+- **Tags:** as many as you like. Keys `1`–`9` and `Shift+1`–`9` tag the selected clips with the first 18 (order
+  and names in Settings → Tags & labels).
 - **Bins:**
   - Recordings, Selects ★ and Cut pile are built in. `Ctrl+B` makes your own.
   - Drag a bin's tab to reorder it, or press `Alt+←/→` on it.
@@ -409,6 +411,42 @@ Also on the Export screen:
   Premiere.
 
 The first time, do the 3-minute check in [PREMIERE_IMPORT_CHECK.md](PREMIERE_IMPORT_CHECK.md).
+
+## Make it yours
+
+Settings has a search box at the top and a section for each part of the app. Every change shows at once and is
+saved straight away; each section has **Reset to default** for just that section.
+
+- **Workspaces:** a workspace remembers the editor's layout (bin and inspector widths, timeline height, and whether
+  the right panel shows the Inspector, Callout or SFX Board). Built in: Editing (`Alt+1`), Swipe (`Alt+2`), Callout
+  (`Alt+3`) and Big timeline (`Alt+4`). Save your own from the current screen; they take `Alt+5` onwards.
+- **Look & sound:** accent colour (8 presets or any colour, with a plain-English warning when it's hard to read on
+  the black panels), interface size 80–150 %, Callout's text size, pictures and label text inside timeline clips,
+  intro on/off, interface sounds and volume, reduce motion. (Film grain was removed in the Eclipse Slash redesign,
+  so there's no grain switch.)
+- **Tags & labels:** rename, recolour and reorder tags; "Use these tags for new projects". Rename or recolour the
+  labels (FIGHT, TALK, QUIET, DOWNTIME, DEAD AIR, UNSURE). Label changes are only how they look in the app: exports
+  keep the standard names, so Premiere files are exactly as before.
+- **Detection presets:** save this project's analysis settings by name (one per game), use one in any project,
+  export/import a preset as a file, and choose a preset for an OBS layout: it switches on by itself when you add
+  recordings with that layout (and a message says so).
+- **Callout:** Clean up presets, and your own filler words ("bruh", a catchphrase) that Clean up offers to cut.
+- **Swipe review:** what ↑ does (★ star, or keep and add a tag), card size, starting speed, which deck opens and
+  in what order (timeline, longest or shortest first), and whether cards show the words said.
+- **Tracks:** track templates (your music/SFX/voiceover tracks with their names, colours, order, volume and sync
+  lock) to add to any project or to every new project; the colour of new recording tracks by role; sync lock on or
+  off for new tracks.
+- **Export presets:** which files (Premiere XML, EDL, CSV, SRT, TXT, MP4), a name pattern such as
+  `{project}_{date}_roughcut`, a folder (or ask each time), stereo/mono, tracks to leave out, quick-render quality.
+  Save the Export dialog's choices as a preset, run one from the dialog or File → Export with preset, or press
+  `Ctrl+Shift+E` for the default one. A file that's already there is never replaced: the new one is named "… (2)".
+- **Defaults:** autosave delay, backups kept per project (3–100), target length for new projects, and writing down
+  the words of every recording automatically.
+- **Backup & move:** every setting in one `.eclipse-settings` file. Importing shows what's in the file and brings in
+  only the sections you tick. Projects, recordings, sounds, the recent list and the music folder are not in it.
+
+Not offered, on purpose: switching off analysis when recordings are added (the analysis is what makes the clips and
+playback), and moving the cache folder (Storage shows where it is).
 
 ## Where Eclipse Slash keeps its files
 

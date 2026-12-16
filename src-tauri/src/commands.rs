@@ -320,6 +320,12 @@ pub async fn backups_list(project_path: Option<String>) -> Result<Vec<project::B
     .await
 }
 
+/// Settings → Defaults: how many backups to keep per project (3–100).
+#[tauri::command]
+pub fn backups_keep(n: usize) {
+    project::set_keep_backups(n);
+}
+
 #[tauri::command]
 pub async fn backup_read(path: String) -> Result<String, String> {
     blocking(move || {

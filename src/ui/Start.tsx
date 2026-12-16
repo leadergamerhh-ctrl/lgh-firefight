@@ -36,7 +36,7 @@ export function Start() {
         </div>
         <p className="start-lead">Drop in a session. Eclipse Slash finds the fights, the talk and the dead air, and suggests a rough cut. You decide what goes.</p>
         <div className="start-actions">
-          <button className="btn primary big" onClick={newProjectAction} data-testid="new-project" data-autofocus>
+          <button className="btn primary big" onClick={() => newProjectAction()} data-testid="new-project" data-autofocus>
             New project
           </button>
           <button

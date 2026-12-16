@@ -1,6 +1,6 @@
 # Eclipse Slash (formerly Firefight) CI. Linux runs every test, the UI tests included; Windows runs the tests and builds the installer and the
 # portable copy (uploaded as build artifacts). When both pass on main, the release job publishes the build to the public
-# installers repo, where the installed app finds it (DEVLOG 36). Each build is version 2.1.<build number> (2.1 is the first with SFX Board and Cinematic Open; it follows package.json).
+# installers repo, where the installed app finds it (DEVLOG 36). Each build is version 2.2.<build number> (2.2 is the first with "Make it yours" customisation; it follows package.json).
 # Secrets (both optional; without them everything else still runs and the release step says what's missing):
 #   TAURI_SIGNING_PRIVATE_KEY  signs the installer; the app only installs updates signed with it
 #   RELEASES_TOKEN             a token that can publish releases to leadergamerhh-ctrl/lgh-firefight-releases
@@ -18,7 +18,8 @@ jobs:
   linux:
     name: Tests (Linux, full suite)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # 2.1 added Cinematic Open renders to the real-app smoke; the full suite now runs past an hour on a CI runner.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -109,10 +110,10 @@ jobs:
       - name: "Tests (no UI tests: those run on Linux against the same mock build)"
         shell: pwsh
         run: ./scripts/test-all.ps1
-      - name: Version (2.1.<build number>)
+      - name: Version (2.2.<build number>)
         shell: pwsh
         run: |
-          $v = "2.1.${{ github.run_number }}"
+          $v = "2.2.${{ github.run_number }}"
           "FF_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
           New-Item -ItemType Directory -Force build-cache | Out-Null
           $conf = Join-Path $PWD "build-cache\version.json"
@@ -176,7 +177,7 @@ jobs:
     env:
       REPO: leadergamerhh-ctrl/lgh-firefight-releases
       GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-      V: 2.1.${{ github.run_number }}
+      V: 2.2.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
         with:

@@ -1,5 +1,5 @@
 /** Markers CSV: recording, start_tc, end_tc, label, intensity, tags, note — one row per clip on the timeline. */
-import { LABEL_INFO } from "../core/types";
+import { LABEL_DEFAULT } from "../core/types";
 import { fpsValue, type Project } from "../edit/model";
 import { events, srcTc } from "./common";
 import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
@@ -16,7 +16,7 @@ export function toCsv(p: Project, sfx?: SfxExportOpts): string {
   const tagName = new Map(p.tags.map((t) => [t.id, t.name]));
   const rows = [["recording", "start_tc", "end_tc", "label", "intensity", "tags", "note"]];
   for (const e of events(p))
-    rows.push([e.media.name, srcTc(e.clip.inF, e.media), srcTc(e.clip.outF, e.media), LABEL_INFO[e.clip.label].name + (e.clip.reaction ? " ★" : ""), String(p.segments[e.media.key]?.find((s) => s.id === e.clip.segId)?.intensity ?? 0), e.clip.tags.map((t) => tagName.get(t) ?? `Tag ${t}`).join("; "), e.clip.note]);
+    rows.push([e.media.name, srcTc(e.clip.inF, e.media), srcTc(e.clip.outF, e.media), LABEL_DEFAULT[e.clip.label].name + (e.clip.reaction ? " ★" : ""), String(p.segments[e.media.key]?.find((s) => s.id === e.clip.segId)?.intensity ?? 0), e.clip.tags.map((t) => tagName.get(t) ?? `Tag ${t}`).join("; "), e.clip.note]);
   // SFX Board: one row per approved sound (label SFX, tags = category, note = sound · gain · file).
   for (const m of sfx?.markers === false ? [] : sfxPlan(p, { ...sfx, track: false }).marks) {
     const q = m.cue;

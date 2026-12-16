@@ -272,6 +272,8 @@ export interface CleanupOpts {
   hard: boolean;
   soft: Record<SoftFiller, boolean>;
   maybe: boolean;
+  /** Hayden's own words to cut (Settings → Clean up presets: single words, e.g. a catchphrase). Missing = none. */
+  extra?: string[];
   scope: { kind: "all" } | { kind: "clips"; ids: string[] } | { kind: "media"; key: string };
 }
 
@@ -334,6 +336,7 @@ const SOFT_OF: Record<string, SoftFiller> = { like: "like", so: "so", basically:
 const HARD_WORDS = new Set(["um", "umm", "uh", "uhh", "er", "erm", "ah", "ahh", "hmm", "hm", "mm", "mhm"]);
 
 export function wantFiller(w: Word, o: CleanupOpts): boolean {
+  if (o.extra?.length && o.extra.includes(bare(w.text))) return true;
   if (!w.filler) return false;
   if (w.filler === "maybe") return o.maybe;
   if (w.filler === "hard") return o.hard && HARD_WORDS.has(bare(w.text));

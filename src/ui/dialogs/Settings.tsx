@@ -1,33 +1,48 @@
 /**
- * Settings: Analysis (with a live "Would suggest cutting…" preview before anything changes), Keys (rebind, conflicts,
- * reset), App (UI scale, motion, sounds, tags) and Cache (size, limit, clear: only Firefight's own files).
+ * Settings: a searchable list of sections. Analysis (with a live "Would suggest cutting…" preview before anything
+ * changes), Keyboard (rebind, find, only changed, import/export), Storage (only Eclipse Slash's own files), and the
+ * "Make it yours" sections in ../settings/Customise.tsx.
  */
 import { CineSettings } from "../cinematic/CineSettings";
 import { Logo } from "../Logo";
 import { Wordmark } from "../Wordmark";
-import { TAG_COLOURS } from "../../theme/palette";
 import { useEffect, useState } from "react";
 import { PRESETS, applyPreset, thresholdDb } from "../../analysis/presets";
 import { backend, type CacheStats } from "../../backend";
 import type { AnalysisSettings, PresetId, Sensitivity } from "../../core/types";
-import { hms, MAX_TAGS } from "../../edit/model";
-import { ACTIONS, comboOf, conflicts, defaultKeymap, prettyKey, type Action } from "../../state/keys";
+import { hms } from "../../edit/model";
+import { ACTIONS, comboOf, conflicts, defaultKeymap, mergeKeymap, prettyKey, type Action } from "../../state/keys";
+import {
+  BackupSection,
+  CleanupPresetsSection,
+  DefaultsSection,
+  DetectionSection,
+  ExportPresetsSection,
+  LookSection,
+  OpenFile,
+  SwipeSection,
+  TagsLabelsSection,
+  TracksSection,
+  WorkspacesSection,
+} from "../settings/Customise";
 import {
   closeDialog,
-  edit,
   previewSettings,
   project,
   saveSettings,
+  type SettingsTab,
   setKeymap,
-  setPrefs,
   setSettings,
   toast,
   useApp,
 } from "../../state/store";
 import { Modal } from "./Modal";
+import { matchesSearch, NAV } from "../settings/nav";
 import { LibrarySettings } from "../sfxboard/LibrarySettings";
 import { FAST_BELOW, resolvedModel, setCalloutSettings, useCalloutSettings } from "../../state/callout";
 import { checkForUpdates, setUpdateSettings, useUpdate, useUpdateSettings } from "../../state/update";
+
+const KEYS_KIND = "eclipse-slash-shortcuts";
 
 /** The one sentence about AI, shown in Settings → Callout and in the README (rule 6). */
 export const AI_RULE =
@@ -120,49 +135,79 @@ function CalloutTab() {
   );
 }
 
-type Tab = "analysis" | "keys" | "app" | "callout" | "sfx" | "cinematic" | "cache" | "updates";
+type Tab = SettingsTab;
 
 export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial ?? "analysis");
+  const [q, setQ] = useState("");
   const hasProject = useApp((s) => !!s.h);
+  const shown = q.trim() ? matchesSearch(q) : NAV;
   return (
     <Modal title="Settings" onClose={closeDialog} wide testId="settings-dialog">
       <div className="settings-layout">
-        <div className="tabs settings-nav" role="tablist" aria-orientation="vertical">
-          {(
-            [
-              ["analysis", "Analysis"],
-              ["keys", "Keyboard"],
-              ["app", "Look, sound & tags"],
-              ["callout", "Callout"],
-              ["sfx", "SFX Board"],
-              ["cinematic", "Cinematic Open"],
-              ["cache", "Storage"],
-              ["updates", "Updates"],
-            ] as [Tab, string][]
-          ).map(([t, n]) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              className={`tab ${tab === t ? "on" : ""}`}
-              onClick={() => setTab(t)}
-              disabled={t === "analysis" && !hasProject}
-              data-testid={`settings-tab-${t}`}
-            >
-              {n}
-            </button>
-          ))}
+        <div className="settings-side">
+          <input
+            type="search"
+            className="settings-search"
+            placeholder="Search settings"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              const m = matchesSearch(e.target.value).filter((n) => n.id !== "analysis" || hasProject);
+              if (e.target.value.trim() && m.length && !m.some((n) => n.id === tab)) setTab(m[0]!.id);
+            }}
+            aria-label="Search settings"
+            data-testid="settings-search"
+          />
+          <div className="tabs settings-nav" role="tablist" aria-orientation="vertical">
+            {shown.map(({ id: t, name: n }) => (
+              <button
+                key={t}
+                role="tab"
+                aria-selected={tab === t}
+                className={`tab ${tab === t ? "on" : ""}`}
+                onClick={() => setTab(t)}
+                disabled={t === "analysis" && !hasProject}
+                data-testid={`settings-tab-${t}`}
+              >
+                {n}
+              </button>
+            ))}
+            {shown.length ? null : <p className="faint small settings-none">Nothing matches “{q}”.</p>}
+          </div>
         </div>
         <div className="settings-pane" role="tabpanel">
-          {tab === "analysis" && hasProject ? (
-            <Analysis />
+          {tab === "analysis" ? (
+            hasProject ? (
+              <Analysis />
+            ) : (
+              <p className="dim">Open a project to change how it's analysed. Saved detection presets are in Detection presets.</p>
+            )
           ) : tab === "keys" ? (
             <Keys />
           ) : tab === "app" ? (
-            <AppTab />
+            <LookSection />
+          ) : tab === "workspaces" ? (
+            <WorkspacesSection />
+          ) : tab === "tags" ? (
+            <TagsLabelsSection />
+          ) : tab === "detection" ? (
+            <DetectionSection />
           ) : tab === "callout" ? (
-            <CalloutTab />
+            <div className="col">
+              <CalloutTab />
+              <CleanupPresetsSection />
+            </div>
+          ) : tab === "swipe" ? (
+            <SwipeSection />
+          ) : tab === "tracks" ? (
+            <TracksSection />
+          ) : tab === "exports" ? (
+            <ExportPresetsSection />
+          ) : tab === "defaults" ? (
+            <DefaultsSection />
+          ) : tab === "backup" ? (
+            <BackupSection />
           ) : tab === "sfx" ? (
             <LibrarySettings />
           ) : tab === "cinematic" ? (
@@ -351,12 +396,52 @@ function Keys() {
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);
   }, [listen, km]);
-  const groups = [...new Set(Object.values(ACTIONS).map((a) => a.group))];
+  const [find, setFind] = useState("");
+  const [changed, setChanged] = useState(false);
+  const def = defaultKeymap();
+  const isChanged = (a: Action) => km[a].join("|") !== def[a].join("|");
+  const want = (a: Action) =>
+    (!changed || isChanged(a)) &&
+    (!find.trim() || `${ACTIONS[a].name} ${ACTIONS[a].group} ${km[a].map(prettyKey).join(" ")}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const all = Object.keys(ACTIONS) as Action[];
+  const groups = [...new Set(Object.values(ACTIONS).map((a) => a.group))].filter((g) => all.some((a) => ACTIONS[a].group === g && want(a)));
   return (
     <div className="col">
-      <div className="row">
-        <span className="dim">Click a shortcut, then press the new keys. Esc cancels.</span>
+      <div className="row wrap">
+        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a shortcut" aria-label="Find a shortcut" data-testid="keys-find" />
+        <label className="row small">
+          <input type="checkbox" checked={changed} onChange={(e) => setChanged(e.target.checked)} data-testid="keys-changed" />
+          Only the ones I changed
+        </label>
         <span className="grow" />
+        <button
+          className="btn small"
+          onClick={() =>
+            void backend
+              .saveAs({ title: "Export shortcuts", defaultPath: "Eclipse Slash shortcuts.eclipse-keys", ext: "eclipse-keys", name: "Shortcuts" })
+              .then((path) => (path ? backend.exportWrite(path, JSON.stringify({ kind: KEYS_KIND, keymap: km }, null, 2)).then(() => toast("Shortcuts saved.", "good")) : undefined))
+              .catch((e) => toast(`Couldn't save them: ${e instanceof Error ? e.message : e}`, "bad"))
+          }
+          data-testid="keys-export"
+        >
+          Export…
+        </button>
+        <OpenFile
+          label="Import…"
+          accept=".eclipse-keys,.json"
+          testId="keys-import"
+          onText={(t) => {
+            try {
+              const o = JSON.parse(t);
+              if (o?.kind !== KEYS_KIND || !o.keymap || typeof o.keymap !== "object") throw new Error();
+              setKeymap(mergeKeymap(o.keymap));
+              setWarn(null);
+              toast("Shortcuts imported.", "good");
+            } catch {
+              toast("That file isn't an Eclipse Slash shortcuts file.", "bad");
+            }
+          }}
+        />
         <button
           className="btn small"
           onClick={() => {
@@ -367,15 +452,17 @@ function Keys() {
           Reset all
         </button>
       </div>
+      <span className="dim">Click a shortcut, then press the new keys. Esc cancels.</span>
+      {groups.length ? null : <p className="faint">No shortcuts match.</p>}
       {warn ? <div className="warnbox">{warn}</div> : null}
       <div className="keys-cols">
         {groups.map((g) => (
           <div key={g}>
             <h3 className="sub">{g}</h3>
             {(Object.keys(ACTIONS) as Action[])
-              .filter((a) => ACTIONS[a].group === g)
+              .filter((a) => ACTIONS[a].group === g && want(a))
               .map((a) => (
-                <div key={a} className="key-row">
+                <div key={a} className={`key-row ${isChanged(a) ? "changed" : ""}`}>
                   <span className="grow">{ACTIONS[a].name}</span>
                   <button
                     className={`btn small key-btn ${listen === a ? "on" : ""}`}
@@ -395,161 +482,6 @@ function Keys() {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ App: scale, motion, sounds, tags
-
-function AppTab() {
-  const prefs = useApp((s) => s.prefs);
-  const tags = useApp((s) => s.h?.present.tags);
-  return (
-    <div className="settings-grid">
-      <div className="col">
-        <label className="setting">
-          <span>Interface size</span>
-          <input
-            type="range"
-            min={0.9}
-            max={1.5}
-            step={0.05}
-            value={prefs.uiScale}
-            onChange={(e) => setPrefs({ uiScale: Number(e.target.value) })}
-            aria-label="Interface size"
-          />
-          <span className="mono val">{Math.round(prefs.uiScale * 100)}%</span>
-        </label>
-        <label className="setting check">
-          <input
-            type="checkbox"
-            checked={prefs.reduceMotion}
-            onChange={(e) => setPrefs({ reduceMotion: e.target.checked })}
-          />
-          <span>Reduce motion (no slides or shakes; quick fades instead)</span>
-        </label>
-        <label className="setting check">
-          <input type="checkbox" checked={prefs.sfx} onChange={(e) => setPrefs({ sfx: e.target.checked })} />
-          <span>Swipe sounds</span>
-        </label>
-        <label className="setting">
-          <span>Sound volume</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={prefs.sfxVolume}
-            onChange={(e) => setPrefs({ sfxVolume: Number(e.target.value) })}
-            disabled={!prefs.sfx}
-            aria-label="Sound volume"
-          />
-          <span className="mono val">{Math.round(prefs.sfxVolume * 100)}%</span>
-        </label>
-        <label className="setting check">
-          <input
-            type="checkbox"
-            checked={prefs.swipeHints}
-            onChange={(e) => setPrefs({ swipeHints: e.target.checked })}
-          />
-          <span>Show the hints in Swipe review</span>
-        </label>
-        <label className="setting check">
-          <input
-            type="checkbox"
-            checked={!useApp.getState().settings.introSeen}
-            onChange={(e) => void saveSettings({ introSeen: !e.target.checked })}
-          />
-          <span>Play the intro on start</span>
-        </label>
-      </div>
-      <div className="col">
-        <h3 className="sub">
-          Tags{" "}
-          {tags ? (
-            <span className="faint">
-              ({tags.length}/{MAX_TAGS})
-            </span>
-          ) : null}
-        </h3>
-        {!tags ? <p className="dim">Open a project to edit its tags.</p> : <TagEditor />}
-      </div>
-    </div>
-  );
-}
-
-function TagEditor() {
-  const tags = useApp((s) => s.h!.present.tags);
-  const set = (id: number, patch: Partial<{ name: string; color: string }>) =>
-    edit((p) => ({ ...p, tags: p.tags.map((t) => (t.id === id ? { ...t, ...patch } : t)) }), "Edit tag");
-  return (
-    <div className="col" style={{ gap: 4 }} data-testid="tag-editor">
-      {tags.map((t, i) => (
-        <div key={t.id} className="row">
-          <span className="mono faint" style={{ width: 16 }}>
-            {i < 8 ? i + 1 : ""}
-          </span>
-          <input
-            type="color"
-            value={t.color}
-            onChange={(e) => set(t.id, { color: e.target.value })}
-            aria-label={`Colour of ${t.name}`}
-          />
-          <input
-            type="text"
-            value={t.name}
-            maxLength={24}
-            onChange={(e) => set(t.id, { name: e.target.value })}
-            aria-label={`Name of tag ${i + 1}`}
-          />
-          <button
-            className="btn small ghost"
-            aria-label={`Delete ${t.name}`}
-            onClick={() =>
-              edit(
-                (p) => ({
-                  ...p,
-                  tags: p.tags.filter((x) => x.id !== t.id),
-                  seq: {
-                    ...p.seq,
-                    items: p.seq.items.map((it) =>
-                      it.kind === "clip" && it.clip.tags.includes(t.id)
-                        ? { kind: "clip", clip: { ...it.clip, tags: it.clip.tags.filter((x) => x !== t.id) } }
-                        : it,
-                    ),
-                  },
-                }),
-                "Delete tag",
-              )
-            }
-          >
-            ✕
-          </button>
-        </div>
-      ))}
-      <button
-        className="btn small"
-        disabled={tags.length >= MAX_TAGS}
-        onClick={() =>
-          edit(
-            (p) => ({
-              ...p,
-              tags: [
-                ...p.tags,
-                {
-                  id: Math.max(0, ...p.tags.map((t) => t.id)) + 1,
-                  name: `Tag ${p.tags.length + 1}`,
-                  color: TAG_COLOURS[p.tags.length % TAG_COLOURS.length]!,
-                },
-              ],
-            }),
-            "Add tag",
-          )
-        }
-      >
-        + Add tag
-      </button>
-      {tags.length >= MAX_TAGS ? <p className="hint">That's the most tags a project can have ({MAX_TAGS}).</p> : null}
     </div>
   );
 }
