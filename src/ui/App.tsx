@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { backend } from "../backend";
 import { comboOf, matchAction } from "../state/keys";
+import { useCinematic } from "../cinematic/store";
 import { autosaveNow, boot, importPaths, useApp } from "../state/store";
 import { SwipeReview } from "../swipe/SwipeReview";
 import * as engine from "./playback/engine";
@@ -70,6 +71,13 @@ export function App() {
       const s = useApp.getState();
       if (s.screen !== "editor" || s.swipe || s.dialog) return;
       if (typing(e.target) && e.key !== "Escape") return;
+      const ws = useCinematic.getState().ws;
+      if (e.key === "Escape" && ws === "cinematic") {
+        const c = useCinematic.getState();
+        if (c.shotList) useCinematic.setState({ shotList: false });
+        else if (c.sel) useCinematic.setState({ sel: null });
+        return;
+      }
       if (e.key === "Escape") {
         if (s.maximised) useApp.setState({ maximised: null });
         else if (s.jobsOpen) useApp.setState({ jobsOpen: false });
@@ -77,7 +85,7 @@ export function App() {
         else useApp.setState({ sel: [] });
         return;
       }
-      const a = matchAction(s.keymap, comboOf(e));
+      const a = matchAction(s.keymap, comboOf(e), ws);
       if (!a) return;
       e.preventDefault();
       if (a === "pause") holdingK = true;
@@ -90,7 +98,7 @@ export function App() {
       run(a);
     };
     const up = (e: KeyboardEvent) => {
-      const a = matchAction(useApp.getState().keymap, comboOf(e));
+      const a = matchAction(useApp.getState().keymap, comboOf(e), useCinematic.getState().ws);
       if (a === "pause") holdingK = false;
       if ((a === "reverse" || a === "forward") && jogging) {
         jogging = false;

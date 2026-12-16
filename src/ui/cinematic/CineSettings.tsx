@@ -1,6 +1,7 @@
 /** Settings → Cinematic Open. M6: what the shot finder measures, in plain English, and where each recording stands. */
 import { useApp } from "../../state/store";
 import { cinematicVerdict, useCinematic } from "../../cinematic/store";
+import { MusicFolder } from "./MusicFolder";
 
 export function CineSettings() {
   const p = useApp((s) => s.h?.present ?? null);
@@ -69,6 +70,12 @@ export function CineSettings() {
             })}
           </ul>
         )}
+        <h3 className="sub">Music folder</h3>
+        <p className="dim">
+          Songs for your intros, for example <span className="mono">E:\VIDEO DIRECTOR\Music</span>. They are only read: never
+          copied, converted or changed. Length, BPM and energy show once a song has been used.
+        </p>
+        <MusicFolder />
       </div>
     </div>
   );

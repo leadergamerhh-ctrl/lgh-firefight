@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AppInfo, Backend, UpdateProgress } from "./types";
 import type { SfxBackend } from "../sfxboard/backend";
+import type { CinematicBackend, FolderSong, MusicFile } from "../cinematic/backend";
 import type { LibraryState } from "../sfxboard/types";
 
 const MEDIA_EXTS = ["mkv", "mp4", "mov", "m4v", "flv", "ts", "webm", "avi"];
@@ -21,6 +22,7 @@ export function tauriBackend(): Backend {
   return {
     kind: "tauri",
     sfx: tauriSfx(() => base),
+    cinematic: tauriCinematic(() => base, () => ready),
     async appInfo() {
       // The first call returns the start-up info (including the crash flag); later calls ask again.
       if (first.info) {
@@ -119,6 +121,21 @@ export function tauriBackend(): Backend {
         un?.();
       };
     },
+  };
+}
+
+/** Cinematic Open's music through Rust: analysed read-only (cached by file hash), played from the original. */
+function tauriCinematic(base: () => string, ready: () => Promise<AppInfo>): CinematicBackend {
+  return {
+    async pickMusic() {
+      const t = (await ready()).testPick?.find((p) => AUDIO_EXTS.includes(p.split(".").pop()!.toLowerCase()));
+      if (t) return t;
+      const r = await open({ multiple: false, title: "Choose music", filters: [{ name: "Music", extensions: AUDIO_EXTS }] });
+      return typeof r === "string" ? r : null;
+    },
+    music: (path) => invoke<MusicFile>("cine_music", { path }),
+    musicFolder: (path) => invoke<FolderSong[]>("cine_music_folder", { path }),
+    musicUrl: (m) => `${base()}/s/${m.key}`,
   };
 }
 

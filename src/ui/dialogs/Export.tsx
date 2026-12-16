@@ -19,6 +19,9 @@ import { srt, txt } from "../../callout/export";
 import { cueSheetCsv, cueSheetMd } from "../../export/soundCueSheet";
 import { sfxPlan, type SfxExportOpts } from "../../sfxboard/exportPlan";
 import { ExportSfx, pendingCues, useOffline } from "../sfxboard/ExportSfx";
+import { CINE_DEFAULT, chosenVersion, cinePath, cineXml, ExportCinematic, type CineExportChoice } from "../cinematic/ExportCinematic";
+import { useOfflineMedia } from "../cinematic/IntroExport";
+import { useMusic } from "../../cinematic/musicStore";
 
 type Kind = "xml" | "edl" | "csv" | "render" | "srt" | "txt" | "cues";
 
@@ -52,6 +55,10 @@ export function ExportDialog() {
   const [skipEmpty, setSkipEmpty] = useState(false);
   const [stereo, setStereo] = useState<"stereo" | "mono">("stereo");
   const [sfxMarkers, setSfxMarkers] = useState(true);
+  const [cine, setCine] = useState<CineExportChoice>(CINE_DEFAULT);
+  const offlineMedia = useOfflineMedia();
+  const analyses = useMusic((s) => s.analyses);
+  const intro = chosenVersion(p, cine);
   const offline = useOffline(p);
   const sfxOpts: SfxExportOpts = { markers: sfxMarkers, offline };
   const sx = sfxPlan(p, sfxOpts);
@@ -101,7 +108,16 @@ export function ExportDialog() {
           if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
         }
         await backend.exportWrite(path, text);
-        toast(`Exported ${path.split(/[\\/]/).pop()}`, "good", undefined, 8000);
+        // The intro as its own file and sequence (the main XML above is untouched by it).
+        const introPath = kind === "xml" && intro && cine.on ? cinePath(path, intro) : null;
+        if (introPath && intro) {
+          const { xml, notes } = cineXml(p, intro, cine, offlineMedia, analyses);
+          const problems = checkXmeml(xml, undefined, { allowMkv: true });
+          if (problems.length) throw new Error(`The Cinematic Open XML failed its own check: ${problems.join("; ")}`);
+          await backend.exportWrite(introPath, xml);
+          if (notes.length) toast(notes.join(" "), "info", undefined, 9000);
+        }
+        toast(`Exported ${path.split(/[\\/]/).pop()}${introPath ? ` and ${introPath.split(/[\\/]/).pop()}` : ""}`, "good", undefined, 8000);
       }
       closeDialog();
     } catch (e) {
@@ -196,6 +212,7 @@ export function ExportDialog() {
         </div>
       ) : null}
       {(sx.marks.length || sx.orphans.length) && ["xml", "edl", "csv", "cues"].includes(kind) ? <ExportSfx p={p} opts={sfxOpts} setMarkers={setSfxMarkers} cueSheet={kind === "cues"} /> : null}
+      {kind === "xml" && intro ? <ExportCinematic p={p} choice={cine} set={setCine} /> : null}
       {kind === "edl" ? <p className="hint" data-testid="edl-note">An EDL carries 2 audio tracks; use the Premiere XML for all {allTracks.length || "your"} audio tracks.</p> : null}
       {kind === "render" ? (
         <label className="setting">

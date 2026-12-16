@@ -49,5 +49,17 @@ way it should. Do this once with a real recording, and again if Premiere has a m
    - `Ctrl+E` → **Sound cue sheet** saves a `_sound_cues.csv` and a `_sound_cues.md`. Open the CSV in Excel: one row per
      approved sound with the recording, timestamps, why, the file and the licence.
 
+8. **Cinematic Open (about 3 more minutes).** Pick a song in **Cinematic Open** (`Alt+O`), press **B** to build, then
+   **Export ▾ → Premiere Pro sequence (.xml)** and import that XML as in step 2.
+   - A sequence named **Cinematic Open – Version 1** appears, separate from your main sequence (which is unchanged).
+     Its length matches the length shown under the intro strip.
+   - Play it: the shots are in the order of the intro strip; **slow-motion shots play slowed** (Time Remapping), and
+     shots that dissolve in show a **Cross Dissolve**.
+   - The song is on an audio track named **Cinematic Music** and its drop lines up with the **Drop** marker; your
+     recording's tracks sit underneath it, quieter. A **Narration** track is there (empty until you add narration).
+   - Markers name each act (Bumper, Opening…) and each card (Time card, Episode title…). Cards, captions, letterbox
+     and colour looks are markers for now; they arrive as real overlays in a later update.
+   - Optional: **Export ▾ → Edit list** saves a `.md` and a `.csv` with every shot's file, in/out, speed and why.
+
 **All good?** Then you're done; tell Claude "Premiere check passed".
 **Something off?** Note the step number and what you saw (a screenshot helps), and Firefight will be fixed to match.

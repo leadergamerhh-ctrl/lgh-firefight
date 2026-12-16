@@ -4,6 +4,8 @@
 //!   firefight-cli transcribe <file> [--fast] [--roles mix,mic,game,party]
 //!                                                  Callout: import, analyse, transcribe the voice tracks, print the
 //!                                                  transcript JSON (and the speed) on stdout
+//!   firefight-cli music <file>                     Cinematic Open: analyse a song (tempo, beats, bars, phrases,
+//!                                                  drop) and print it as JSON
 //! Set FIREFIGHT_HOME to keep its cache away from the app's.
 use firefight::ffmpeg::Tools;
 use firefight::media::{jobs::Kind, jobs::Queue, pipeline};
@@ -89,7 +91,12 @@ fn main() {
             eprintln!("transcribed in {:.1} s (model {:.1} s) for {:.1} s of recording", t0.elapsed().as_secs_f64(), t.seconds, t.media_ms / 1000.0);
             println!("{}", serde_json::to_string_pretty(&t).unwrap());
         }
-        _ => die("usage: firefight-cli import <file>... [--no-proxy] | probe <file>"),
+        Some("music") => {
+            let file = PathBuf::from(args.get(1).unwrap_or_else(|| die("which file?")));
+            let m = firefight::cinematic::cmd::music_file(&tools, &file).unwrap_or_else(|e| die(&e));
+            println!("{}", serde_json::to_string_pretty(&m).unwrap());
+        }
+        _ => die("usage: firefight-cli import <file>... [--no-proxy] | probe <file> | transcribe <file> | music <file>"),
     }
 }
 

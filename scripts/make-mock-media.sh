@@ -22,6 +22,15 @@ if [ -f fixtures/out/ff-callout.transcript.json ] && grep -q "\"mediaId\": \"$CK
 else
   "$CLI" transcribe fixtures/media/ff-callout.mp4 > fixtures/out/mock-c.transcript.json
 fi
+# Cinematic Open: two generated songs (made here, never shipped), analysed by the REAL music analyser.
+FF="${FFMPEG:-ffmpeg}"
+mkdir -p fixtures/media/music
+# 120 BPM: kick on every beat, accent on each bar, off-beat ticks; quiet for 16 bars, then the drop (bass + loud) at 32 s.
+"$FF" -y -hide_banner -loglevel error -f lavfi -i "aevalsrc='if(lt(t,32),0.22,0.85)*(0.9*sin(2*PI*55*t)*exp(-mod(t,0.5)*18)+0.5*sin(2*PI*40*t)*exp(-mod(t,2)*9)+0.25*sin(2*PI*3000*t)*exp(-mod(t+0.25,0.5)*90))+if(gte(t,32),0.22*sin(2*PI*55*t),0)':s=22050:d=64" -ac 1 "fixtures/media/music/Pulse Run 120.wav"
+# 90 BPM, steady and calm, no drop.
+"$FF" -y -hide_banner -loglevel error -f lavfi -i "aevalsrc='0.6*(0.9*sin(2*PI*60*t)*exp(-mod(t,2/3)*14)+0.4*sin(2*PI*45*t)*exp(-mod(t,8/3)*6)+0.2*sin(2*PI*2400*t)*exp(-mod(t+1/3,2/3)*80))':s=22050:d=48" -ac 1 "fixtures/media/music/Slow Glide 90.wav"
+"$CLI" music "fixtures/media/music/Pulse Run 120.wav" > fixtures/out/mock-music-a.json
+"$CLI" music "fixtures/media/music/Slow Glide 90.wav" > fixtures/out/mock-music-b.json
 node - "$OUT" <<'JS'
 const fs = require("fs"), path = require("path");
 const out = process.argv[2];
@@ -51,6 +60,14 @@ fs.copyFileSync("fixtures/out/mock-c.transcript.json", path.join(cdst, "transcri
 cv.done.transcript = "transcript.json";
 cv.path = "E:\\VIDEO DIRECTOR\\Recordings\\" + cv.name;
 fs.writeFileSync(path.join(out, "callout-index.json"), JSON.stringify([cv], null, 1));
+// Cinematic Open's songs, shown as if they were in Hayden's music folder.
+fs.mkdirSync(path.join(out, "music"), { recursive: true });
+const songs = ["fixtures/out/mock-music-a.json", "fixtures/out/mock-music-b.json"].map((f) => {
+  const m = JSON.parse(fs.readFileSync(f, "utf8"));
+  fs.copyFileSync(m.path, path.join(out, "music", m.name));
+  return { ...m, file: m.name, path: "E:\\VIDEO DIRECTOR\\Music\\" + m.name };
+});
+fs.writeFileSync(path.join(out, "music", "index.json"), JSON.stringify(songs, null, 1));
 console.log(`mock media: ${views.length} recordings + Callout's spoken one → ${out}`);
 JS
 du -sh "$OUT"

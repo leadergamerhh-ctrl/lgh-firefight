@@ -69,6 +69,8 @@ export interface Clip {
   later: boolean;
   /** A manual edit landed on an unsafe point (in a word, near a shot). */
   unsafe?: { side: "in" | "out"; reason: "shot" | "word" } | null;
+  /** Cinematic Open: the intro version this clip was sent from (Send to timeline), so it can be replaced. */
+  intro?: string;
 }
 
 export type Item = { kind: "clip"; clip: Clip } | { kind: "gap"; id: string; frames: number };

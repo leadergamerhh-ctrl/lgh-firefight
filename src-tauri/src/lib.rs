@@ -74,6 +74,8 @@ pub fn run() {
             sfxboard::cmd::sfx_edit,
             sfxboard::cmd::sfx_taste_get,
             sfxboard::cmd::sfx_taste_set,
+            cinematic::cmd::cine_music,
+            cinematic::cmd::cine_music_folder,
             commands::import_media,
             commands::media_views,
             commands::ensure_media,

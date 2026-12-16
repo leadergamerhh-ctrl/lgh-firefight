@@ -393,6 +393,35 @@ Each entry gives what changed and why.
     shows a CINEMATIC badge on recordings ≥ 90% HUD-free; right-click corrects it (one undo step; stored as optional
     `project.cinematic.hud`). The project format stays 5: `cinematic` is an optional field that older builds keep
     untouched (projectfile.test.ts and tracks.test.ts assert format 5, and a bump would change no behaviour).
+    M7 (music): `cine_music` analyses a song Hayden picks (read in place; the cache holds `music.json`), Settings →
+    Music folder lists his folder with length, BPM and energy once a song has been used. Beat times are rounded to
+    0.001 ms so the cached copy reads back identical (JSON parsing was 1 ULP off). The music panel: drag the downbeat,
+    the drop and the intro window; Tap tempo (T), ½×, 2×, No drop, "drop at the Burst", ending cut/fade. Amber in the
+    spec is shown with gold (the single accent). The preview plays the original song through the existing read-only
+    `/s/{key}` route, so nothing is copied or converted.
+    M8 (assembler): pure `src/cinematic/assemble.ts` + `styles.ts` (styles are TypeScript, not JSON files: typed and
+    tested; Hayden's own styles live in settings and import/export as JSON via `styleIO.ts`). Alternatives and Swap
+    added for the inspector.
+    M9 (the tab): Edit | Cinematic Open in the top bar (Alt+O). The tab's own keys (B, Shift+B, S, L, Space) are
+    scoped to it, so they never clash with the editor's L/S/Space; app-wide keys (undo, save, help…) work in both. The
+    panels live in `src/ui/cinematic/` (the prompt's `src/cinematic/*.tsx`). Analysis is automatic in this app, so the
+    empty state says recordings are still being looked at and offers Show jobs instead of "Analyse now". The preview
+    is muted game audio + the song (the levels go to the export). Card text is a placeholder until §B6 (M11).
+    M10 (export): Send to timeline (start or playhead, one undo, "Replace the intro I sent before"; slow-motion shots
+    go in at normal speed because the main timeline has no speed change, and the toast says so). Export ▾: a separate
+    Premiere XML with one "Cinematic Open – <version>" sequence (V1 shots with Time Remap for slow motion and
+    cross-dissolves where both shots have the frames, every source audio track at the slot's levels, Cinematic Music,
+    an empty Narration track, markers for acts/cards/drop/flash/push and optional bars), the edit list (.md + .csv)
+    and a 1080p preview MP4 (the existing render job, extended with speed, grade, letterbox, vignette, black gaps,
+    fade and the song; nothing changes for the quick render). The main export is a different file and keeps its bytes.
+    Overlays (cards, captions, letterbox PNG, LUTs) come with M11's text and effects; until then they're markers.
+    The Export dialog's Premiere XML gains a Cinematic Open section when an intro is built (☑ its own sequence,
+    version picker, ☐ bar markers): it writes the intro as a second file next to the main XML, whose bytes are the
+    same ticked or not (e2e). Known limit: the beat tracker can land an octave off (the mock 120 BPM song reads as
+    60, the 90 as 180); the panel's ½×/2× fixes it and the fix is kept and marked as Hayden's. Fixes found on the way:
+    the tab's short class names (`card`, `empty`) collided with app-wide styles and covered the page, so they're
+    prefixed now; a slot looked up its act by position, which named the wrong act when an optional act was off
+    (acts now carry their style index; property test added).
 
 ## Blockers (only Hayden can clear these)
 

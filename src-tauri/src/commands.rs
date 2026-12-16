@@ -356,7 +356,7 @@ pub fn export_remux(st: State<'_, AppState>, key: String) -> Result<String, Stri
 pub fn export_render(st: State<'_, AppState>, params: serde_json::Value) -> Result<String, String> {
     let p: export::RenderParams = serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
     export::guard_output(&p.out)?;
-    let ms: f64 = p.segments.iter().map(|s| s.out_ms - s.in_ms).sum();
+    let ms: f64 = p.segments.iter().map(|s| (s.out_ms - s.in_ms) / if s.speed > 0.0 { s.speed } else { 1.0 }).sum();
     let name = p.out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     Ok(st.queue.push(Kind::Render, &format!("render-{}", uuid::Uuid::new_v4()), &name, ms, params))
 }

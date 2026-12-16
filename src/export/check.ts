@@ -63,7 +63,9 @@ export function checkXmeml(xml: string, parse: (s: string) => Document = (s) => 
           if (!(e > s) || !(o > i)) out.push(`${id}: start/end or in/out are out of order.`);
           // Same rate: lengths must match. A clip at another rate (59.94 in a 60 sequence) is converted, so it may differ.
           const cr = rateOf(c);
-          if (Math.abs(e - s - (o - i)) > 1 && cr?.tb === sr?.tb && cr?.ntsc === sr?.ntsc) out.push(`${id}: its length on the timeline doesn't match its source length.`);
+          // A clip with a constant-speed Time Remap (Cinematic Open's slow motion) covers (out − in) / speed frames.
+          const remapped = Array.from(c.getElementsByTagName("effectid")).some((x) => x.textContent === "timeremap");
+          if (!remapped && Math.abs(e - s - (o - i)) > 1 && cr?.tb === sr?.tb && cr?.ntsc === sr?.ntsc) out.push(`${id}: its length on the timeline doesn't match its source length.`);
           if (s < lastEnd) out.push(`${id} overlaps the clip before it.`);
           lastEnd = e;
           const f = Array.from(c.children).find((x) => x.nodeName === "file");

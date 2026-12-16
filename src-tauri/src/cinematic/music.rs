@@ -250,7 +250,8 @@ pub fn analyse(x: &[f32]) -> MusicAnalysis {
         return empty;
     }
     let beat_frames = track(&sp.flux, period);
-    let beats_ms: Vec<f64> = beat_frames.iter().map(|&f| refine(x, frame_ms(f as f64))).collect();
+    // Rounded to a thousandth of a millisecond, so the cached copy (JSON) reads back exactly the same.
+    let beats_ms: Vec<f64> = beat_frames.iter().map(|&f| (refine(x, frame_ms(f as f64)) * 1000.0).round() / 1000.0).collect();
     // The tempo, precisely: the least-squares slope of beat time against beat number.
     let bpm = if beats_ms.len() >= 4 {
         let n = beats_ms.len() as f64;
@@ -322,6 +323,82 @@ pub fn analyse(x: &[f32]) -> MusicAnalysis {
         }
     }
     MusicAnalysis { version: VERSION, duration_ms, bpm, confidence: conf, beats_ms, downbeat_idx, bars_idx, phrases_idx, drop_ms: drop.0, energy_per_beat: energy, peaks }
+}
+
+
+// ------------------------------------------------------------------ cache (by file hash) and Hayden's music folder
+
+/// The analysis of a music file, kept in its cache folder (the cache key is a hash of the file).
+pub const FILE: &str = "music.json";
+
+/// The analysis of an imported music file (by its cache key): from the cache, or measured now and cached.
+pub fn for_key(tools: &Tools, key: &str) -> Result<MusicAnalysis, String> {
+    let dir = crate::media::cache::dir_for(key);
+    if let Some(m) = std::fs::read(dir.join(FILE)).ok().and_then(|b| serde_json::from_slice::<MusicAnalysis>(&b).ok()) {
+        if m.version == VERSION {
+            return Ok(m);
+        }
+    }
+    let e = crate::media::cache::load(key).ok_or_else(|| "This music file isn't loaded any more. Choose it again.".to_string())?;
+    if !e.path.exists() {
+        return Err(format!("The music file is offline: {}", e.path.display()));
+    }
+    let m = analyse_file(tools, &e.path, &Cancel::default()).map_err(|e| match e {
+        RunError::Cancelled => "Cancelled".to_string(),
+        RunError::Failed(m) => m,
+    })?;
+    crate::paths::write_atomic(&dir.join(FILE), &serde_json::to_vec(&m).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    Ok(m)
+}
+
+/// One song in Hayden's music folder. Length and BPM are known once it has been used (analysed) before.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderSong {
+    pub path: std::path::PathBuf,
+    pub name: String,
+    pub size: u64,
+    pub duration_ms: Option<f64>,
+    pub bpm: Option<f64>,
+    /// A few loudness points (0–1) for the energy thumbnail, when analysed.
+    pub energy: Vec<f32>,
+}
+
+/// Lists the audio files directly in `folder` (read-only; nothing is opened for writing, copied or converted).
+pub fn list_folder(folder: &Path) -> Result<Vec<FolderSong>, String> {
+    let rd = std::fs::read_dir(folder).map_err(|e| format!("Can't open {}: {e}", folder.display()))?;
+    let mut out: Vec<FolderSong> = Vec::new();
+    for ent in rd.flatten() {
+        let p = ent.path();
+        if !p.is_file() || !crate::media::pipeline::is_audio(&p) {
+            continue;
+        }
+        let size = ent.metadata().map(|m| m.len()).unwrap_or(0);
+        let cached = crate::media::cache::fingerprint(&p).ok().and_then(|fp| {
+            let e = crate::media::cache::load(&fp.key)?;
+            let m = std::fs::read(crate::media::cache::dir_for(&fp.key).join(FILE)).ok().and_then(|b| serde_json::from_slice::<MusicAnalysis>(&b).ok());
+            Some((e.probe.duration_ms, m))
+        });
+        let (duration_ms, m) = match cached {
+            Some((d, m)) => (Some(d), m),
+            None => (None, None),
+        };
+        let energy = m.as_ref().map(|m| thumb(&m.energy_per_beat, 24)).unwrap_or_default();
+        out.push(FolderSong { name: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), path: p, size, duration_ms, bpm: m.as_ref().filter(|m| m.bpm > 0.0).map(|m| m.bpm), energy });
+    }
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(out)
+}
+
+fn thumb(e: &[f32], n: usize) -> Vec<f32> {
+    if e.is_empty() {
+        return Vec::new();
+    }
+    (0..n).map(|i| {
+        let a = i * e.len() / n;
+        let b = ((i + 1) * e.len() / n).max(a + 1).min(e.len());
+        e[a..b].iter().copied().fold(0.0, f32::max)
+    }).collect()
 }
 
 /// Test music: clicks at `bpm` (a low thump on each downbeat), optionally quiet until `loud_from_ms`.

@@ -11,8 +11,25 @@ import type { HudOverrides } from "./roles";
 
 interface CineState {
   shots: Record<string, ShotIndex>;
+  /** Which workspace shows: the edit, or the Cinematic Open tab (not saved; the timeline stays as it was). */
+  ws: "edit" | "cinematic";
+  /** The selected slot in the intro strip. */
+  sel: string | null;
+  /** Bumped on each Build (for the drop-in animation) and each Shuffle slot (its seed). */
+  builtAt: number;
+  shuffleN: number;
+  /** The Shot list is open. */
+  shotList: boolean;
 }
-export const useCinematic = create<CineState>(() => ({ shots: {} }));
+export const useCinematic = create<CineState>(() => ({ shots: {}, ws: "edit", sel: null, builtAt: 0, shuffleN: 0, shotList: false }));
+
+/** The intro preview's transport, filled in while the preview is mounted (Space plays it from the keyboard). */
+export const previewApi: { toggle: () => void; seek: (ms: number) => void } = { toggle: () => {}, seek: () => {} };
+
+/** Opens or leaves the Cinematic Open tab. The main timeline stops first and is never changed by the switch. */
+export function setWorkspace(ws: "edit" | "cinematic") {
+  useCinematic.setState({ ws, shotList: false });
+}
 
 const loading = new Set<string>();
 

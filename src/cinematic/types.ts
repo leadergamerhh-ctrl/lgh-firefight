@@ -73,4 +73,44 @@ export interface Candidate {
 export interface CinematicProject {
   /** Hayden's HUD correction per recording: "none" = cinematic footage, "full" = has a HUD. */
   hud?: Record<string, "none" | "full">;
+  /** Up to 10 named intro versions; the active one is what the tab shows. */
+  versions?: IntroVersion[];
+  activeId?: string;
+}
+
+export const MAX_VERSIONS = 10;
+
+/** The song for the intro: which file (cache key = file hash), and Hayden's fixes to the measured grid. */
+export interface MusicRef {
+  key: string;
+  path: string;
+  name: string;
+  durationMs: number;
+  fix: import("./music").MusicFix;
+}
+
+/** Length: a target in ms, or "fit" (the whole song from the start offset). */
+export type IntroLength = number | "fit";
+
+/** Which footage Build may use (default: the whole project, HUD-free first). */
+export interface SourceFilter {
+  /** Only these recordings (empty or absent: all). */
+  mediaKeys?: string[];
+  /** Only stretches inside clips with one of these tags (absent: any). */
+  tags?: number[];
+}
+
+/** One intro: its setup (style, length, music, source) and, once built, the assembly. */
+export interface IntroVersion {
+  id: string;
+  name: string;
+  styleId: string;
+  length: IntroLength;
+  /** Optional acts turned on (Recap, End card). */
+  include: import("./styles").ActKind[];
+  music?: MusicRef;
+  source?: SourceFilter;
+  seed: number;
+  /** Absent until the first Build. Hayden's swaps and locks are kept in it. */
+  built?: import("./assemble").Assembly;
 }

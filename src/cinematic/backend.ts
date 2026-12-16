@@ -1,0 +1,85 @@
+/**
+ * Cinematic Open's part of the backend: music. The desktop app analyses a song Hayden chose (Rust, read-only; the
+ * analysis is cached by file hash) and lists his music folder; the browser edition has none (`cinematic: null`);
+ * the mock backend serves songs analysed by the REAL analyser when the mock media was built.
+ */
+import type { MusicAnalysis } from "./music";
+
+export const CANT_READ = "Can't read this file. Use a WAV/MP3/FLAC/M4A you own.";
+
+/** A chosen song and its analysis. `key` is its cache key (a hash of the file). */
+export interface MusicFile {
+  key: string;
+  path: string;
+  name: string;
+  durationMs: number;
+  analysis: MusicAnalysis;
+}
+
+/** One audio file in Hayden's music folder. Length and BPM are known once the song has been used. */
+export interface FolderSong {
+  path: string;
+  name: string;
+  size: number;
+  durationMs: number | null;
+  bpm: number | null;
+  /** Up to 24 loudness points (0–1) for the energy thumbnail; empty until analysed. */
+  energy: number[];
+}
+
+export interface CinematicBackend {
+  /** Asks Hayden for one song (null: cancelled). */
+  pickMusic(): Promise<string | null>;
+  /** Reads and analyses a song (cached after the first time). Rejects with a plain-English message. */
+  music(path: string): Promise<MusicFile>;
+  /** The audio files directly in a folder. Nothing in it is opened for writing. */
+  musicFolder(path: string): Promise<FolderSong[]>;
+  /** Where the page plays the song from (the original, read-only). */
+  musicUrl(m: Pick<MusicFile, "key" | "path">): string;
+}
+
+// ------------------------------------------------------------------ mock
+
+interface MockSong extends MusicFile {
+  file: string;
+}
+
+/** Songs made and analysed by scripts/make-mock-media.sh (mock-media/music/index.json). */
+export function mockCinematicBackend(): CinematicBackend {
+  let songs: Promise<MockSong[]> | null = null;
+  const all = () =>
+    (songs ??= fetch("mock-media/music/index.json")
+      .then((r) => (r.ok ? (r.json() as Promise<MockSong[]>) : []))
+      .catch(() => []));
+  const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  const used = new Set<string>();
+  return {
+    async pickMusic() {
+      const w = window as unknown as { __ff?: { musicPick?: string | null } };
+      if (w.__ff?.musicPick !== undefined) return w.__ff.musicPick;
+      return (await all())[0]?.path ?? null;
+    },
+    async music(path) {
+      const s = (await all()).find((x) => base(x.path) === base(path));
+      if (!s) throw new Error(CANT_READ);
+      used.add(s.key);
+      return { key: s.key, name: s.name, durationMs: s.durationMs, analysis: s.analysis, path };
+    },
+    async musicFolder(path) {
+      const list = (await all()).filter((s) => s.path.slice(0, s.path.length - base(s.path).length - 1) === path);
+      return list.map((s) => {
+        const known = used.has(s.key);
+        const e = s.analysis.energyPerBeat;
+        return {
+          path: s.path,
+          name: base(s.path),
+          size: Math.round(s.durationMs * 44.1),
+          durationMs: known ? s.durationMs : null,
+          bpm: known ? s.analysis.bpm : null,
+          energy: known ? Array.from({ length: 24 }, (_, i) => Math.max(...e.slice(Math.floor((i * e.length) / 24), Math.max(Math.floor(((i + 1) * e.length) / 24), Math.floor((i * e.length) / 24) + 1)))) : [],
+        };
+      });
+    },
+    musicUrl: (m) => `mock-media/music/${encodeURIComponent(base(m.path))}`,
+  };
+}

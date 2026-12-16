@@ -87,10 +87,17 @@ export interface CacheStats {
 }
 
 export interface RenderSegment {
+  /** Empty: a black segment with silence (Cinematic Open's cards on their own). */
   key: string;
   inMs: number;
   outMs: number;
   audio: number[];
+  /** Cinematic Open: a level per audio stream (dB, same order as `audio`). */
+  audioDb?: number[];
+  /** Cinematic Open: constant speed (0.5 = half-speed slow motion). */
+  speed?: number;
+  grade?: string;
+  fadeOutMs?: number;
 }
 
 export interface RecentInfo {
@@ -124,6 +131,8 @@ export interface AppSettings {
   callout?: Partial<CalloutSettings>;
   /** Settings → SFX Board (suggestion rules). The library and the learned taste have their own files. */
   sfxBoard?: Partial<import("../sfxboard/types").SfxPrefs>;
+  /** Settings → Cinematic Open (the music folder and its licence note). */
+  cinematic?: { musicFolder?: string; musicLicence?: string; /** Hayden's own styles ("Save my style"). */ styles?: import("../cinematic/styles").Style[] };
   /** Settings → Updates. */
   updates?: Partial<UpdateSettings>;
 }
@@ -187,6 +196,8 @@ export interface Backend {
   readonly kind: "tauri" | "mock" | "browser";
   /** SFX Board's sound library; null where there are no sound folders to read (the browser edition). */
   readonly sfx: import("../sfxboard/backend").SfxBackend | null;
+  /** Cinematic Open's music (analysis, Hayden's music folder); null where songs can't be read (the browser edition). */
+  readonly cinematic: import("../cinematic/backend").CinematicBackend | null;
   appInfo(): Promise<AppInfo>;
   importMedia(paths: string[]): Promise<{ media: MediaView[]; failed: { path: string; message: string }[]; skipped: string[] }>;
   mediaViews(keys: string[]): Promise<(MediaView | null)[]>;
@@ -213,7 +224,7 @@ export interface Backend {
   settingsSet(s: AppSettings): Promise<void>;
   exportWrite(path: string, text: string): Promise<void>;
   exportRemux(key: string): Promise<string>;
-  exportRender(params: { out: string; segments: RenderSegment[]; height?: number }): Promise<string>;
+  exportRender(params: { out: string; segments: RenderSegment[]; height?: number; fps?: number; letterbox?: boolean; vignette?: number; music?: { key: string; offsetMs: number; db: number; fadeOutMs: number } }): Promise<string>;
   endSession(): Promise<void>;
   /** URL of a file in a recording's cache folder. */
   cacheUrl(key: string, file: string): string;

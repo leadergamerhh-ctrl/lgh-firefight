@@ -169,14 +169,21 @@ function measure(t: Transcript) {
     toast(`Accurate speech-to-text ran at ×${speed} real time on this PC, so Callout will use Fast for new recordings. Change it in Settings → Callout.`, "info", undefined, 9000);
 }
 
+// Chained, not replaced: other modules (Cinematic Open's shot finder) hang off the same hooks, in any import order.
+const prevAnalysed = hooks.analysed;
 hooks.analysed = (key) => {
+  prevAnalysed(key);
   if (!cget().transcripts[key] && useApp.getState().media[key]?.view?.done.transcript) void loadTranscript(key);
   else void transcribe(key);
 };
+const prevAttached = hooks.attached;
 hooks.attached = (key) => {
+  prevAttached(key);
   if (useApp.getState().media[key]?.view?.done.transcript) void loadTranscript(key);
 };
+const prevDone = hooks.jobDone;
 hooks.jobDone = (j: Job) => {
+  prevDone(j);
   if (j.kind === "transcribe") void loadTranscript(j.key);
 };
 

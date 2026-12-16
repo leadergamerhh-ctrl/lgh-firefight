@@ -16,6 +16,8 @@ import { fx } from "./fx";
 import { nextNeedingDecision } from "./sfxboard/SfxPanel";
 import { useCallout } from "../state/callout";
 import { sfx } from "./sfx";
+import { previewApi, setWorkspace, useCinematic } from "../cinematic/store";
+import { buildIntro, lockSelected, shuffleAll, shuffleSelected } from "../cinematic/commands";
 
 const get = () => useApp.getState();
 const set = useApp.setState;
@@ -273,6 +275,21 @@ export function run(a: Action) {
       return set({ maximised: s.maximised ? null : (s.hoverPanel ?? "viewer") });
     case "openProject":
       return void openProjectDialog();
+    case "cinematic":
+      if (!s.h) return;
+      if (useCinematic.getState().ws === "cinematic") return setWorkspace("edit");
+      engine.stop();
+      return setWorkspace("cinematic");
+    case "cineBuild":
+      return buildIntro();
+    case "cineShuffle":
+      return shuffleAll();
+    case "cineShuffleSlot":
+      return shuffleSelected();
+    case "cineLock":
+      return lockSelected();
+    case "cinePlay":
+      return previewApi.toggle();
     case "newProject": {
       const p = s.h?.present;
       if (p && !s.projectPath && (p.media.length || ops.allClips(p).length))

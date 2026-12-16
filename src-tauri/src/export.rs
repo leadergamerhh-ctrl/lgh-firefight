@@ -51,6 +51,34 @@ pub struct Segment {
     /// Audio tracks (0-based, in file order) to mix into the render; empty = silence.
     #[serde(default)]
     pub audio: Vec<usize>,
+    /// Cinematic Open: a level per audio track (dB, same order as `audio`; missing = 0 dB).
+    #[serde(default)]
+    pub audio_db: Vec<f64>,
+    /// Cinematic Open: constant speed (0.5 = half-speed slow motion). The segment lasts (out − in) / speed.
+    #[serde(default = "one")]
+    pub speed: f64,
+    /// Cinematic Open: a colour grade by name (blue, magenta, gold, green, mono; anything else: none).
+    #[serde(default)]
+    pub grade: Option<String>,
+    /// Cinematic Open: fade picture and sound to black over the segment's last N ms.
+    #[serde(default)]
+    pub fade_out_ms: f64,
+}
+fn one() -> f64 {
+    1.0
+}
+
+/// Cinematic Open's song under the whole render: a cached audio file, from `offset_ms` into it.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicMix {
+    pub key: String,
+    #[serde(default)]
+    pub offset_ms: f64,
+    #[serde(default)]
+    pub db: f64,
+    #[serde(default)]
+    pub fade_out_ms: f64,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -60,24 +88,86 @@ pub struct RenderParams {
     pub segments: Vec<Segment>,
     #[serde(default = "default_h")]
     pub height: u32,
+    /// Cinematic Open: a constant frame rate for every segment (so the pieces join exactly).
+    #[serde(default)]
+    pub fps: Option<f64>,
+    #[serde(default)]
+    pub letterbox: bool,
+    /// 0..1: a vignette over the picture.
+    #[serde(default)]
+    pub vignette: f64,
+    #[serde(default)]
+    pub music: Option<MusicMix>,
 }
 fn default_h() -> u32 {
     1080
 }
 
-fn seg_args(tools: &Tools, src: &Path, s: &Segment, h: u32, amf: bool, out: &Path) -> Vec<String> {
+/// FFmpeg's look for a Cinematic Open grade (the preview's CSS grades, as near as FFmpeg's filters get).
+fn grade_filter(g: Option<&str>) -> &'static str {
+    match g {
+        Some("blue") => ",colorbalance=bs=0.08:bm=0.05,eq=saturation=1.1",
+        Some("magenta") => ",colorbalance=rs=0.05:bs=0.06,eq=saturation=1.15",
+        Some("gold") => ",colorbalance=rm=0.06:gm=0.02:bm=-0.06,eq=saturation=1.1",
+        Some("green") => ",colorbalance=gm=0.06,eq=saturation=1.05",
+        Some("mono") => ",hue=s=0,eq=contrast=1.1",
+        _ => "",
+    }
+}
+
+/// atempo only takes 0.5..2, so slower speeds chain it.
+fn atempo(speed: f64) -> String {
+    let mut s = speed.clamp(0.0625, 16.0);
+    let mut parts = vec![];
+    while s < 0.5 {
+        parts.push("atempo=0.5".to_string());
+        s /= 0.5;
+    }
+    while s > 2.0 {
+        parts.push("atempo=2.0".to_string());
+        s /= 2.0;
+    }
+    parts.push(format!("atempo={s:.5}"));
+    parts.join(",")
+}
+
+fn seg_args(tools: &Tools, src: &Path, s: &Segment, p: &RenderParams, amf: bool, out: &Path) -> Vec<String> {
+    let h = p.height;
     let w = (h * 16 / 9) & !1;
     let mut a: Vec<String> = vec!["-y".into()];
     a.extend(tools.hwaccel().iter().map(|s| s.to_string()));
     a.extend(["-ss".into(), format!("{:.3}", s.in_ms / 1000.0), "-i".into(), src.display().to_string()]);
     a.extend(["-f".into(), "lavfi".into(), "-i".into(), "anullsrc=r=48000:cl=stereo".into()]);
-    let dur = ((s.out_ms - s.in_ms) / 1000.0).max(0.04);
-    let mut fc = format!("[0:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v];");
+    let speed = if s.speed > 0.0 { s.speed } else { 1.0 };
+    let dur = ((s.out_ms - s.in_ms) / 1000.0 / speed).max(0.04);
+    let mut vf = format!("[0:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1");
+    if (speed - 1.0).abs() > 1e-6 {
+        vf.push_str(&format!(",setpts=PTS/{speed:.5}"));
+    }
+    if let Some(f) = p.fps {
+        vf.push_str(&format!(",fps={f:.5}"));
+    }
+    vf.push_str(grade_filter(s.grade.as_deref()));
+    if p.vignette > 0.0 {
+        vf.push_str(&format!(",vignette=angle={:.4}", 0.25 + 0.5 * p.vignette.clamp(0.0, 1.0)));
+    }
+    if p.letterbox {
+        vf.push_str(",drawbox=x=0:y=0:w=iw:h=ih*0.126:color=black:t=fill,drawbox=x=0:y=ih*0.874:w=iw:h=ih*0.126+2:color=black:t=fill");
+    }
+    let fade = (s.fade_out_ms / 1000.0).min(dur);
+    if fade > 0.0 {
+        vf.push_str(&format!(",fade=t=out:st={:.3}:d={fade:.3}", dur - fade));
+    }
+    let mut fc = format!("{vf},format=yuv420p[v];");
     if s.audio.is_empty() {
         fc.push_str("[1:a]anull[a]");
     } else {
         for (i, t) in s.audio.iter().enumerate() {
-            fc.push_str(&format!("[0:a:{t}]aresample=48000,aformat=channel_layouts=stereo[a{i}];"));
+            let db = s.audio_db.get(i).copied().unwrap_or(0.0);
+            let vol = if db.abs() > 0.01 { format!(",volume={db:.2}dB") } else { String::new() };
+            let tempo = if (speed - 1.0).abs() > 1e-6 { format!(",{}", atempo(speed)) } else { String::new() };
+            let fa = if fade > 0.0 { format!(",afade=t=out:st={:.3}:d={fade:.3}", dur - fade) } else { String::new() };
+            fc.push_str(&format!("[0:a:{t}]aresample=48000,aformat=channel_layouts=stereo{tempo}{vol}{fa}[a{i}];"));
         }
         for i in 0..s.audio.len() {
             fc.push_str(&format!("[a{i}]"));
@@ -95,47 +185,110 @@ fn seg_args(tools: &Tools, src: &Path, s: &Segment, h: u32, amf: bool, out: &Pat
     a
 }
 
+fn encoder_args(amf: bool) -> Vec<String> {
+    if amf {
+        ["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", "20", "-qp_p", "22"].iter().map(|s| s.to_string()).collect()
+    } else {
+        ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"].iter().map(|s| s.to_string()).collect()
+    }
+}
+
+/// A black segment with silence, the same size, rate and codecs as the others.
+fn black_args(s: &Segment, p: &RenderParams, amf: bool, out: &Path) -> Vec<String> {
+    let h = p.height;
+    let w = (h * 16 / 9) & !1;
+    let dur = ((s.out_ms - s.in_ms) / 1000.0 / if s.speed > 0.0 { s.speed } else { 1.0 }).max(0.04);
+    let fps = p.fps.unwrap_or(60.0);
+    let mut a: Vec<String> = ["-y", "-f", "lavfi", "-i"].iter().map(|s| s.to_string()).collect();
+    a.push(format!("color=c=black:s={w}x{h}:r={fps:.5}:d={dur:.3}"));
+    a.extend(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"].iter().map(|s| s.to_string()));
+    a.extend(["-filter_complex".into(), "[0:v]setsar=1,format=yuv420p[v]".into(), "-map".into(), "[v]".into(), "-map".into(), "1:a".into(), "-t".into(), format!("{dur:.3}")]);
+    a.extend(encoder_args(amf));
+    a.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart"].iter().map(|s| s.to_string()));
+    a.push(out.display().to_string());
+    a
+}
+
 /// Quick render: every timeline segment cut from the originals into one MP4.
 pub fn render(tools: &Tools, job: &Job, ctx: &Ctx) -> Result<(), RunError> {
     let p: RenderParams = serde_json::from_value(job.params.clone()).map_err(|e| RunError::Failed(format!("Bad render request: {e}")))?;
+    render_params(tools, &p, &job.id, &ctx.cancel, &|f| ctx.progress(f))?;
+    ctx.set_result(p.out.display().to_string());
+    Ok(())
+}
+
+/// The render itself (also used by the tests): segments → one MP4 at `p.out`, with the music mixed under it.
+pub fn render_params(tools: &Tools, p: &RenderParams, id: &str, cancel: &crate::ffmpeg::Cancel, progress: &dyn Fn(f64)) -> Result<(), RunError> {
     guard_output(&p.out).map_err(RunError::Failed)?;
     if p.segments.is_empty() {
         return Err(RunError::Failed("The timeline is empty.".into()));
     }
-    let work = paths::cache_dir().join("_render").join(&job.id);
+    let work = paths::cache_dir().join("_render").join(id);
     std::fs::create_dir_all(&work).map_err(|e| RunError::Failed(e.to_string()))?;
-    let total: f64 = p.segments.iter().map(|s| s.out_ms - s.in_ms).sum::<f64>().max(1.0);
+    let total: f64 = p.segments.iter().map(|s| (s.out_ms - s.in_ms) / if s.speed > 0.0 { s.speed } else { 1.0 }).sum::<f64>().max(1.0);
     let mut done_ms = 0.0;
     let mut list = String::new();
     let mut amf = tools.has_amf;
     let result = (|| {
         for (i, s) in p.segments.iter().enumerate() {
-            let e = cache::load(&s.key).ok_or_else(|| RunError::Failed("A clip's recording isn't in the cache.".into()))?;
-            if !e.path.exists() {
-                return Err(RunError::Failed(format!("Offline recording: {}", e.path.display())));
-            }
             let out = work.join(format!("seg_{i:05}.mp4"));
-            let go = |amf: bool| run_with_progress(tools, &seg_args(tools, &e.path, s, p.height, amf, &out), &ctx.cancel, |ms| ctx.progress(((done_ms + ms) / total).min(0.97)));
+            // Cinematic Open: an empty key is black (a card on its own), so the render keeps the intro's timing.
+            let src = if s.key.is_empty() {
+                None
+            } else {
+                let e = cache::load(&s.key).ok_or_else(|| RunError::Failed("A clip's recording isn't in the cache.".into()))?;
+                if !e.path.exists() {
+                    return Err(RunError::Failed(format!("Offline recording: {}", e.path.display())));
+                }
+                Some(e.path)
+            };
+            let go = |amf: bool| {
+                let args = match &src {
+                    Some(path) => seg_args(tools, path, s, p, amf, &out),
+                    None => black_args(s, p, amf, &out),
+                };
+                run_with_progress(tools, &args, cancel, |ms| progress(((done_ms + ms) / total).min(0.95)))
+            };
             let mut r = go(amf);
             if matches!(r, Err(RunError::Failed(_))) && amf {
                 amf = false;
                 r = go(false);
             }
             r?;
-            done_ms += s.out_ms - s.in_ms;
+            done_ms += (s.out_ms - s.in_ms) / if s.speed > 0.0 { s.speed } else { 1.0 };
             list.push_str(&format!("file 'seg_{i:05}.mp4'\n"));
         }
         std::fs::write(work.join("list.txt"), &list).map_err(|e| RunError::Failed(e.to_string()))?;
         let tmp = work.join("render.mp4");
         let args: Vec<String> = ["-y", "-f", "concat", "-safe", "0", "-i"].iter().map(|s| s.to_string()).chain([work.join("list.txt").display().to_string(), "-c".into(), "copy".into(), "-movflags".into(), "+faststart".into(), tmp.display().to_string()]).collect();
-        run_with_progress(tools, &args, &ctx.cancel, |_| {})?;
+        run_with_progress(tools, &args, cancel, |_| {})?;
+        // Cinematic Open: the song under everything (read in place from Hayden's file), fading out at the end if asked.
+        let tmp = if let Some(m) = &p.music {
+            let e = cache::load(&m.key).ok_or_else(|| RunError::Failed("The music file isn't in the cache.".into()))?;
+            if !e.path.exists() {
+                return Err(RunError::Failed(format!("The music file is offline: {}", e.path.display())));
+            }
+            let secs = total / 1000.0;
+            let fade = (m.fade_out_ms / 1000.0).min(secs);
+            let fa = if fade > 0.0 { format!(",afade=t=out:st={:.3}:d={fade:.3}", secs - fade) } else { String::new() };
+            let fc = format!("[1:a:0]aresample=48000,aformat=channel_layouts=stereo,volume={:.2}dB{fa}[m];[0:a][m]amix=inputs=2:normalize=0:duration=first[a]", m.db);
+            let mixed = work.join("mixed.mp4");
+            let args: Vec<String> = vec![
+                "-y".into(), "-i".into(), tmp.display().to_string(), "-ss".into(), format!("{:.3}", m.offset_ms / 1000.0), "-i".into(), e.path.display().to_string(),
+                "-filter_complex".into(), fc, "-map".into(), "0:v".into(), "-map".into(), "[a]".into(), "-c:v".into(), "copy".into(),
+                "-c:a".into(), "aac".into(), "-b:a".into(), "192k".into(), "-ar".into(), "48000".into(), "-ac".into(), "2".into(), "-movflags".into(), "+faststart".into(), mixed.display().to_string(),
+            ];
+            run_with_progress(tools, &args, cancel, |_| {})?;
+            mixed
+        } else {
+            tmp
+        };
         // Copy (not rename) out of the cache: the destination may be on another drive.
         guard_output(&p.out).map_err(RunError::Failed)?;
         std::fs::copy(&tmp, &p.out).map_err(|e| RunError::Failed(format!("Couldn't write {}: {e}", p.out.display())))?;
+        progress(1.0);
         Ok(())
     })();
     let _ = paths::remove_own_dir(&work);
-    result?;
-    ctx.set_result(p.out.display().to_string());
-    Ok(())
+    result
 }

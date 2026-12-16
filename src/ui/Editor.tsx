@@ -11,8 +11,10 @@ import { Logo } from "./Logo";
 import { Timeline } from "./timeline/Timeline";
 import { Viewer } from "./Viewer";
 import { prettyKey, type Action } from "../state/keys";
-import { ArrowLeftRight, Command, Keyboard, ListChecks, Redo2, Settings, Undo2, Zap } from "lucide-react";
+import { ArrowLeftRight, Clapperboard, Command, Keyboard, ListChecks, Redo2, Settings, Undo2, Zap } from "lucide-react";
 import { Ic } from "./Icon";
+import { useCinematic } from "../cinematic/store";
+import { CinematicOpen } from "./cinematic/CinematicOpen";
 
 /** File ▾: New, Open, Save, Save as, Export, Backups, back to the start screen. Keyboard: Enter/Space opens, arrows move. */
 function FileMenu() {
@@ -36,11 +38,20 @@ function FileMenu() {
     { label: "Add recordings…", action: "import", go: () => run("import") },
     { label: "Export…", action: "export", go: () => run("export") },
     { label: "Backups…", go: () => openDialog({ kind: "backups" }) },
-    { label: "Close project (start screen)", go: () => void save().finally(() => useApp.setState({ screen: "start", swipe: false })) },
+    {
+      label: "Close project (start screen)",
+      go: () => void save().finally(() => useApp.setState({ screen: "start", swipe: false })),
+    },
   ];
   return (
     <div className="file-menu" ref={box}>
-      <button className={`btn small ghost ${open ? "on" : ""}`} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} data-testid="file-menu">
+      <button
+        className={`btn small ghost ${open ? "on" : ""}`}
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid="file-menu"
+      >
         File ▾
       </button>
       {open ? (
@@ -107,29 +118,63 @@ export function Editor() {
   const onDrag = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const v = d.which === "bin" ? d.v + (e.clientX - d.x) : d.which === "insp" ? d.v - (e.clientX - d.x) : d.v - (e.clientY - d.y);
+    const v =
+      d.which === "bin"
+        ? d.v + (e.clientX - d.x)
+        : d.which === "insp"
+          ? d.v - (e.clientX - d.x)
+          : d.v - (e.clientY - d.y);
     const lim = d.which === "tl" ? [180, window.innerHeight - 260] : [200, Math.max(220, window.innerWidth / 2 - 200)];
     setSz((s) => ({ ...s, [d.which]: Math.round(Math.max(lim[0]!, Math.min(lim[1]!, v))) }));
   };
   const endDrag = () => (drag.current = null);
+  const ws = useCinematic((s) => s.ws);
+  // Closing the project (or opening another) always comes back to the edit.
+  useEffect(() => () => useCinematic.setState({ ws: "edit", sel: null, shotList: false }), []);
   return (
     <div className="app">
       <TopBar />
-      <div
-        className={`workspace ${max ? `max-${max}` : ""}`}
-        style={{ ["--bin-w" as string]: `${sz.bin}px`, ["--insp-w" as string]: `${sz.insp}px`, ["--tl-h" as string]: `${sz.tl}px` }}
-        onPointerMove={onDrag}
-        onPointerUp={endDrag}
-        data-testid="workspace"
-      >
-        <Bin />
-        <div className="splitter v split-a" onPointerDown={startDrag("bin")} role="separator" aria-orientation="vertical" aria-label="Resize bin" />
-        <Viewer />
-        <div className="splitter v split-b" onPointerDown={startDrag("insp")} role="separator" aria-orientation="vertical" aria-label="Resize inspector" />
-        <Inspector />
-        <div className="splitter h split-c" onPointerDown={startDrag("tl")} role="separator" aria-orientation="horizontal" aria-label="Resize timeline" />
-        <Timeline />
-      </div>
+      {ws === "cinematic" ? (
+        <CinematicOpen />
+      ) : (
+        <div
+          className={`workspace ${max ? `max-${max}` : ""}`}
+          style={{
+            ["--bin-w" as string]: `${sz.bin}px`,
+            ["--insp-w" as string]: `${sz.insp}px`,
+            ["--tl-h" as string]: `${sz.tl}px`,
+          }}
+          onPointerMove={onDrag}
+          onPointerUp={endDrag}
+          data-testid="workspace"
+        >
+          <Bin />
+          <div
+            className="splitter v split-a"
+            onPointerDown={startDrag("bin")}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize bin"
+          />
+          <Viewer />
+          <div
+            className="splitter v split-b"
+            onPointerDown={startDrag("insp")}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize inspector"
+          />
+          <Inspector />
+          <div
+            className="splitter h split-c"
+            onPointerDown={startDrag("tl")}
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize timeline"
+          />
+          <Timeline />
+        </div>
+      )}
       <JobsDrawer />
     </div>
   );
@@ -145,6 +190,7 @@ function TopBar() {
   const undoLabel = useApp((s) => s.h?.label);
   const jobs = useApp((s) => s.jobs);
   const reel = usePlay((s) => s.fightReel);
+  const ws = useCinematic((s) => s.ws);
   const live = jobs.filter((j) => ["running", "queued", "held", "paused"].includes(j.status.state));
   const failed = jobs.filter((j) => j.status.state === "failed").length;
   const running = jobs.find((j) => j.status.state === "running");
@@ -155,45 +201,121 @@ function TopBar() {
         <Wordmark size="sm" sub={null} />
       </div>
       <FileMenu />
-      <button className="proj-name" onClick={() => openDialog({ kind: "rename", what: "project", value: name })} title={path ?? "Not saved yet"} data-testid="project-name">
+      <button
+        className="proj-name"
+        onClick={() => openDialog({ kind: "rename", what: "project", value: name })}
+        title={path ?? "Not saved yet"}
+        data-testid="project-name"
+      >
         {name || "Untitled"}
       </button>
-      <span className={`save-state ${dirty ? "dirty" : ""}`} data-testid="save-state" title={path ?? "Not saved yet: autosave keeps a recovery copy"}>
-        {dirty ? "● Saving…" : path ? `Saved${savedAt ? ` ${new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}` : "Not saved yet"}
+      <span
+        className={`save-state ${dirty ? "dirty" : ""}`}
+        data-testid="save-state"
+        title={path ?? "Not saved yet: autosave keeps a recovery copy"}
+      >
+        {dirty
+          ? "● Saving…"
+          : path
+            ? `Saved${savedAt ? ` ${new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`
+            : "Not saved yet"}
       </span>
       <span className="sep" />
-      <button className="btn small ghost" onClick={() => run("undo")} disabled={!canUndo} title={canUndo ? `Undo: ${undoLabel} (Ctrl+Z)` : "Undo (Ctrl+Z)"} aria-label="Undo">
+      <button
+        className="btn small ghost"
+        onClick={() => run("undo")}
+        disabled={!canUndo}
+        title={canUndo ? `Undo: ${undoLabel} (Ctrl+Z)` : "Undo (Ctrl+Z)"}
+        aria-label="Undo"
+      >
         <Ic i={Undo2} />
       </button>
-      <button className="btn small ghost" onClick={() => run("redo")} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+      <button
+        className="btn small ghost"
+        onClick={() => run("redo")}
+        disabled={!canRedo}
+        title="Redo (Ctrl+Shift+Z)"
+        aria-label="Redo"
+      >
         <Ic i={Redo2} />
       </button>
       <span className="sep" />
-      <button className="btn small" onClick={() => run("swipe")} title="Swipe review (R)" data-testid="open-swipe">
-        <Ic i={ArrowLeftRight} /> Swipe review
-      </button>
-      <button className="btn small" onClick={() => run("autoRoughCut")} title="Auto rough cut (Ctrl+Shift+R)">
-        <Ic i={Zap} /> Auto rough cut
-      </button>
+      <div className="seg ws-tabs" role="tablist" aria-label="Workspace">
+        <button
+          role="tab"
+          aria-selected={ws === "edit"}
+          className={`btn small ${ws === "edit" ? "on" : ""}`}
+          onClick={() => ws !== "edit" && run("cinematic")}
+          data-testid="ws-edit"
+        >
+          Edit
+        </button>
+        <button
+          role="tab"
+          aria-selected={ws === "cinematic"}
+          className={`btn small ${ws === "cinematic" ? "on" : ""}`}
+          onClick={() => ws !== "cinematic" && run("cinematic")}
+          title="Cinematic Open: plan and build the intro (Alt+O)"
+          data-testid="ws-cinematic"
+        >
+          <Ic i={Clapperboard} /> Cinematic Open
+        </button>
+      </div>
+      {ws === "edit" ? (
+        <>
+          <span className="sep" />
+          <button className="btn small" onClick={() => run("swipe")} title="Swipe review (R)" data-testid="open-swipe">
+            <Ic i={ArrowLeftRight} /> Swipe review
+          </button>
+          <button className="btn small" onClick={() => run("autoRoughCut")} title="Auto rough cut (Ctrl+Shift+R)">
+            <Ic i={Zap} /> Auto rough cut
+          </button>
+        </>
+      ) : null}
       {reel ? <span className="chip busy">FIGHT REEL</span> : null}
       <span className="grow" />
-      <button className={`btn small ${live.length ? "on" : ""}`} onClick={() => useApp.setState((s) => ({ jobsOpen: !s.jobsOpen }))} title="Background jobs" data-testid="jobs-button">
+      <button
+        className={`btn small ${live.length ? "on" : ""}`}
+        onClick={() => useApp.setState((s) => ({ jobsOpen: !s.jobsOpen }))}
+        title="Background jobs"
+        data-testid="jobs-button"
+      >
         {running ? <Logo size={16} busy /> : <Ic i={ListChecks} />} Jobs{live.length ? ` · ${live.length}` : ""}
         {failed ? <span className="chip bad">{failed}</span> : null}
       </button>
       <button className="btn small" onClick={() => void save()} title="Save (Ctrl+S)">
         Save
       </button>
-      <button className="btn small primary" onClick={() => run("export")} title="Export (Ctrl+E)" data-testid="open-export">
+      <button
+        className="btn small primary"
+        onClick={() => run("export")}
+        title="Export (Ctrl+E)"
+        data-testid="open-export"
+      >
         Export
       </button>
-      <button className="btn small ghost icon-btn" onClick={() => openDialog({ kind: "palette" })} title="Commands (Ctrl+P)" aria-label="Commands">
+      <button
+        className="btn small ghost icon-btn"
+        onClick={() => openDialog({ kind: "palette" })}
+        title="Commands (Ctrl+P)"
+        aria-label="Commands"
+      >
         <Ic i={Command} />
       </button>
-      <button className="btn small ghost icon-btn" onClick={() => openDialog({ kind: "settings" })} title="Settings" aria-label="Settings">
+      <button
+        className="btn small ghost icon-btn"
+        onClick={() => openDialog({ kind: "settings" })}
+        title="Settings"
+        aria-label="Settings"
+      >
         <Ic i={Settings} />
       </button>
-      <button className="btn small ghost icon-btn" onClick={() => run("help")} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+      <button
+        className="btn small ghost icon-btn"
+        onClick={() => run("help")}
+        title="Keyboard shortcuts (?)"
+        aria-label="Keyboard shortcuts"
+      >
         <Ic i={Keyboard} />
       </button>
     </header>

@@ -25,3 +25,26 @@ describe("keymap", () => {
     expect("bogus" in km).toBe(false);
   });
 });
+
+describe("Cinematic Open keys", () => {
+  it("tab keys only fire in the tab; app-wide keys work in both; editor keys never reach the tab", () => {
+    const km = defaultKeymap();
+    expect(matchAction(km, "B", "cinematic")).toBe("cineBuild");
+    expect(matchAction(km, "S", "cinematic")).toBe("cineShuffleSlot");
+    expect(matchAction(km, "L", "cinematic")).toBe("cineLock");
+    expect(matchAction(km, "Space", "cinematic")).toBe("cinePlay");
+    expect(matchAction(km, "Space")).toBe("play");
+    expect(matchAction(km, "L", "edit")).not.toBe("cineLock");
+    expect(matchAction(km, "Ctrl+Z", "cinematic")).toBe("undo");
+    expect(matchAction(km, "Alt+O", "cinematic")).toBe("cinematic");
+    expect(matchAction(km, "Alt+O")).toBe("cinematic");
+    // An editor-only key (ripple delete) does nothing in the tab.
+    expect(matchAction(km, "Shift+Delete", "cinematic")).toBeNull();
+  });
+  it("rebinding a tab key onto an app-wide key is a conflict; onto an editor key is not", () => {
+    const km = mergeKeymap({ cineBuild: ["Ctrl+S"] });
+    expect(conflicts(km, "Ctrl+S", "cineBuild")).toEqual(["save"]);
+    const km2 = mergeKeymap({ cineBuild: ["Shift+Delete"] });
+    expect(conflicts(km2, "Shift+Delete", "cineBuild")).toEqual([]);
+  });
+});

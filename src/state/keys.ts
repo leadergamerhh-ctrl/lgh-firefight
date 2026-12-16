@@ -10,13 +10,21 @@ export type Action =
   | "nextSuggestion" | "prevSuggestion" | "nextAuto" | "accept" | "reject" | "keepLock" | "trimAction" | "fightReel" | "swipe"
   | "tag1" | "tag2" | "tag3" | "tag4" | "tag5" | "tag6" | "tag7" | "tag8" | "insert" | "overwrite" | "snapping" | "maximise" | "help"
   | "newBin" | "rename" | "import" | "export" | "autoRoughCut" | "newProject" | "openProject" | "saveAs"
-  | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "importAudio" | "sfxSuggest" | "sfxNext";
+  | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "importAudio" | "sfxSuggest" | "sfxNext"
+  | "cinematic" | "cineBuild" | "cineShuffle" | "cineShuffleSlot" | "cineLock" | "cinePlay";
 
 export interface ActionInfo {
   name: string;
-  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "Callout" | "App";
+  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "Callout" | "App" | "Cinematic Open";
   keys: string[];
+  /** Keys that only work inside the Cinematic Open tab (they may reuse an editor key: they never clash). */
+  scope?: "cinematic";
 }
+
+export type Workspace = "edit" | "cinematic";
+
+/** Editor actions that still work inside the Cinematic Open tab (everything else there is the tab's own). */
+const GLOBAL: readonly Action[] = ["undo", "redo", "save", "saveAs", "palette", "help", "export", "cinematic", "newProject", "openProject"];
 
 export const ACTIONS: Record<Action, ActionInfo> = {
   play: { name: "Play / pause", group: "Playback", keys: ["Space"] },
@@ -92,6 +100,12 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   callout: { name: "Show / hide Callout (the words)", group: "Callout", keys: ["Ctrl+T"] },
   cleanUp: { name: "Clean up pauses and fillers…", group: "Callout", keys: ["Ctrl+Shift+C"] },
   restoreWords: { name: "Put back the removed words nearest the playhead", group: "Callout", keys: ["Alt+R"] },
+  cinematic: { name: "Cinematic Open tab (and back to the edit)", group: "Cinematic Open", keys: ["Alt+O"] },
+  cineBuild: { name: "Build the intro", group: "Cinematic Open", keys: ["B"], scope: "cinematic" },
+  cineShuffle: { name: "Shuffle all (new shots everywhere except locked)", group: "Cinematic Open", keys: ["Shift+B"], scope: "cinematic" },
+  cineShuffleSlot: { name: "Shuffle the selected slot", group: "Cinematic Open", keys: ["S"], scope: "cinematic" },
+  cineLock: { name: "Lock / unlock the selected slot", group: "Cinematic Open", keys: ["L"], scope: "cinematic" },
+  cinePlay: { name: "Play / pause the intro preview", group: "Cinematic Open", keys: ["Space"], scope: "cinematic" },
 };
 
 export type Keymap = Record<Action, string[]>;
@@ -117,14 +131,29 @@ export function comboOf(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "
   return parts.join("+");
 }
 
-export function matchAction(km: Keymap, combo: string): Action | null {
-  for (const [a, ks] of Object.entries(km)) if (ks.includes(combo)) return a as Action;
-  return null;
+const scopeOf = (a: Action) => ACTIONS[a]?.scope ?? "edit";
+
+/**
+ * The action for a key in a workspace. In the editor, the Cinematic Open tab's own keys never fire; inside the tab,
+ * its keys come first and only the app-wide editor actions (undo, save, help…) still work, so nothing typed there
+ * can change the main timeline.
+ */
+export function matchAction(km: Keymap, combo: string, ws: Workspace = "edit"): Action | null {
+  const hits = (Object.entries(km) as [Action, string[]][]).filter(([, ks]) => ks.includes(combo)).map(([a]) => a);
+  if (ws === "edit") return hits.find((a) => scopeOf(a) === "edit") ?? null;
+  return hits.find((a) => scopeOf(a) === "cinematic") ?? hits.find((a) => GLOBAL.includes(a)) ?? null;
 }
 
-/** Other actions already using `combo`. */
+/**
+ * Other actions already using `combo` in the same place (the editor, or the Cinematic Open tab): the scope of
+ * `except` when given, else of the first action bound to it. A tab key that reuses an editor key is not a conflict.
+ */
 export function conflicts(km: Keymap, combo: string, except?: Action): Action[] {
-  return (Object.entries(km) as [Action, string[]][]).filter(([a, ks]) => a !== except && ks.includes(combo)).map(([a]) => a);
+  const bound = (Object.entries(km) as [Action, string[]][]).filter(([, ks]) => ks.includes(combo)).map(([a]) => a);
+  const scope = except ? scopeOf(except) : bound[0] ? scopeOf(bound[0]) : "edit";
+  // App-wide actions are live in both places, so they clash with keys of either scope.
+  const clashes = (a: Action) => scopeOf(a) === scope || (scope === "cinematic" && GLOBAL.includes(a)) || (except !== undefined && GLOBAL.includes(except));
+  return bound.filter((a) => a !== except && clashes(a));
 }
 
 export function mergeKeymap(saved?: Record<string, string[]>): Keymap {
