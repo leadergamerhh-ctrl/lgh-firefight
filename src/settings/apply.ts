@@ -8,13 +8,17 @@ import { tracksOf, newTrack, withTracks } from "../tracks/trackTable";
 import type { Project } from "../edit/model";
 import type { Custom, DetectionPreset, ExportPreset, TrackTemplate } from "./schema";
 
-/** A brand-new project with Hayden's defaults: his tags, target length and default track template. */
-export function freshProject(p: Project, c: Custom): Project {
+/**
+ * A brand-new project with Hayden's defaults: his tags, target length and a track template — the default one, or
+ * `tpl` when he picked one in "New project from template" (null: no template at all).
+ */
+export function freshProject(p: Project, c: Custom, tpl?: string | null): Project {
   let q = p;
   if (c.defaults.tags) q = { ...q, tags: c.defaults.tags.map((t) => ({ ...t })) };
   if (c.defaults.targetMin * 60_000 !== q.settings.targetRuntimeMs) q = { ...q, settings: { ...q.settings, targetRuntimeMs: Math.round(c.defaults.targetMin * 60_000) } };
-  const tpl = c.templates.find((t) => t.id === c.tracks.template);
-  if (tpl) q = applyTemplate(q, tpl);
+  const want = tpl === undefined ? c.tracks.template : tpl;
+  const t = c.templates.find((x) => x.id === want);
+  if (t) q = applyTemplate(q, t);
   return q;
 }
 

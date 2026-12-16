@@ -120,7 +120,7 @@ test("a detection preset switches on by itself for its OBS layout", async ({ pag
 
   // A new project with the same recordings: the preset is used straight away, and it says so.
   await page.getByTestId("file-menu").click();
-  await page.getByRole("menuitem", { name: /New project/ }).click();
+  await page.getByRole("menuitem", { name: /^New project(?! from)/ }).click();
   await page.getByRole("button", { name: "Start new project" }).click();
   expect(await state<number>(page, "p.settings.mergeMs")).toBe(before);
   await page.getByTestId("add-recordings").click();
@@ -180,4 +180,29 @@ test("2.3: any tag can have any quick key; picking a taken key swaps the two", a
   await expect.poll(tagsOfSel).toEqual([...new Set([...before, 1, 9])].sort((a, b) => a - b));
   // The choice is saved in the project (each project keeps its own tags and keys).
   expect(await state<number | undefined>(page, "p.tags.find(t => t.id === 9).key")).toBe(1);
+});
+
+test("2.3: New project from template starts with the picked track setup", async ({ page }) => {
+  const tpl = (id: string, name: string, track: string) => ({ id, name, tracks: [{ kind: "free", name: track, colour: "#4ade80", syncLock: true, volumeDb: 0 }] });
+  await page.addInitScript((custom) => {
+    (window as unknown as { __ff: object }).__ff = { files: {}, exports: {}, jobsSpeed: 1, settings: { introSeen: true, custom }, deleted: [] };
+  }, { templates: [tpl("a", "Music bed", "Music"), tpl("b", "Story", "Voiceover")], tracks: { template: "a", roleColours: {}, syncLock: true } });
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("new-from-template").click();
+  const dlg = page.getByTestId("from-template-dialog");
+  await expect(dlg.getByTestId("from-template-a")).toContainText("(default)");
+  await expect(dlg.getByTestId("from-template-b")).toContainText("Voiceover");
+  await dlg.getByTestId("from-template-b").click();
+  await dlg.getByTestId("from-template-go").click();
+  await expect(page.getByTestId("from-template-dialog")).toHaveCount(0);
+  const names = () => state<string[]>(page, "(p.tracks || []).filter(t => t.kind === 'free').map(t => t.name)");
+  await expect.poll(names).toEqual(["Voiceover"]);
+
+  // From the File menu too; "No template" gives a project with none of the extra tracks.
+  await page.getByTestId("file-menu").click();
+  await page.getByRole("menuitem", { name: /New project from template/ }).click();
+  await page.getByTestId("from-template-none").click();
+  await page.getByTestId("from-template-go").click();
+  await expect.poll(names).toEqual([]);
 });

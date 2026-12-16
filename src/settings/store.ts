@@ -45,7 +45,7 @@ useApp.subscribe(sync);
 sync();
 
 export const custom = () => useCustom.getState().c;
-projectHooks.fresh = (p) => freshProject(p, custom());
+projectHooks.fresh = (p, tpl) => freshProject(p, custom(), tpl);
 projectHooks.detection = (id, cur) => {
   const d = custom().detection.find((x) => x.id === id);
   return d ? { name: d.name, s: withDetection(cur, d) } : null;

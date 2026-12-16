@@ -48,6 +48,9 @@ export function Start() {
           >
             New from recordings…
           </button>
+          <button className="btn big" onClick={() => openDialog({ kind: "newFromTemplate" })} data-testid="new-from-template">
+            New from template…
+          </button>
           <button className="btn big" onClick={() => void openProjectDialog()}>
             Open project…
           </button>

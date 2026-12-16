@@ -66,7 +66,7 @@ test("Tracks dialog: guesses marked, waveforms, change a role, remembered next t
 
   // A new project with the same recordings: no dialog, the remembered layouts are used.
   await page.getByTestId("file-menu").click();
-  await page.getByRole("menuitem", { name: /New project/ }).click();
+  await page.getByRole("menuitem", { name: /^New project(?! from)/ }).click();
   await page.getByRole("button", { name: "Start new project" }).click();
   await page.getByTestId("add-recordings").click();
   await expect.poll(() => state<number>(page, "p.media.length")).toBe(3);

@@ -54,6 +54,7 @@ export type Dialog =
   | { kind: "restore"; json: string; from: string }
   | { kind: "rename"; what: "project" | "bin" | "tag" | "marker" | "track"; id?: string; value: string }
   | { kind: "backups" }
+  | { kind: "newFromTemplate" }
   | { kind: "confirm"; title: string; body: string; ok: string; danger?: boolean; run: () => void };
 
 export interface MediaRt {
@@ -283,8 +284,9 @@ export function startProject(p: Project, path: string | null) {
   fitZoomSoon();
 }
 
-export function newProjectAction(from?: (p: Project) => Project) {
-  const p = projectHooks.fresh(newProject());
+/** `tpl`: the track template to start with (undefined: Hayden's default one; null: none). */
+export function newProjectAction(from?: (p: Project) => Project, tpl?: string | null) {
+  const p = projectHooks.fresh(newProject(), tpl);
   startProject(from ? from(p) : p, null);
 }
 
@@ -359,7 +361,7 @@ let autosaveTimer: number | null = null;
 /** How long after the last change autosave runs (Settings → Defaults sets it; 1 s by default). */
 export const autosaveDelay = { ms: 1000 };
 /** Hooks for "Make it yours" (src/settings/store.ts) without the store importing it: a new project's starting point. */
-export const projectHooks: { fresh: (p: Project) => Project; detection: (presetId: string, cur: AnalysisSettings) => { name: string; s: AnalysisSettings } | null } = { fresh: (p) => p, detection: () => null };
+export const projectHooks: { fresh: (p: Project, tpl?: string | null) => Project; detection: (presetId: string, cur: AnalysisSettings) => { name: string; s: AnalysisSettings } | null } = { fresh: (p) => p, detection: () => null };
 
 /** Autosave after the last change (1 s unless Hayden chose longer): to the project file (with backups) or recovery. */
 export function scheduleAutosave() {

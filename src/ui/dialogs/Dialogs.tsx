@@ -7,8 +7,9 @@ import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms } from "../../edit/model";
 import * as ops from "../../edit/ops";
 import { ACTIONS, prettyKey, type Action } from "../../state/keys";
-import { closeDialog, edit, mediaOf, openDialog, project, restoreFrom, setSettings, toast, useApp } from "../../state/store";
-import { doRemove, doRemoveRange, run, runAuto, runBulk } from "../commands";
+import { closeDialog, edit, mediaOf, newProjectAction, openDialog, project, restoreFrom, setSettings, toast, useApp } from "../../state/store";
+import { doRemove, doRemoveRange, run, runAuto, runBulk, startNew } from "../commands";
+import { useCustom } from "../../settings/store";
 import { ExportDialog } from "./Export";
 import { Modal } from "./Modal";
 import { SettingsDialog } from "./Settings";
@@ -127,6 +128,8 @@ export function Dialogs() {
       );
     case "backups":
       return <Backups />;
+    case "newFromTemplate":
+      return <NewFromTemplate />;
     case "rename":
       return <Rename what={d.what} id={d.id} value={d.value} />;
     case "confirm":
@@ -489,6 +492,57 @@ function Rename({ what, id, value }: { what: "project" | "bin" | "tag" | "marker
       }
     >
       <input type="text" value={v} data-autofocus style={{ width: "100%" }} maxLength={80} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ok()} aria-label="Name" data-testid="rename-input" />
+    </Modal>
+  );
+}
+
+/** "New project from template": pick one of Hayden's saved track setups (or none) for a fresh project. */
+function NewFromTemplate() {
+  const templates = useCustom((s) => s.c.templates);
+  const def = useCustom((s) => s.c.tracks.template);
+  const [pick, setPick] = useState<string | null>(def && templates.some((t) => t.id === def) ? def : (templates[0]?.id ?? null));
+  const go = () => {
+    closeDialog();
+    startNew(() => newProjectAction(undefined, pick));
+  };
+  return (
+    <Modal
+      title="New project from template"
+      onClose={closeDialog}
+      testId="from-template-dialog"
+      footer={
+        <>
+          <button className="btn" onClick={closeDialog}>
+            Cancel
+          </button>
+          <button className="btn primary" onClick={go} data-testid="from-template-go" data-autofocus>
+            Start project
+          </button>
+        </>
+      }
+    >
+      {templates.length ? (
+        <div className="col" style={{ gap: 6 }} role="radiogroup" aria-label="Track template">
+          {templates.map((t) => (
+            <label key={t.id} className="row" data-testid={`from-template-${t.id}`}>
+              <input type="radio" name="tpl" checked={pick === t.id} onChange={() => setPick(t.id)} />
+              <b>{t.name}</b>
+              {t.id === def ? <span className="faint"> (default)</span> : null}
+              <span className="dim"> · {t.tracks.length ? t.tracks.map((x) => x.name).join(", ") : "no extra tracks"}</span>
+            </label>
+          ))}
+          <label className="row" data-testid="from-template-none">
+            <input type="radio" name="tpl" checked={pick === null} onChange={() => setPick(null)} />
+            <b>No template</b>
+            <span className="dim"> · only your recordings&apos; tracks</span>
+          </label>
+        </div>
+      ) : (
+        <p className="dim" data-testid="from-template-empty">
+          You haven&apos;t saved a track template yet. Set up your tracks in a project, then use Settings → Tracks → &ldquo;Save this project&apos;s track setup as a template…&rdquo;. Start project makes a plain new project.
+        </p>
+      )}
+      <p className="hint">Your tags and target length come along as usual; the template adds your own tracks (music, SFX, voiceover…), empty and ready.</p>
     </Modal>
   );
 }

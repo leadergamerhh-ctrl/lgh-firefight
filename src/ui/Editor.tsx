@@ -34,6 +34,7 @@ function FileMenu() {
   }, [open]);
   const items: { label: string; action?: Action; go: () => void }[] = [
     { label: "New project", action: "newProject", go: () => run("newProject") },
+    { label: "New project from template…", go: () => openDialog({ kind: "newFromTemplate" }) },
     { label: "Open project…", action: "openProject", go: () => run("openProject") },
     { label: "Save", action: "save", go: () => run("save") },
     { label: "Save as…", action: "saveAs", go: () => run("saveAs") },

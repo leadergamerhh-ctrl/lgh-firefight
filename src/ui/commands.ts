@@ -293,12 +293,8 @@ export function run(a: Action) {
       return lockSelected();
     case "cinePlay":
       return previewApi.toggle();
-    case "newProject": {
-      const p = s.h?.present;
-      if (p && !s.projectPath && (p.media.length || ops.allClips(p).length))
-        return openDialog({ kind: "confirm", title: "Start a new project?", body: `“${p.name || "Untitled"}” hasn't been saved to a file yet, so its autosave copy will be replaced. Use Save as first if you want to keep it.`, ok: "Start new project", run: () => newProjectAction() });
-      return newProjectAction();
-    }
+    case "newProject":
+      return startNew(() => newProjectAction());
   }
   if (!s.h) return;
   const frame = usePlay.getState().frame;
@@ -562,4 +558,13 @@ export function runBulk(k: ops.BulkKind) {
 export function openSfxBoard() {
   useCallout.setState({ tab: "sfx" });
   requestAnimationFrame(() => (document.querySelector("[data-testid=sfx-clip]") as HTMLElement | null)?.focus());
+}
+
+/** Starts a new project, first warning when the open one has work that isn't saved to a file. */
+export function startNew(go: () => void) {
+  const s = useApp.getState();
+  const p = s.h?.present;
+  if (p && !s.projectPath && (p.media.length || ops.allClips(p).length))
+    return openDialog({ kind: "confirm", title: "Start a new project?", body: `“${p.name || "Untitled"}” hasn't been saved to a file yet, so its autosave copy will be replaced. Use Save as first if you want to keep it.`, ok: "Start new project", run: go });
+  go();
 }

@@ -184,6 +184,17 @@ describe("Templates, defaults and export names", () => {
     expect(q.tracks![0]).toMatchObject({ name: "Music", syncLock: false, volumeDb: -3, kind: "free" });
   });
 
+  it("2.3 New project from template: the picked template replaces the default one; 'No template' adds none", () => {
+    const p = newProject();
+    const a = { id: "a", name: "A", tracks: [{ kind: "free" as const, name: "Music", colour: "#4ade80", syncLock: true, volumeDb: 0 }] };
+    const b = { id: "b", name: "B", tracks: [{ kind: "free" as const, name: "Voiceover", colour: "#4ade80", syncLock: true, volumeDb: 0 }] };
+    const c = mine({ templates: [a, b], tracks: { ...DEFAULT_CUSTOM.tracks, template: "a" } });
+    expect(freshProject(p, c).tracks!.map((t) => t.name)).toEqual(["Music"]);
+    expect(freshProject(p, c, "b").tracks!.map((t) => t.name)).toEqual(["Voiceover"]);
+    expect(freshProject(p, c, null)).toBe(p);
+    expect(freshProject(p, c, "gone")).toBe(p);
+  });
+
   it("export preset names fill in the pattern and never replace an earlier file", () => {
     const d = new Date(2026, 11, 16, 9, 5);
     expect(exportName({ pattern: "{project}_{date}_{time}_{preset}", name: "Phone" }, "Win: day 3", d)).toBe("Win_ day 3_2026-12-16_0905_Phone");
