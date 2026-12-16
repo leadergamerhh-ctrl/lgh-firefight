@@ -68,6 +68,8 @@ export interface AppInfo {
   /** GUI smoke tests only (FIREFIGHT_TEST_PICK / FIREFIGHT_TEST_SAVE_DIR): stand-ins for the native pickers. */
   testPick?: string[] | null;
   testSaveDir?: string | null;
+  /** Real-app smoke run: the folder "Choose folder" returns (FIREFIGHT_TEST_FOLDER), instead of the dialog. */
+  testFolder?: string | null;
 }
 
 export interface Backup {
@@ -98,6 +100,15 @@ export interface RenderSegment {
   speed?: number;
   grade?: string;
   fadeOutMs?: number;
+  /** Cinematic Open: "sketch" = pencil drawing on white whose lines fade away. */
+  effect?: "sketch" | "behind"; /** Effect "behind": the title PNG that goes between background and character. */ text?: string;
+  intensity?: number;
+}
+
+/** Cinematic Open's comic-panel page: frames popping in on the beats. */
+export interface RenderComic {
+  frames: { key: string; ms: number; atMs: number }[];
+  durMs: number;
 }
 
 export interface RecentInfo {
@@ -132,7 +143,7 @@ export interface AppSettings {
   /** Settings → SFX Board (suggestion rules). The library and the learned taste have their own files. */
   sfxBoard?: Partial<import("../sfxboard/types").SfxPrefs>;
   /** Settings → Cinematic Open (the music folder and its licence note). */
-  cinematic?: { musicFolder?: string; musicLicence?: string; /** Hayden's own styles ("Save my style"). */ styles?: import("../cinematic/styles").Style[] };
+  cinematic?: { musicFolder?: string; musicLicence?: string; /** Hayden's own styles ("Save my style"). */ styles?: import("../cinematic/styles").Style[]; /** The bumper's channel sting (default "LGH STUDIOS"), reused in every project. */ tagline?: string; /** Episode titles used before (the Recap card suggests them). */ recentTitles?: string[] };
   /** Settings → Updates. */
   updates?: Partial<UpdateSettings>;
 }
@@ -223,8 +234,12 @@ export interface Backend {
   settingsGet(): Promise<AppSettings>;
   settingsSet(s: AppSettings): Promise<void>;
   exportWrite(path: string, text: string): Promise<void>;
+  /** Cinematic Open's own overlays (PNG cards, captions); the file name must contain " - Cinematic Open". Desktop only. */
+  exportWriteBytes?(path: string, data: Uint8Array): Promise<void>;
+  /** One drawn frame (PNG) of an animated Cinematic Open card, into the app's cache (`set`: hex). Desktop only. */
+  cardFrame?(set: string, index: number, data: Uint8Array): Promise<void>;
   exportRemux(key: string): Promise<string>;
-  exportRender(params: { out: string; segments: RenderSegment[]; height?: number; fps?: number; letterbox?: boolean; vignette?: number; music?: { key: string; offsetMs: number; db: number; fadeOutMs: number } }): Promise<string>;
+  exportRender(params: { out: string; segments: RenderSegment[]; height?: number; fps?: number; letterbox?: boolean; vignette?: number; music?: { key: string; offsetMs: number; db: number; fadeOutMs: number }; comic?: RenderComic; reuse?: boolean; overlays?: { path: string; startMs: number; endMs: number }[]; frames?: { set: string; fps: number; count: number } }): Promise<string>;
   endSession(): Promise<void>;
   /** URL of a file in a recording's cache folder. */
   cacheUrl(key: string, file: string): string;

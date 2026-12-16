@@ -5,15 +5,27 @@
  */
 import type { Project } from "../../edit/model";
 import { toCinematicXmeml } from "../../export/cinematicXml";
-import { activeOf, versionsOf } from "../../cinematic/intro";
+import { activeOf, styleById, versionsOf } from "../../cinematic/intro";
+import { myStyles } from "../../cinematic/commands";
+import { introAssets } from "../../cinematic/overlays";
+import { captionsFor } from "../../cinematic/narrationStore";
+import { useApp } from "../../state/store";
 import type { MusicAnalysis } from "../../cinematic/music";
 import type { IntroVersion } from "../../cinematic/types";
+import { introCues } from "../../cinematic/sound";
+
+/** How many intro sounds Hayden approved for this version. */
+export function approvedIntroSounds(v: IntroVersion | null | undefined): number {
+  return introCues(v?.sound).filter((q) => q.status === "approved").length;
+}
 
 export interface CineExportChoice {
   on: boolean;
   /** "" = the version open in the tab. */
   versionId: string;
   bars: boolean;
+  /** §B10: approved intro sounds on their own "SFX" track too (markers are always there). */
+  sfxTrack?: boolean;
 }
 
 export const CINE_DEFAULT: CineExportChoice = { on: true, versionId: "", bars: false };
@@ -33,8 +45,11 @@ export function cinePath(mainPath: string, v: IntroVersion): string {
   return `${mainPath.replace(/\.xml$/i, "")} - Cinematic Open - ${v.name.replace(/[\\/:*?"<>|]/g, "_")}.xml`;
 }
 
-export function cineXml(p: Project, v: IntroVersion, c: CineExportChoice, offline: ReadonlySet<string>, analyses: Readonly<Record<string, MusicAnalysis>>) {
-  return toCinematicXmeml(p, v, { barMarkers: c.bars, offline, analysis: v.music ? (analyses[v.music.key] ?? null) : null });
+/** Writes the intro's overlays next to `path`, then returns its XML (with the overlays' notes). */
+export async function cineXml(p: Project, v: IntroVersion, c: CineExportChoice, offline: ReadonlySet<string>, analyses: Readonly<Record<string, MusicAnalysis>>, path: string) {
+  const ov = await introAssets(p, v, styleById(v.styleId, myStyles()), path, offline, useApp.getState().settings.cinematic?.tagline, undefined, captionsFor(v));
+  const r = toCinematicXmeml(p, v, { barMarkers: c.bars, offline, analysis: v.music ? (analyses[v.music.key] ?? null) : null, overlays: ov.overlays, cardNotes: ov.cardNotes, extraMarkers: ov.extraMarkers, sfxTrack: !!c.sfxTrack });
+  return { ...r, notes: [...r.notes, ...ov.notes] };
 }
 
 export function ExportCinematic({ p, choice, set }: { p: Project; choice: CineExportChoice; set: (c: CineExportChoice) => void }) {
@@ -65,6 +80,11 @@ export function ExportCinematic({ p, choice, set }: { p: Project; choice: CineEx
           <label className="row">
             <input type="checkbox" checked={choice.bars} onChange={(e) => set({ ...choice, bars: e.target.checked })} data-testid="export-cine-bars" /> A marker on every bar
           </label>
+          {approvedIntroSounds(v) ? (
+            <label className="row">
+              <input type="checkbox" checked={!!choice.sfxTrack} onChange={(e) => set({ ...choice, sfxTrack: e.target.checked })} data-testid="export-cine-sfx" /> Approved sounds on their own SFX track ({approvedIntroSounds(v)}; markers are always added)
+            </label>
+          ) : null}
           <p className="faint">A separate file next to the main XML. Your main sequence is exported exactly as before.</p>
         </div>
       ) : null}

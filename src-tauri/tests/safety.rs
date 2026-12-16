@@ -21,7 +21,7 @@ const REVIEWED: &[(&str, &str, usize, &str)] = &[
     ("media/remux.rs", "fs::rename(", 1, "remux_video: playable.part.mp4 → playable.mp4; its only caller passes the cache folder (checked below)"),
     ("media/remux.rs", "create_new(", 1, "remux_for_premiere's temp file: create_new fails if anything is already there"),
     ("export.rs", "fs::write(", 1, "render concat list inside the render's cache work folder"),
-    ("export.rs", "fs::copy(", 1, "quick render copied to the file Hayden chose, after guard_output"),
+    ("export.rs", "fs::copy(", 1, "copy_out: every finished render (quick render, intro preview, effect clips, animated cards) copied from the cache to the file Hayden chose, right after guard_output"),
 ];
 
 fn src_dir() -> PathBuf {
@@ -127,6 +127,20 @@ fn guards_refuse_recordings_and_existing_videos() {
     let xml = footage.join("cut.xml");
     firefight::export::write_text(&xml, "<xmeml/>").unwrap();
     assert_eq!(std::fs::read_to_string(&xml).unwrap(), "<xmeml/>");
+
+    // Cinematic Open's overlays: only files named as its own, never a recording, song or any other file.
+    let png = footage.join("Ep 4 - Cinematic Open - Version 1 - card 1.png");
+    firefight::export::write_generated(&png, b"\x89PNG").unwrap();
+    firefight::export::write_generated(&png, b"\x89PNG again").unwrap();
+    assert_eq!(std::fs::read(&png).unwrap(), b"\x89PNG again");
+    let mine = footage.join("my thumbnail.png");
+    std::fs::write(&mine, b"his image").unwrap();
+    assert!(firefight::export::write_generated(&mine, b"x").is_err());
+    assert_eq!(std::fs::read(&mine).unwrap(), b"his image");
+    assert!(firefight::export::write_generated(&rec, b"x").is_err());
+    assert!(firefight::export::write_generated(&footage.join("a - Cinematic Open.wav"), b"x").is_err());
+    assert!(!footage.join("a - Cinematic Open.wav").exists());
+    assert_eq!(std::fs::read(&rec).unwrap(), b"pretend recording");
 
     // Project saves only write .firefight files.
     assert!(firefight::project::save(&footage.join("session.mp4"), "{}").is_err());

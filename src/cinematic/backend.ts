@@ -4,6 +4,7 @@
  * the mock backend serves songs analysed by the REAL analyser when the mock media was built.
  */
 import type { MusicAnalysis } from "./music";
+import type { Word } from "../callout/types";
 
 export const CANT_READ = "Can't read this file. Use a WAV/MP3/FLAC/M4A you own.";
 
@@ -36,9 +37,25 @@ export interface CinematicBackend {
   musicFolder(path: string): Promise<FolderSong[]>;
   /** Where the page plays the song from (the original, read-only). */
   musicUrl(m: Pick<MusicFile, "key" | "path">): string;
+  /** §B5: asks Hayden for a voiceover file he recorded (null: cancelled). */
+  pickVoiceover(): Promise<string | null>;
+  /** §B5: reads the voiceover in place and starts Callout's speech-to-text on it (job null: the words are ready). */
+  voiceover(path: string): Promise<{ file: VoiceoverFile; job: string | null }>;
+  /** §B5: the voiceover's words, once its speech job is done (null: not yet / none). */
+  voiceoverWords(key: string): Promise<Word[] | null>;
+}
+
+export interface VoiceoverFile {
+  key: string;
+  path: string;
+  name: string;
+  durationMs: number;
 }
 
 // ------------------------------------------------------------------ mock
+
+/** The speech fixture in the mock media (scripts/make-mock-media.sh). */
+const MOCK_VO = "32cb71a7531d269b945f";
 
 interface MockSong extends MusicFile {
   file: string;
@@ -81,5 +98,21 @@ export function mockCinematicBackend(): CinematicBackend {
       });
     },
     musicUrl: (m) => `mock-media/music/${encodeURIComponent(base(m.path))}`,
+    // A voiceover in the mock: the speech fixture's mic track (its words are the REAL transcription of it).
+    async pickVoiceover() {
+      const w = window as unknown as { __ff?: { voPick?: string | null } };
+      return w.__ff?.voPick !== undefined ? w.__ff.voPick : "C:\\Users\\Hayden\\Music\\Voiceover\\intro take 3.wav";
+    },
+    async voiceover(path) {
+      if (!/\.(wav|mp3|m4a|aac|flac|ogg)$/i.test(path)) throw new Error("Can't read this file. Use a WAV/MP3/FLAC/M4A you recorded.");
+      return { file: { key: MOCK_VO, path, name: base(path), durationMs: 120_000 }, job: null };
+    },
+    async voiceoverWords(key) {
+      if (key !== MOCK_VO) return null;
+      const r = await fetch(`mock-media/${MOCK_VO}/transcript.json`).catch(() => null);
+      if (!r?.ok) return null;
+      const t = (await r.json()) as import("../callout/types").Transcript;
+      return t.tracks.filter((x) => x.role === "mic").flatMap((x) => x.words.map((w) => ({ ...w, trackIndex: 0 })));
+    },
   };
 }

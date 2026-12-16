@@ -14,7 +14,7 @@ interface Fixture {
 
 declare global {
   interface Window {
-    __ff?: { files: Record<string, string>; exports: Record<string, string>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string };
+    __ff?: { files: Record<string, string>; exports: Record<string, string>; renders?: unknown[]; cardFrames?: Record<string, number>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string };
   }
 }
 
@@ -217,11 +217,23 @@ export function mockBackend(): Backend {
     async exportWrite(path, text) {
       g.exports[path] = text;
     },
+    async exportWriteBytes(path, data) {
+      if (!path.includes(" - Cinematic Open") || !/\.png$/i.test(path)) throw new Error("Only Cinematic Open's own files.");
+      // Kept as a short description (the tests check the PNG signature and size).
+      g.exports[path] = `binary ${data.length} bytes, starts ${Array.from(data.slice(0, 8)).join(",")}`;
+    },
+    async cardFrame(set, index, data) {
+      if (!/^[0-9a-f]{8,40}$/.test(set) || !Array.from(data.slice(0, 4)).every((b, i) => b === [137, 80, 78, 71][i])) throw new Error("Bad card frame.");
+      const f = (g.cardFrames ??= {});
+      f[set] = Math.max(f[set] ?? 0, index + 1);
+    },
     async exportRemux(key) {
       return push("remux", key, `MP4 copy of ${views.get(key)?.name ?? key}`);
     },
     async exportRender(p) {
-      return push("render", "render", p.out);
+      // Cinematic Open's effect clips each get their own job (keyed by their file); the quick render stays one job.
+      (g.renders ??= []).push(p);
+      return push("render", p.reuse ? p.out : "render", p.out);
     },
     async endSession() {},
     cacheUrl: (key, file) => `mock-media/${key}/${file}`,

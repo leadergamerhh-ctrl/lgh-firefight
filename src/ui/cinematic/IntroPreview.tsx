@@ -11,13 +11,16 @@ import type { Style } from "../../cinematic/styles";
 import type { MusicRef } from "../../cinematic/types";
 import { useApp } from "../../state/store";
 import { videoUrl } from "../playback/sources";
-import { Wordmark } from "../Wordmark";
+import { CardView } from "./CardView";
+import { cardFace } from "../../cinematic/cards";
+import { activeOf } from "../../cinematic/intro";
 import { tc } from "./SlotInspector";
+import { ShotThumb } from "./ShotThumb";
+import { effectSpecs, liveLook } from "../../cinematic/treatments";
+import { captionAt, shownText } from "../../cinematic/captions";
+import { useIntroCaptions } from "../../cinematic/narrationStore";
 
-/** What a card says until Hayden writes his own (Story text). Never invented facts: kinds, or his project's name. */
-export function cardText(kind: string, projectName: string): string {
-  return { bumper: "", recap: "PREVIOUSLY", time: "LATER", location: "LOCATION", title: (projectName || "EPISODE").toUpperCase(), end: "" }[kind] ?? "";
-}
+
 
 interface Deck {
   slotId: string | null;
@@ -30,6 +33,8 @@ import { previewApi } from "../../cinematic/store";
 export function IntroPreview({ built, style, music, onTime, hover }: { built: Assembly | null; style: Style; music: MusicRef | null; onTime: (ms: number) => void; hover: Alternative | null }) {
   const p = useApp((s) => s.h?.present ?? null);
   const media = useApp((s) => s.media);
+  const tagline = useApp((s) => s.settings.cinematic?.tagline);
+  const ver = activeOf(p);
   const vid0 = useRef<HTMLVideoElement>(null);
   const vid1 = useRef<HTMLVideoElement>(null);
   const vids = useMemo(() => [vid0, vid1], []);
@@ -116,6 +121,7 @@ export function IntroPreview({ built, style, music, onTime, hover }: { built: As
       }
     }
     frame(ms, false);
+    syncVo(ms, c.playing);
     setT(ms);
     onTime(ms);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -132,6 +138,28 @@ export function IntroPreview({ built, style, music, onTime, hover }: { built: As
     return () => cancelAnimationFrame(raf);
   }, [playing, tick]);
 
+  // The voiceover (the original file, read-only), kept in step with the intro's clock.
+  const voRef = ver?.narration?.voiceover ?? null;
+  const vo = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    vo.current?.pause();
+    vo.current = voRef && backend.cinematic ? new Audio(backend.cinematic.musicUrl(voRef)) : null;
+    return () => vo.current?.pause();
+  }, [voRef?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const syncVo = (ms: number, on: boolean) => {
+    const a = vo.current;
+    if (!a || !voRef) return;
+    const want = ms - voRef.atMs;
+    if (!on || want < 0 || want >= voRef.durationMs) {
+      if (!a.paused) a.pause();
+      return;
+    }
+    if (a.paused || Math.abs(a.currentTime * 1000 - want) > 250) {
+      a.currentTime = want / 1000;
+      if (a.paused) void a.play().catch(() => {});
+    }
+  };
+
   // The music player (the original file, read-only).
   useEffect(() => {
     audio.current?.pause();
@@ -142,6 +170,7 @@ export function IntroPreview({ built, style, music, onTime, hover }: { built: As
   const stop = (at: number) => {
     clock.current = { t: at, at: performance.now(), playing: false };
     audio.current?.pause();
+    vo.current?.pause();
     vids.forEach((v) => v.current?.pause());
     setPlaying(false);
     setT(at);
@@ -174,6 +203,7 @@ export function IntroPreview({ built, style, music, onTime, hover }: { built: As
   };
   previewApi.toggle = toggle;
   previewApi.seek = seekTo;
+  previewApi.now = () => t;
 
   // A new build or swap: show the frame under the playhead again.
   useEffect(() => {
@@ -200,7 +230,13 @@ export function IntroPreview({ built, style, music, onTime, hover }: { built: As
     };
   }, [hover]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const caps = useIntroCaptions();
+  const capSet = ver?.narration?.captions;
+  const cap = capSet?.on ? captionAt(caps, t) : null;
   const s = slotAt(t);
+  const look = liveLook(ver, s, t);
+  const comic = useMemo(() => (ver ? effectSpecs(ver, style).find((e) => e.kind === "comic") : undefined), [ver, style]);
+  const comicNow = comic?.kind === "comic" && t >= comic.startMs && t < comic.endMs ? comic : null;
   const cards = built?.cards.filter((c) => c.startMs <= t && c.endMs > t) ?? [];
   const blackCard = cards.find((c) => c.slotId === null);
   const dissolve = s?.transitionIn === "dissolve" && t - s.startMs < 600 && playing;
@@ -209,16 +245,32 @@ export function IntroPreview({ built, style, music, onTime, hover }: { built: As
     <section className="cine-preview" data-testid="cine-preview">
       <div className={`cine-screen grade-${s?.grade ?? "auto"} ${s?.family ? `fam-${s.family}` : ""}`}>
         {[0, 1].map((i) => (
-          <video key={i} ref={vids[i]} muted playsInline preload="auto" className={`${front2 === i && s?.src && !blackCard ? "front" : ""} ${front2 === i && dissolve ? "dissolve" : ""}`} />
+          <video key={i} ref={vids[i]} muted playsInline preload="auto" className={`${front2 === i && s?.src && !blackCard ? "front" : ""} ${front2 === i && dissolve ? "dissolve" : ""}`} style={front2 === i ? { transform: look.transform, filter: look.filter } : undefined} />
         ))}
+        {look.paper > 0 ? <div className="cine-paper" style={{ opacity: look.paper }} data-testid="cine-sketch-live" /> : null}
+        {comicNow ? (
+          <div className="cine-comic" data-testid="cine-comic-live">
+            {comicNow.frames.map((f, i) =>
+              t - comicNow.startMs >= f.atMs ? <ShotThumb key={i} mediaKey={f.mediaKey} ms={f.ms} className={`cine-comic-panel p${i % 6}`} /> : null,
+            )}
+            {comicNow.stickers.map((w, i) => (
+              <span key={i} className={`cine-sticker s${i}`}>
+                {w}
+              </span>
+            ))}
+          </div>
+        ) : null}
         {hover ? <div className="cine-hover-tag">Alternative · {tc(hover.src.inMs)}</div> : null}
         {!built ? <div className="cine-screen-empty">Build the intro to watch it here.</div> : null}
         {built && s && !s.src && !blackCard ? <div className="cine-screen-empty">Empty slot</div> : null}
         {cards.map((c, i) => (
-          <div key={i} className={`cine-overlay-card k-${c.kind} ${c.slotId ? "over" : "solo"}`} data-testid="cine-card-live">
-            {c.kind === "bumper" ? <Wordmark size="lg" /> : <span>{cardText(c.kind, p?.name ?? "")}</span>}
-          </div>
+          <CardView key={i} c={c} t={t} face={cardFace(c, ver ?? {}, { projectName: p?.name ?? "", tagline })} />
         ))}
+        {cap && capSet ? (
+          <div className={`cine-caption ${capSet.preset}`} style={{ top: `${(capSet.y ?? (capSet.preset === "whisper" ? 0.88 : 0.78)) * 100}%`, fontSize: `${(capSet.preset === "whisper" ? 1.8 : 3.2) * (capSet.size ?? 1)}cqw` }} data-testid="cine-caption">
+            {capSet.preset === "briefing" ? shownText(cap, t) : cap.text}
+          </div>
+        ) : null}
         {style.vignette > 0 ? <div className="cine-vignette" style={{ opacity: style.vignette }} /> : null}
         {style.letterbox ? <div className="cine-letterbox" /> : null}
         {fx.kind ? <div key={fx.key} className={`cine-fx ${fx.kind}`} /> : null}

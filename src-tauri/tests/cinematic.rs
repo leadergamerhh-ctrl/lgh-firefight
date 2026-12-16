@@ -129,7 +129,7 @@ fn music_file_is_cached_listed_and_never_changed() {
 
 #[test]
 fn intro_preview_render_has_the_intro_length_and_frame_rate_and_leaves_sources_alone() {
-    use firefight::export::{render_params, MusicMix, RenderParams, Segment};
+    use firefight::export::{render_params, MusicMix, OverlayItem, RenderParams, Segment};
     let tools = Tools::find();
     home();
     let dir = tempfile::tempdir().unwrap();
@@ -141,17 +141,21 @@ fn intro_preview_render_has_the_intro_length_and_frame_rate_and_leaves_sources_a
     let (clip_bytes, song_bytes) = (std::fs::read(&clip).unwrap(), std::fs::read(&song).unwrap());
     let ck = firefight::media::pipeline::import(&tools, &clip).unwrap().fp.key;
     let sk = firefight::media::pipeline::import(&tools, &song).unwrap().fp.key;
-    let seg = |inm: f64, outm: f64, speed: f64, grade: &str, fade: f64| Segment { key: ck.clone(), in_ms: inm, out_ms: outm, audio: vec![0], audio_db: vec![-6.0], speed, grade: Some(grade.into()), fade_out_ms: fade };
+    let seg = |inm: f64, outm: f64, speed: f64, grade: &str, fade: f64| Segment { key: ck.clone(), in_ms: inm, out_ms: outm, audio: vec![0], audio_db: vec![-6.0], speed, grade: Some(grade.into()), fade_out_ms: fade, effect: None, intensity: None, text: None };
     let out = dir.path().join("Intro preview.mp4");
     let p = RenderParams {
         out: out.clone(),
         // 2 s at normal speed, 1 s of black (a card on its own), then 1 s of source at half speed = 2 s: 5 s.
-        segments: vec![seg(1000.0, 3000.0, 1.0, "blue", 0.0), Segment { key: String::new(), in_ms: 0.0, out_ms: 1000.0, audio: vec![], audio_db: vec![], speed: 1.0, grade: None, fade_out_ms: 0.0 }, seg(3000.0, 4000.0, 0.5, "mono", 500.0)],
+        segments: vec![seg(1000.0, 3000.0, 1.0, "blue", 0.0), Segment { key: String::new(), in_ms: 0.0, out_ms: 1000.0, audio: vec![], audio_db: vec![], speed: 1.0, grade: None, fade_out_ms: 0.0, effect: None, intensity: None, text: None }, seg(3000.0, 4000.0, 0.5, "mono", 500.0)],
         height: 360,
         fps: Some(60.0),
         letterbox: true,
         vignette: 0.5,
         music: Some(MusicMix { key: sk, offset_ms: 2000.0, db: -3.0, fade_out_ms: 1000.0 }),
+        comic: None,
+        reuse: false,
+        overlays: vec![],
+        frames: None,
     };
     render_params(&tools, &p, "intro-test", &Cancel::default(), &|_| {}).unwrap();
     let info = firefight::media::probe::probe(&tools, &out).unwrap();
@@ -164,8 +168,162 @@ fn intro_preview_render_has_the_intro_length_and_frame_rate_and_leaves_sources_a
     // Read-only: the recording and the song are untouched; rendering over either is refused.
     assert_eq!(std::fs::read(&clip).unwrap(), clip_bytes);
     assert_eq!(std::fs::read(&song).unwrap(), song_bytes);
+    // With a card PNG and an effect clip laid over it: same length and rate.
+    let card = make(&tools, dir.path(), "Ep - Cinematic Open - card 1.png", &["-f", "lavfi", "-i", "color=c=white@0.0:s=640x360,format=rgba", "-frames:v", "1"]);
+    let fx = make(&tools, dir.path(), "Ep - Cinematic Open - fx test.mp4", &["-f", "lavfi", "-i", "testsrc=s=320x180:r=60:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    let mut over = p.clone();
+    over.out = dir.path().join("Intro preview 2.mp4");
+    over.overlays = vec![OverlayItem { path: card, start_ms: 0.0, end_ms: 2000.0 }, OverlayItem { path: fx, start_ms: 3000.0, end_ms: 4000.0 }];
+    render_params(&tools, &over, "intro-test-overlay", &Cancel::default(), &|_| {}).unwrap();
+    let info = firefight::media::probe::probe(&tools, &over.out).unwrap();
+    assert!((info.duration_ms - 5000.0).abs() <= 120.0, "overlaid duration {}", info.duration_ms);
     let mut bad = p.clone();
     bad.out = clip.clone();
     assert!(render_params(&tools, &bad, "intro-test-2", &Cancel::default(), &|_| {}).is_err());
     assert_eq!(std::fs::read(&clip).unwrap(), clip_bytes);
+}
+
+#[test]
+fn effect_clips_sketch_and_comic_have_the_right_length_and_size_and_are_reused_never_replaced() {
+    use firefight::export::{render_params, Comic, ComicFrame, RenderParams, Segment};
+    let tools = Tools::find();
+    home();
+    let dir = tempfile::tempdir().unwrap();
+    let clip = make(&tools, dir.path(), "fx-clip.mp4", &["-f", "lavfi", "-i", "testsrc2=s=640x360:r=60:d=6", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    let clip_bytes = std::fs::read(&clip).unwrap();
+    let key = firefight::media::pipeline::import(&tools, &clip).unwrap().fp.key;
+    let probe = |p: &Path| {
+        let o = command(&tools.ffprobe).args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0"]).arg(p).output().unwrap();
+        (firefight::media::probe::probe(&tools, p).unwrap().duration_ms, String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    // Sketch: 2 s of the shot as a drawing.
+    let sketch = dir.path().join("Ep - Cinematic Open - Version 1 - fx sketch 0a1b2c3d.mp4");
+    let seg = Segment { key: key.clone(), in_ms: 1000.0, out_ms: 3000.0, audio: vec![], audio_db: vec![], speed: 1.0, grade: None, fade_out_ms: 0.0, effect: Some("sketch".into()), intensity: Some(0.6), text: None };
+    let p = RenderParams { out: sketch.clone(), segments: vec![seg], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, comic: None, reuse: true, overlays: vec![], frames: None };
+    render_params(&tools, &p, "fx-sketch", &Cancel::default(), &|_| {}).unwrap();
+    let (ms, v) = probe(&sketch);
+    assert!((ms - 2000.0).abs() <= 100.0, "sketch {ms}");
+    assert_eq!(v, "640,360,60/1");
+    // The same clip again: reused as it is (same name = same content hash), never written over.
+    let before = std::fs::read(&sketch).unwrap();
+    let modified = std::fs::metadata(&sketch).unwrap().modified().unwrap();
+    render_params(&tools, &p, "fx-sketch-2", &Cancel::default(), &|_| {}).unwrap();
+    assert_eq!(std::fs::read(&sketch).unwrap(), before);
+    assert_eq!(std::fs::metadata(&sketch).unwrap().modified().unwrap(), modified);
+    // Without the effect-clip name, an existing video is still never replaced.
+    let mut other = p.clone();
+    other.out = dir.path().join("mine.mp4");
+    std::fs::write(&other.out, b"his video").unwrap();
+    assert!(render_params(&tools, &other, "fx-sketch-3", &Cancel::default(), &|_| {}).is_err());
+    assert_eq!(std::fs::read(&other.out).unwrap(), b"his video");
+
+    // Comic page: 3 frames popping in over 1.5 s.
+    let comic = dir.path().join("Ep - Cinematic Open - Version 1 - fx comic 11223344.mp4");
+    let frames = [500.0, 2500.0, 4500.0].iter().enumerate().map(|(i, &ms)| ComicFrame { key: key.clone(), ms, at_ms: i as f64 * 400.0 }).collect();
+    let c = RenderParams { out: comic.clone(), segments: vec![], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, comic: Some(Comic { frames, dur_ms: 1500.0 }), reuse: true, overlays: vec![], frames: None };
+    render_params(&tools, &c, "fx-comic", &Cancel::default(), &|_| {}).unwrap();
+    let (ms, v) = probe(&comic);
+    assert!((ms - 1500.0).abs() <= 100.0, "comic {ms}");
+    assert_eq!(v, "640,360,60/1");
+    assert_eq!(std::fs::read(&clip).unwrap(), clip_bytes);
+}
+
+
+#[test]
+fn animated_card_frames_become_a_mov_with_alpha_and_the_frames_are_cleared() {
+    use firefight::export::{frame_dir, render_params, write_card_frame, FrameSeq, RenderParams};
+    let tools = Tools::find();
+    home();
+    let dir = tempfile::tempdir().unwrap();
+    // 15 transparent frames with a white bar growing across (what the app's canvas draws, made here by ffmpeg).
+    let src = dir.path().join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    let o = command(&tools.ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i", "color=c=black@0.0:s=320x180:r=30:d=0.5,format=rgba,drawbox=x=0:y=80:w='t*600':h=20:color=white@1:t=fill:replace=1"])
+        .arg(src.join("f_%05d.png"))
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let set = "0123abcd4567ef89";
+    for i in 0..15u32 {
+        write_card_frame(set, i, &std::fs::read(src.join(format!("f_{:05}.png", i + 1))).unwrap()).unwrap();
+    }
+    // Only PNGs, only hex folder names (nothing can point outside the cache).
+    assert!(write_card_frame(set, 99, b"not a png").is_err());
+    assert!(write_card_frame("../../evil", 0, &std::fs::read(src.join("f_00001.png")).unwrap()).is_err());
+    let out = dir.path().join("Ep - Cinematic Open - Version 1 - card 3 Episode title 0123abcd.mov");
+    let p = RenderParams { out: out.clone(), segments: vec![], height: 180, fps: Some(30.0), letterbox: false, vignette: 0.0, music: None, comic: None, reuse: true, overlays: vec![], frames: Some(FrameSeq { set: set.into(), fps: 30.0, count: 15 }) };
+    render_params(&tools, &p, "card-mov", &Cancel::default(), &|_| {}).unwrap();
+    let o = command(&tools.ffprobe).args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height,nb_frames", "-of", "csv=p=0"]).arg(&out).output().unwrap();
+    let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    assert_eq!(v, "qtrle,320,180,argb,15", "card MOV: {v}");
+    assert!(!frame_dir(set).unwrap().exists(), "the drawn frames are cleared after the render");
+    // The same card again: reused as it is, never replaced.
+    let before = std::fs::read(&out).unwrap();
+    render_params(&tools, &p, "card-mov-2", &Cancel::default(), &|_| {}).unwrap();
+    assert_eq!(std::fs::read(&out).unwrap(), before);
+    // Drawn at 30 fps, written at a 60 fps sequence's rate: the same half second, every frame shown twice.
+    for i in 0..15u32 {
+        write_card_frame(set, i, &std::fs::read(src.join(format!("f_{:05}.png", i + 1))).unwrap()).unwrap();
+    }
+    let mut at60 = p.clone();
+    at60.out = dir.path().join("Ep - Cinematic Open - Version 1 - card 3 Episode title 89abcdef.mov");
+    at60.fps = Some(60.0);
+    render_params(&tools, &at60, "card-mov-60", &Cancel::default(), &|_| {}).unwrap();
+    let o = command(&tools.ffprobe).args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate,nb_frames", "-of", "csv=p=0"]).arg(&at60.out).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "60/1,30");
+    // A name that isn't one of its own cards is refused.
+    let mut bad = p.clone();
+    bad.out = dir.path().join("my titles.mov");
+    bad.reuse = false;
+    assert!(render_params(&tools, &bad, "card-mov-3", &Cancel::default(), &|_| {}).is_err());
+    assert!(!bad.out.exists());
+}
+
+#[test]
+fn segmentation_returns_a_matte_of_the_right_size_and_text_behind_subject_renders() {
+    use firefight::cinematic::segment::{model_path, Matter, SIDE};
+    use firefight::export::{render_params, RenderParams, Segment};
+    let tools = Tools::find();
+    home();
+    let dir = tempfile::tempdir().unwrap();
+    // A fixture picture: a bright figure (head + body) on a dark, plain background, at the model's size.
+    let mut rgb = vec![0u8; SIDE * SIDE * 3];
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let (fx, fy) = (x as f64 - 160.0, y as f64);
+            let head = fx * fx + (fy - 90.0) * (fy - 90.0) < 40.0 * 40.0;
+            let body = fx.abs() < 55.0 && fy > 130.0 && fy < 300.0;
+            let px = if head || body { [235, 190, 150] } else { [30 + (y / 8) as u8, 40, 60] };
+            rgb[(y * SIDE + x) * 3..(y * SIDE + x) * 3 + 3].copy_from_slice(&px);
+        }
+    }
+    let m = Matter::load(&model_path()).expect("the bundled model loads");
+    let matte = m.matte(&rgb).unwrap();
+    assert_eq!(matte.len(), SIDE * SIDE);
+    let at = |x: usize, y: usize| f64::from(matte[y * SIDE + x]);
+    let inside = (at(160, 90) + at(160, 200) + at(140, 250)) / 3.0;
+    let outside = (at(20, 20) + at(300, 300) + at(300, 40)) / 3.0;
+    assert!(inside > outside, "figure {inside} vs background {outside}");
+    assert!(m.matte(&rgb[..100]).is_err(), "a wrong-sized frame is refused");
+    // A missing model says so plainly.
+    assert!(Matter::load(&dir.path().join("nope.onnx")).is_err());
+
+    // The effect: 1 s of a shot with the title between background and figure: the clip's length, size and rate.
+    let clip = make(&tools, dir.path(), "behind-clip.mp4", &["-f", "lavfi", "-i", "color=c=0x203040:s=640x360:r=60:d=3,drawbox=x=260:y=60:w=120:h=300:color=0xF0C090:t=fill", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    let clip_bytes = std::fs::read(&clip).unwrap();
+    let key = firefight::media::pipeline::import(&tools, &clip).unwrap().fp.key;
+    let text = make(&tools, dir.path(), "Ep - Cinematic Open - Version 1 - behind title.png", &["-f", "lavfi", "-i", "color=c=white@0.0:s=640x360,format=rgba,drawbox=x=40:y=150:w=560:h=60:color=white@1:t=fill:replace=1", "-frames:v", "1"]);
+    let out = dir.path().join("Ep - Cinematic Open - Version 1 - fx behind 0badc0de.mp4");
+    let seg = Segment { key, in_ms: 500.0, out_ms: 1500.0, audio: vec![], audio_db: vec![], speed: 1.0, grade: None, fade_out_ms: 0.0, effect: Some("behind".into()), intensity: None, text: Some(text) };
+    let p = RenderParams { out: out.clone(), segments: vec![seg], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, comic: None, reuse: true, overlays: vec![], frames: None };
+    render_params(&tools, &p, "fx-behind", &Cancel::default(), &|_| {}).unwrap();
+    let info = firefight::media::probe::probe(&tools, &out).unwrap();
+    assert!((info.duration_ms - 1000.0).abs() <= 100.0, "behind {}", info.duration_ms);
+    let o = command(&tools.ffprobe).args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0"]).arg(&out).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "640,360,60/1");
+    assert_eq!(std::fs::read(&clip).unwrap(), clip_bytes, "the recording is only read");
+    if let Ok(d) = std::env::var("FF_KEEP_BEHIND") {
+        let _ = std::fs::copy(&out, std::path::Path::new(&d).join("behind.mp4"));
+    }
 }

@@ -244,6 +244,7 @@ describe("suggestions", () => {
     const t0 = performance.now();
     const ideas = suggest(base({ sounds: big, cues, cueSeqMs: [30_000, 31_000, 32_000] }));
     const ms = performance.now() - t0;
+    console.info(`[perf] suggest(): 5,000 sounds, 3 moments in ${ms.toFixed(1)} ms`);
     expect(ideas.length).toBe(3);
     expect(ms).toBeLessThan(250);
   });

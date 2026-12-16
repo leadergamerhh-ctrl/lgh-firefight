@@ -63,13 +63,18 @@ export interface SuggestInput {
   rejectedHere: Set<string>;
   /** Only these categories (Replace may widen it). */
   categories?: Category[];
+  /**
+   * "funny" (default): SFX Board's own rules. "intro" (Cinematic Open, §B10): serious-mood sounds are allowed
+   * (transitions, risers, impacts, ambience) and long sounds aren't penalised for suspense and ambience.
+   */
+  context?: "funny" | "intro";
 }
 
 /** True when the sound is off limits right now, with the reason. */
-export function blocked(s: Sound, seqMs: number, uses: Use[], prefs: SfxPrefs): string | null {
+export function blocked(s: Sound, seqMs: number, uses: Use[], prefs: SfxPrefs, context: "funny" | "intro" = "funny"): string | null {
   if (s.offline) return "its folder is offline";
   if (s.neverSuggest) return "marked never suggest";
-  if (s.mood === "serious") return "serious mood";
+  if (s.mood === "serious" && context !== "intro") return "serious mood";
   const mine = uses.filter((u) => u.hash === s.hash);
   if (mine.length >= prefs.maxUses) return `already used ${mine.length} times`;
   const near = mine.find((u) => Math.abs(u.seqMs - seqMs) < prefs.repeatWindowMs);
@@ -80,7 +85,7 @@ export function blocked(s: Sound, seqMs: number, uses: Use[], prefs: SfxPrefs): 
 function scoreOne(s: Sound, c: CueCandidate, seqMs: number, inp: SuggestInput): { score: number; notes: string[] } | null {
   const cats = inp.categories ?? FUNNY_CATEGORIES;
   if (!cats.includes(s.category)) return null;
-  if (blocked(s, seqMs, inp.uses, inp.prefs)) return null;
+  if (blocked(s, seqMs, inp.uses, inp.prefs, inp.context)) return null;
   if (inp.rejectedHere.has(s.hash)) return null;
   const notes: string[] = [];
   const fit = FIT[c.type];
@@ -99,8 +104,9 @@ function scoreOne(s: Sound, c: CueCandidate, seqMs: number, inp: SuggestInput): 
   // A pause: the sound should fit inside the silence.
   if (c.gapMs !== undefined) score += s.durMs <= c.gapMs ? 6 : -Math.min(12, (s.durMs - c.gapMs) / 200);
   // Short and punchy suits comedy; long sounds rarely do.
-  if (s.durMs > LONG_SOUND_MS) score -= 20;
-  else if (s.durMs > 3000) score -= 4;
+  const bed = inp.context === "intro" && (s.category === "suspense" || s.category === "ambience");
+  if (!bed && s.durMs > LONG_SOUND_MS) score -= 20;
+  else if (!bed && s.durMs > 3000) score -= 4;
   const fam = inp.uses.filter((u) => u.family === s.family && Math.abs(u.seqMs - seqMs) < inp.prefs.familyWindowMs);
   if (fam.length) score -= 25 * fam.length;
   const t = tasteScore(inp.taste, s.hash, s.family, s.category, c.type);

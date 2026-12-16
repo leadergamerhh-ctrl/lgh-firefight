@@ -203,6 +203,107 @@ Fast for new recordings. Change this any time in Settings → Callout.
 - Very quiet mumbles, overlapping voices and in-game voice lines can be missed or wrong. Words it wasn't sure about are
   marked, never hidden.
 
+## SFX Board: sound ideas for funny clips
+
+SFX Board suggests sound effects from **your own** sound folders for the funny moments in your video. It only ever
+suggests: nothing is placed until you approve it, and there is no "approve all".
+
+**Point it at your sounds.** Settings → SFX Board → **Choose folder…**. Choose the folders that hold your sound effects
+(WAV, MP3, OGG, FLAC, M4A, AIFF). Eclipse Slash reads them in place: it never copies, renames, moves, converts or deletes
+them, and it never downloads sounds. The scan runs in the background, pauses while you play video, and sorts each
+sound into a category (comedy, reaction, fail, impact, stop, transition, suspense, ambience) from its name, folder and
+sound. You can change any category in the library table, and mark a folder's licence.
+
+**Getting ideas.** Tag a clip **Funny** (key `2`), then press `G` (or open the **SFX Board** tab next to the
+Inspector). `Shift+G` jumps to the next clip that still needs a decision. For each clip you get 2–3 ideas, each with:
+- **where**: a real moment found in the clip — a ★ reaction, a sudden loud sound, a pause after talk, a fail, or a
+  marker you placed;
+- **which sound**: picked to suit that kind of moment, levelled so it sits under your voice;
+- **why**, in one sentence built only from what was measured.
+
+`P` previews it with the video, `Alt+P` plays the sound alone, `,` / `.` nudge it (`Shift` for bigger steps),
+`Enter` approves, `Shift+Backspace` rejects, `Alt+E` picks a different sound. Approved sounds show as gold diamonds
+on the timeline, and every decision is one undo step.
+
+**Guardrails:**
+- Clips tagged **Cinematic** or **Emotional** never get comedy sounds, and no comedy sound goes within 2 s of where
+  one of those clips starts. **Allow comedy sounds on this clip** overrides this for one clip.
+- The same sound isn't suggested again within 3 minutes of where you already used it.
+- If you approve a comedy sound when there are already others within 20 s, it asks first (*Approve anyway*).
+- It learns a little from what you approve and reject (your "taste"); that only nudges which ideas come first. It never
+  turns a guardrail off.
+
+**In Premiere.** Each approved sound arrives as a marker named `SFX: <sound name>` at the right moment. Tick
+**Also place the sounds on an SFX track** on the Export screen to also get the sounds on their own audio track at the approved level. The
+EDL gets a comment per sound, the markers CSV a row, and **Sound cue sheet (CSV)** lists every sound with its time,
+level and file. With no approved sounds, every export is exactly what it was before SFX Board.
+
+**Where its files live:**
+- The library index: `%LOCALAPPDATA%\LGH Eclipse Slash\sound-library.json`. **Rescan all** in Settings → SFX Board
+  rebuilds it. Deleting the file just makes it scan again.
+- What it learned: `%LOCALAPPDATA%\LGH Eclipse Slash\sfx-board-taste.json`. Settings → SFX Board → **Forget what SFX
+  Board learned** resets it.
+- Your approved sounds are saved in the project file.
+
+## Cinematic Open: your story intro, auto-edited
+
+Cinematic Open (`Alt+O`, the **Cinematic Open** tab) builds a cinematic intro from your footage, cut to a song you
+choose. It is a **first draft for you to shape**, not a finished edit: it never changes your main timeline unless you
+press **Send to timeline**.
+
+**1. Shot list first.** Pick a style and length and the Shot list says what to film in Fortnite's Replay Mode (wide
+establishing shots, slow walk-ins, portraits, details, action) and how many of each the project already has. Film the
+missing ones, add the recording, and it's analysed like any other.
+
+**2. How shots are picked.** The shot finder measures every stretch of footage: camera movement, steadiness,
+brightness and colour, and whether the game's HUD is on screen. Together with the existing analysis (fights, shot-like
+sounds, ★ reactions, talk) and your tags, each stretch gets a score for each role. Calm parts of the intro only use
+HUD-free footage. Clips tagged Cinematic or Emotional are never given comedy treatment. The **Burst** gets the most
+action-packed bits. Because it's measuring, not watching, the result is a starting point: swap a shot (the
+alternatives are listed in the inspector), lock the ones you like, and **Shuffle** the rest. Each **Build** and each
+shuffle can be saved as a version to compare.
+
+**3. The three styles:**
+- **Episode Open**: bumper, a slow HUD-free opening, a time card, the story, a quick burst on the drop, then the big
+  title.
+- **The Briefing**: your narration drives it: one shot per phrase, word-by-word captions, a place card when you name
+  one, then the burst and the title.
+- **The Experience**: long, slow walk-ins and establishing shots with heavy vignette and letterbox, a sketch moment,
+  the title held for two bars.
+
+**Save my style…** (under the style cards) keeps the style as it is now — the extras you turned on, the lengths,
+transitions, colour grades and the title and place-card looks — under your own name. **Export…** saves it as a
+`.lghstyle` file to back up or share; **Import…** adds one; **Remove** deletes one of yours (it asks first).
+
+**4. Fixing the beat grid.** Cuts land on the music's beats, bars and phrases, and the Burst on the drop. If the grid
+is wrong: tap `T` eight times in time with the music, use **½×** / **2×** for half or double tempo, drag the white
+downbeat flag, drag the gold **DROP**, or choose *No drop in this song*. **Start so the drop lands at the Burst** starts the
+song so its drop lands on the Burst. Each fix is one undo step.
+
+**5. Narration and captions.** **Add voiceover file** (a recording you made; it's only read), or use a line you said while playing: Callout's words show which
+sentences would make a good hook (short, energetic, followed by a reaction). Captions come from the words, timed
+word by word; double-click a word to fix it. Nothing is invented: captions only show words that were actually said.
+
+**6. Look and effects.** Every shot gets a colour mood (Night Blue, Neon Magenta, Gold Hour, Natural, Mono) and a
+gentle camera move (push in, drift, hold). Cards (bumper, time, place, recap, title) animate the same way in the
+preview and in the export. Optional effects per shot: a **sketch moment**, a **comic-panel burst** with up to three
+sticker words, and **Text behind the character** (*Experimental*, off by default): the place or title text sits behind
+you. It uses a small person-finding model that runs on your PC's processor; on busy backgrounds it can cut out the
+wrong shape, so check it before you use it.
+
+**7. Intro sounds.** SFX Board's library also suggests risers, impacts and whooshes for the intro's cuts, the drop and
+the title. Same rules: nothing is added until you approve it.
+
+**What arrives in Premiere.** **Export** writes a Premiere XML for the intro as its own sequence: the shots on V1 (with
+your speed changes), the song, the voiceover, the cards as animated MOV files with transparency (or PNGs), captions
+as an SRT, one colour LUT (`.cube`) per mood, markers for every effect and approved intro sound (`SFX: <name>`), and an
+optional SFX audio track. **Render preview** makes an MP4 to watch. Rendered files go only to the project's export
+folder; your recordings, songs and voiceovers are only read. The main edit's exports are unchanged.
+
+**Caches.** The shot finder's measurements, the music analysis and rendered effects are kept in the app cache, so a
+second build is quick. Temporary card frames are deleted right after each render. Settings → Storage → **Clear cache**
+removes all of it; anything needed is rebuilt next time.
+
 ## Keyboard map
 
 Premiere-style defaults. Every key can be rebound in Settings → Keys, which warns about clashes and has Reset. Press
@@ -316,7 +417,8 @@ The first time, do the 3-minute check in [PREMIERE_IMPORT_CHECK.md](PREMIERE_IMP
 | Cache: playable copies, proxies, audio tracks, analysis, thumbnails, Callout's transcripts (`transcript.json.gz`) | `%LOCALAPPDATA%\LGH Eclipse Slash\cache` |
 | Project backups: about one a minute while you work, newest 20 per project | `%LOCALAPPDATA%\LGH Eclipse Slash\backups` |
 | Crash recovery | `%LOCALAPPDATA%\LGH Eclipse Slash\recovery` |
-| Settings and keymap | `%LOCALAPPDATA%\LGH Eclipse Slash\settings.json` |
+| Settings and keymap (and your own Cinematic Open styles) | `%LOCALAPPDATA%\LGH Eclipse Slash\settings.json` |
+| SFX Board's sound library index and what it learned | `%LOCALAPPDATA%\LGH Eclipse Slash\sound-library.json`, `sfx-board-taste.json` |
 | Projects | Wherever you save them (`*.eclipse`; older `*.firefight` files open and save in place) |
 
 In the portable copy, all of these are in `Eclipse Slash data\` next to `Eclipse Slash.exe`.

@@ -12,6 +12,7 @@ Everything below is bundled into the app or used to build it. At runtime Firefig
 | SPIRV-Headers (build time only, for the Vulkan speech engine) | tag `vulkan-sdk-1.4.309.0` (commit `09913f08…aa3391`) | MIT-style (Khronos) | https://github.com/KhronosGroup/SPIRV-Headers | Header files used while compiling `whisper-vk.exe` when the Vulkan SDK lacks them. Commit checked; nothing from it is shipped as a separate file. |
 | Speech model "Accurate": `ggml-small.en-q5_1.bin` (OpenAI Whisper small.en, quantised) | 190,098,681 bytes · SHA-256 `bfdff489…478ad30` | MIT | https://huggingface.co/ggerganov/whisper.cpp | Fetched at build time by `scripts/fetch-models.ps1`, hash checked, bundled with the installer. Never downloaded by the app. |
 | Speech model "Fast": `ggml-base.en.bin` (OpenAI Whisper base.en) | 147,964,211 bytes · SHA-256 `a03779c8…36c6d002` | MIT | https://huggingface.co/ggerganov/whisper.cpp | As above. |
+| Segmentation model `u2netp.onnx` (U²-Net-p, salient-object detection; Cinematic Open's Experimental "text behind the character") | 4,574,861 bytes · SHA-256 `309c8469…c76f4ddd8` (MD5 `8e83ca70…84806`, as published by rembg) | Apache-2.0 (U-2-Net weights by Xuebin Qin et al.); the ONNX export is distributed by rembg (MIT) | https://github.com/xuebinqin/U-2-Net · file from https://github.com/danielgatis/rembg/releases/tag/v0.0.0 | Fetched at build time by `scripts/fetch-models.*`, hash checked, bundled with the installer. Never downloaded by the app. Runs on the processor (tract); used only when Hayden ticks the effect on a shot. |
 | Microsoft Edge WebView2 runtime | part of Windows 11 | Microsoft licence | Windows | Not bundled. The installer skips it because Windows 11 already has it. |
 
 ## Fonts (bundled; no web fonts)
@@ -46,6 +47,7 @@ Everything below is bundled into the app or used to build it. At runtime Firefig
 | sysinfo | 0.37.2 | MIT | Free disk space and memory checks |
 | dirs | 6.0.0 | MIT OR Apache-2.0 | `%LOCALAPPDATA%` location |
 | flate2 | 1.1.11 | MIT OR Apache-2.0 | Gzipped transcripts in the cache |
+| tract-onnx (and its tract-* crates) | 0.23.11 | MIT OR Apache-2.0 | Runs the bundled segmentation model on the processor (pure Rust; no GPU vendor, no extra DLL) |
 | uuid, parking_lot, percent-encoding, thiserror | 1.29.3, 0.12.5, 2.3.2, 2.0.21 | MIT / Apache-2.0 | Utilities |
 
 Their own dependencies are listed in `src-tauri/Cargo.lock` and `package-lock.json`. All are permissive (MIT,

@@ -76,6 +76,8 @@ export interface CinematicProject {
   /** Up to 10 named intro versions; the active one is what the tab shows. */
   versions?: IntroVersion[];
   activeId?: string;
+  /** Place names Hayden typed on location cards in this project (autocomplete; never guessed). */
+  places?: string[];
 }
 
 export const MAX_VERSIONS = 10;
@@ -113,4 +115,12 @@ export interface IntroVersion {
   seed: number;
   /** Absent until the first Build. Hayden's swaps and locks are kept in it. */
   built?: import("./assemble").Assembly;
+  /** The words on the cards (Story text): all typed by Hayden. */
+  text?: import("./cards").IntroText;
+  /** Effects: camera feel, sketch, comic burst (Hayden's overrides of the defaults). */
+  fx?: import("./treatments").IntroFx;
+  /** Narration and captions (§B5): his voiceover or his commentary lines, and his caption fixes. */
+  narration?: import("./captions").Narration;
+  /** Intro sound design (§B10): Hayden's decisions on SFX Board's ideas (ideas themselves are worked out live). */
+  sound?: import("./sound").IntroSound;
 }

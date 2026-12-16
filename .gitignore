@@ -14,3 +14,4 @@ test-results/
 fixtures/mock-public/
 dist-web/
 src-tauri/resources/models/*.bin
+src-tauri/resources/models/*.onnx

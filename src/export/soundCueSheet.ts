@@ -10,12 +10,18 @@ import { clock } from "../sfxboard/engine/cues";
 import { CATEGORY_NAME, REJECT_REASON, type SfxCue } from "../sfxboard/types";
 import { cell } from "./csv";
 import { srcTc } from "./common";
+import type { IntroVersion } from "../cinematic/types";
+import { cueAtMs, INTRO_CUE_NAME } from "../cinematic/sound";
+import { msToF } from "../cinematic/exportPlan";
+import { cinematicSeqName } from "./cinematicXml";
 
 export interface CueSheetOpts {
   /** Also list pending ideas and rejected ones (default off). */
   includeIdeas?: boolean;
   /** Pending ideas (they're worked out live, not stored): the caller passes the ones on screen. */
   pending?: SfxCue[];
+  /** §B10: a Cinematic Open version whose approved intro sounds are listed after the main edit's. */
+  intro?: IntroVersion;
 }
 
 export const CUE_SHEET_COLUMNS = ["Source filename", "Start–end timestamp", "Verified context", "Recommendation", "Category", "Timing & duration", "Asset / licence", "Approval status", "Sequence timecode", "Sound file"] as const;
@@ -65,7 +71,37 @@ export function cueRows(p: Project, o: CueSheetOpts = {}): CueRow[] {
       },
     });
   }
-  return rows.sort((a, b) => a.seqF - b.seqF || a.srcMs - b.srcMs || (a.id < b.id ? -1 : 1)).map((r) => r.row);
+  const main = rows.sort((a, b) => a.seqF - b.seqF || a.srcMs - b.srcMs || (a.id < b.id ? -1 : 1)).map((r) => r.row);
+  return [...main, ...(o.intro ? introRows(p, o.intro, !!o.includeIdeas) : [])];
+}
+
+/** The intro's approved sounds (and, with ideas included, the ones turned down), in intro time. Orphaned: never listed. */
+export function introRows(p: Project, v: IntroVersion, includeRejected = false): CueRow[] {
+  const built = v.built;
+  if (!built) return [];
+  const where = `${cinematicSeqName(v)}`;
+  const tcAt = (ms: number) => timecode(msToF(ms, p.seq.fps), p.seq.fps);
+  return (v.sound?.cues ?? [])
+    .flatMap((q) => {
+      if (q.status === "clean" || (q.status === "rejected" && !includeRejected)) return [];
+      const at = cueAtMs(built, q);
+      if (at === null) return [];
+      const lenMs = Math.max(0, q.durMs - q.soundStartMs);
+      return [{ at, row: {
+        "Source filename": where,
+        "Start–end timestamp": `${tcAt(at)}–${tcAt(at + lenMs)}`,
+        "Verified context": `${INTRO_CUE_NAME[q.kind]}: ${q.evidence}`,
+        Recommendation: `${q.soundName ?? "(no sound)"} at ${dbText(q.gainDb)}`,
+        Category: q.category ? CATEGORY_NAME[q.category] : "",
+        "Timing & duration": `hits ${clock(at)} into the intro · ${(lenMs / 1000).toFixed(1)} s`,
+        "Asset / licence": q.licence || "no licence note",
+        "Approval status": q.status === "approved" ? "Approved" : `Rejected${q.reason ? ` (${REJECT_REASON[q.reason]})` : ""}`,
+        "Sequence timecode": tcAt(at),
+        "Sound file": q.soundPath ?? "",
+      } as CueRow }];
+    })
+    .sort((a, b) => a.at - b.at)
+    .map((r) => r.row);
 }
 
 export function cueSheetCsv(p: Project, o: CueSheetOpts = {}): string {

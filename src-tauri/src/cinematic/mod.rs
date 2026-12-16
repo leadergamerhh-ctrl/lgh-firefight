@@ -3,4 +3,5 @@ pub mod cmd;
 pub mod features;
 pub mod hud;
 pub mod music;
+pub mod segment;
 pub mod shots;

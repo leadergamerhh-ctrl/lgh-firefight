@@ -24,7 +24,7 @@ interface CineState {
 export const useCinematic = create<CineState>(() => ({ shots: {}, ws: "edit", sel: null, builtAt: 0, shuffleN: 0, shotList: false }));
 
 /** The intro preview's transport, filled in while the preview is mounted (Space plays it from the keyboard). */
-export const previewApi: { toggle: () => void; seek: (ms: number) => void } = { toggle: () => {}, seek: () => {} };
+export const previewApi: { toggle: () => void; seek: (ms: number) => void; now: () => number } = { toggle: () => {}, seek: () => {}, now: () => 0 };
 
 /** Opens or leaves the Cinematic Open tab. The main timeline stops first and is never changed by the switch. */
 export function setWorkspace(ws: "edit" | "cinematic") {

@@ -422,8 +422,79 @@ Each entry gives what changed and why.
     the tab's short class names (`card`, `empty`) collided with app-wide styles and covered the page, so they're
     prefixed now; a slot looked up its act by position, which named the wrong act when an optional act was off
     (acts now carry their style index; property test added).
+    M11 (story, sound, effects; §B5, B6, B7, B10). Story text (§B6): cards are drawn in code to PNG (same layout as
+    the live preview) and go on their own Premiere tracks with alpha. Animated cards (time-card word reveal, slam,
+    corona, glitch, ghost) are drawn frame by frame at 30 fps with the preview's timing (`cardAt`, tested), and the
+    bundled ffmpeg makes a MOV with alpha (QuickTime Animation, written at the sequence's rate). The frames go only
+    to the app cache and are deleted after the render. The browser edition keeps the final frame as a PNG plus a
+    marker saying how it moves. Card fields stay empty until Hayden types; empty cards stay blank and become
+    markers. The three `fs::copy` calls in export.rs now go through one guarded `copy_out`, so the safety audit
+    still lists a single reviewed copy. Effects (§B7): push/drift/hold camera, a sketch moment and the comic-panel Burst
+    with up to 3 typed stickers. They show live in the preview (CSS) and are rendered by the bundled ffmpeg into the
+    project export folder. Rendered clip names carry a content hash, so an unchanged effect is reused, never
+    rewritten. The browser edition can't render, so effects there are markers. The "text behind the subject" part
+    of §B7 is M12 (below). Narration (§B5): a voiceover file Hayden picks is read in place and transcribed by
+    the same local Callout engine (Rust `cine_voiceover`; CLI `voiceover` measured on the speech fixture's mic
+    track: WER 2.9 %, starts within ±150 ms for 98.5 % of words, now part of `callout-truth`). Commentary lines come
+    from his existing transcripts, ranked by a plain hook score (short, energetic, full sentence, gets a reaction).
+    Captions are made from the words (max 4 words or 1.6 s); a fix replaces only that caption and is marked edited.
+    They export as SRT + PNGs on a Captions track. The panel lives in `src/ui/cinematic/Narration.tsx` (the prompt's
+    `src/cinematic/narration.tsx`). The preview plays the voiceover through the read-only `/s/` route; commentary
+    lines play only from the ▶ in the list, not in the preview timeline (their audio is inside the recordings). Intro
+    sound (§B10): SFX Board's engine runs with an `intro` context: whooshes on dissolves/flashes, a riser before the
+    drop, impacts on location/title cards, an ambience bed under a calm opening, and comedy accents only in a comedy
+    Burst (never on a Cinematic/Emotional clip; fast-check property). A riser that lands over a card with no shot is
+    pinned to the next shot with a negative offset. Each sound may be used once per intro. Cues are pinned to a slot
+    or card, so they move with it. If the slot is gone, the cue is left out of exports and listed, never moved.
+    Approved sounds always export as markers; the SFX track and cue-sheet rows appear only when Hayden ticks or
+    approves them. With no approved sound the XML is byte-identical (unit test). The safety test's list of reviewed
+    local reads gained one entry: the mock edition's voiceover transcript (a bundled test file).
+    M12 (text behind the subject, Experimental, off by default). A shot under a place or title card with text gets
+    "Text behind the character" in the inspector's Feel section. On export, the bundled U²-Net-p model (4.6 MB,
+    Apache-2.0 weights, SHA-256 checked at build time like the speech models) finds the character in each frame
+    (320×320, 15 fps). ffmpeg then lays down shot → title → the character cut out by the matte. The result is a clip
+    on the Effects track for the part of the shot the card covers; that card comes off the Cards track and a marker
+    says so. Deviation: the spec names onnxruntime + DirectML. Its binaries come from hosts this build environment
+    can't reach, and they'd add a DLL. The model instead runs with `tract` (pure Rust, MIT/Apache) on the processor.
+    That is the spec's own fallback ("DirectML unavailable → CPU"). It needs no NVIDIA and no extra files, but it
+    never uses the 780M. The preview shows the title on top (no live matte); the export does the real thing. Tests:
+    the model returns a 320×320 matte that is brighter on a figure than on the background, and the effect renders
+    the right length, size and rate with the recording untouched. A frame was checked by eye (the title passes
+    behind the figure). Quality on real Fortnite footage is Hayden's check.
+    Save my style (§B7) was only in the code until the final check found no button for it; it now sits under the style
+    cards: Save my style… (keeps the extras that are on, lengths, transitions, grades, and the title/place looks as an
+    optional `textPresets` field, so older .lghstyle files still read), Export… / Import… (.lghstyle; import reads the
+    chosen file in the page, adds under a new id, never replaces) and Remove (asks first). Unit + e2e tests.
+    M13 (final checks, 2.1.0). Version 2.1.0: the first release with SFX Board (2.0.22 was the last shipped; no 2.1.x
+    exists), so 2.1.0, not 2.2.0. CI now stamps 2.1.<build number>; a new packaging test keeps CI's major.minor equal
+    to package.json's, so a bump can't be missed again. Spec-mandated test change: the packaging test's expected
+    version moved from 2.0.0 to 2.1.0 (and CI's 2.0.<n> to 2.1.<n>); nothing else in it changed. The real-app smoke
+    gained phase 3 (SFX Board + Cinematic Open in the built app); for it the app reads one more test-only variable,
+    FIREFIGHT_TEST_FOLDER, which stands in for the folder dialog like FIREFIGHT_TEST_PICK does for files, and the
+    test file pick now gives songs only to the song/voiceover pickers. Unset in normal use. Flake seen once: the
+    Rust job-queue test `analysis_waits_for_audio_and_priorities_hold` failed in the full run while the machine was
+    loaded (it queues Analysis before Audio on purpose; a worker can start Analysis in the gap before Audio is
+    queued). It passed 5/5 alone and in the full Rust re-run. The app itself always queues Audio first
+    (`pipeline::enqueue`), so recordings are not affected. Left as is (not weakened); noted as a follow-up.
+    Performance (§7), measured on this 4-core Linux build container, not the SER8 (no AMF here, so every encode is
+    software x264): sound ideas for a clip with 5,000 sounds 109 ms (budget 150 ms); Build with 2,000 candidates
+    43 ms (2 s); Shuffle 41 ms (1 s); music analysis 0.29 s (3 s); shot finder ×16.3 real time on the 720p60
+    fixture, about 3.7 min per hour (budget 6 min/h of 1080p; the 60-minute 1080p fixture needs ~7 GB of disk this
+    container did not have, so 1080p is a SER8 check); sketch moment 4 s at 1080p 15.1 s (20 s); comic burst 3 s
+    3.6 s (20 s); text behind the character 4 s at 1080p 80.5 s, over its 60 s budget, so the matte now runs on up
+    to 6 threads (half the cores, like Quiet mode): 42.9 s with frame-identical output (framemd5 equal). The intro
+    preview MP4 (62 s) took 364 s with software x264 on 4 cores; on the SER8 it encodes with AMF, so its time is a
+    Hayden check. Timings for the first three print as `[perf]` lines in the vitest output. New helper for these
+    measurements: `firefight-cli render <params.json>` runs one export render (the same code the app calls) and
+    prints where it wrote and how long it took.
 
 ## Blockers (only Hayden can clear these)
+
+- **Cinematic Open checks on the SER8** (2.1): (1) the sketch moment and comic burst should each render in ≤ 20 s,
+  text behind the character in ≤ 60 s, and Render preview MP4 should finish in about a minute with the AMF encoder;
+  the Shot finder should take ≤ 6 minutes per hour of 1080p60; (2) "Text behind the character" (Experimental) should cut the character out cleanly on a clear silhouette shot
+  (untick it if not); (3) in Premiere, the animated cards (MOV with alpha) and the SFX track import as expected
+  (PREMIERE_IMPORT_CHECK.md).
 
 - **Premiere check for every track** (PREMIERE_IMPORT_CHECK.md step 3): import an XML from a 4-track recording and
   confirm Premiere shows A1–A4 (Mix, Mic, Game, Party), each its own sound. Also try the "two mono tracks" option once.

@@ -1,16 +1,19 @@
 // Real-app smoke test (§11.7): launches the BUILT Firefight (release binary) through tauri-driver/WebDriver and does
 // import → wait for READY → Auto rough cut → save → export Premiere XML, then checks the files it wrote. Phase 2
-// relaunches it on the spoken recording for Callout: real transcription, Clean up, format-3 save, SRT export.
+// relaunches it on the spoken recording for Callout: real transcription, Clean up, format-3 save, SRT export. Phase 3
+// (SFX Board + Cinematic Open) relaunches it with a generated sound folder and song: tag a clip Funny → approve a
+// sound; Cinematic Open → Build → approve an intro sound → render the preview MP4 → export the intro XML.
+//   --only-phase3 skips phases 1 and 2 (for working on phase 3).
 //   Linux:   xvfb-run -a node scripts/gui-smoke.mjs   (needs tauri-driver and WebKitWebDriver)
 //   Windows: node scripts/gui-smoke.mjs                (needs tauri-driver and msedgedriver on PATH)
-// The native file pickers are replaced by FIREFIGHT_TEST_PICK / FIREFIGHT_TEST_SAVE_DIR (see AppInfo).
+// The native file pickers are replaced by FIREFIGHT_TEST_PICK / FIREFIGHT_TEST_SAVE_DIR / FIREFIGHT_TEST_FOLDER (see AppInfo).
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const exe = resolve(process.argv[2] ?? `src-tauri/target/release/lgh-firefight${process.platform === "win32" ? ".exe" : ""}`);
+const exe = resolve(process.argv.slice(2).find((a) => !a.startsWith("--")) ?? `src-tauri/target/release/lgh-firefight${process.platform === "win32" ? ".exe" : ""}`);
 const rec = resolve("fixtures/media/ff-h264-4trk.mp4");
 if (!existsSync(exe)) throw new Error(`${exe} is missing: npm run tauri build first`);
 if (!existsSync(rec)) throw new Error(`${rec} is missing: node scripts/make-fixtures.mjs`);
@@ -21,7 +24,7 @@ const sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
 const before = sha(rec);
 
 const env = { ...process.env, FIREFIGHT_HOME: join(work, "home"), FIREFIGHT_TEST_PICK: rec, FIREFIGHT_TEST_SAVE_DIR: outDir };
-const driver = spawn("tauri-driver", ["--port", "4444"], { env, stdio: ["ignore", "inherit", "inherit"] });
+const driver = process.argv.includes("--only-phase3") ? null : spawn("tauri-driver", ["--port", "4444"], { env, stdio: ["ignore", "inherit", "inherit"] });
 const W = "http://127.0.0.1:4444";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function wd(method, path, body) {
@@ -33,8 +36,9 @@ async function wd(method, path, body) {
 const steps = [];
 const step = (s) => { steps.push(s); console.log(`✔ ${s}`); };
 
+const only3 = process.argv.includes("--only-phase3");
 let sid = null;
-try {
+if (!only3) try {
   for (let i = 0; i < 50; i++) { try { await fetch(W + "/status"); break; } catch { await sleep(200); } }
   sid = (await wd("POST", "/session", { capabilities: { alwaysMatch: { "tauri:options": { application: exe } } } })).sessionId;
   const S = `/session/${sid}`;
@@ -142,14 +146,17 @@ try {
   process.exitCode = 1;
 } finally {
   if (sid) await wd("DELETE", `/session/${sid}`).catch(() => {});
-  driver.kill();
-  await new Promise((r) => (driver.exitCode !== null ? r() : driver.once("exit", r)));
+  if (!only3) {
+    driver.kill();
+    await new Promise((r) => (driver.exitCode !== null ? r() : driver.once("exit", r)));
+  }
 }
 
 // ── Phase 2: Callout in the real app. A fresh launch on the spoken test recording: the bundled speech engine writes
 // the words down (memory sampled across the whole app while it does), Clean up cuts pauses and fillers, the project
 // saves in format 3, and the SRT export is timed to the edit. The recording must stay byte-identical.
-if (!process.exitCode) await calloutPhase();
+if (!process.exitCode && !only3) await calloutPhase();
+if (!process.exitCode) await soundAndIntroPhase();
 // Each run's app homes and exports are ~200 MB: removed after a pass, kept after a failure to look at.
 if (process.exitCode) console.error(`Kept for a look: ${work}`);
 else rmSync(work, { recursive: true, force: true });
@@ -300,5 +307,179 @@ async function calloutPhase() {
   } finally {
     if (sid2) await wd("DELETE", `/session/${sid2}`).catch(() => {});
     drv.kill();
+  }
+}
+
+// ── Phase 3: SFX Board and Cinematic Open in the real app (§M13). A fresh launch on the 4-track recording with a
+// generated sound folder (FIREFIGHT_TEST_FOLDER) and a generated song (the second FIREFIGHT_TEST_PICK entry).
+async function soundAndIntroPhase() {
+  const sounds = join(work, "sounds");
+  execFileSync(process.execPath, ["scripts/make-sfxboard-fixtures.mjs", "--out", sounds], { stdio: "ignore" });
+  const song = resolve("fixtures/media/music/Pulse Run 120.wav");
+  if (!existsSync(song)) throw new Error(`${song} is missing: bash scripts/make-mock-media.sh`);
+  const soundFiles = () => readdirSync(sounds, { recursive: true }).map(String).sort();
+  const soundsBefore = soundFiles().map((f) => (statSync(join(sounds, f)).isFile() ? `${f} ${sha(join(sounds, f))}` : f)).join("\n");
+  const recBefore = sha(rec);
+  const songBefore = sha(song);
+  const out3 = join(work, "exports-intro");
+  mkdirSync(out3);
+  const env3 = { ...process.env, FIREFIGHT_HOME: join(work, "home-intro"), FIREFIGHT_TEST_PICK: [rec, song].join(process.platform === "win32" ? ";" : ":"), FIREFIGHT_TEST_SAVE_DIR: out3, FIREFIGHT_TEST_FOLDER: sounds };
+  if (process.platform === "linux") {
+    const ps = () => execFileSync("ps", ["-eo", "pid=,comm="]).toString().split("\n").map((l) => l.trim().split(/\s+/)).filter(([, c]) => /^lgh-firefight$/.test(c ?? ""));
+    for (let t = 0; ps().length && t < 60; t++) await sleep(250);
+    for (const [pid] of ps()) process.kill(Number(pid), "SIGKILL");
+  }
+  const drv = spawn("tauri-driver", ["--port", "4444"], { env: env3, stdio: ["ignore", "inherit", "inherit"] });
+  let sid3 = null;
+  const n0 = steps.length;
+  try {
+    for (let i = 0; i < 50; i++) { try { await fetch(W + "/status"); break; } catch { await sleep(200); } }
+    sid3 = (await wd("POST", "/session", { capabilities: { alwaysMatch: { "tauri:options": { application: exe } } } })).sessionId;
+    const S = `/session/${sid3}`;
+    const js = (script, args = []) => wd("POST", `${S}/execute/sync`, { script, args });
+    const sel = (q) => js(`return document.querySelectorAll(${JSON.stringify(q)}).length`);
+    const find = async (q, ms = 15000) => {
+      const css = q.startsWith("[") || q.startsWith(".") ? q : `[data-testid="${q}"]`;
+      const t0 = Date.now();
+      for (;;) {
+        const els = await wd("POST", `${S}/elements`, { using: "css selector", value: css });
+        if (els.length) return Object.values(els[0])[0];
+        if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${q}`);
+        await sleep(200);
+      }
+    };
+    // A toast can sit over a button for a moment: then click it the way a script would (same handler).
+    const click = async (q, ms) => {
+      const el = await find(q, ms);
+      try {
+        await wd("POST", `${S}/element/${el}/click`, {});
+      } catch (e) {
+        if (!/intercepted/.test(String(e))) throw e;
+        const css = q.startsWith("[") || q.startsWith(".") ? q : `[data-testid="${q}"]`;
+        await js(`document.querySelector(${JSON.stringify(css)}).click()`);
+      }
+    };
+    const keys = async (...ks) => {
+      const MOD = { Control: "\uE009", Shift: "\uE008", Escape: "\uE00C", Alt: "\uE00A", Tab: "\uE004", Enter: "\uE007" };
+      const k = ks.map((x) => MOD[x] ?? x);
+      const actions = [...k.map((v) => ({ type: "keyDown", value: v })), ...k.reverse().map((v) => ({ type: "keyUp", value: v }))];
+      await wd("POST", `${S}/actions`, { actions: [{ type: "key", id: "kb", actions }] });
+      await wd("DELETE", `${S}/actions`);
+    };
+    const text = (tid) => js(`return [...document.querySelectorAll('[data-testid="${tid}"]')].map(e => e.textContent).join(' | ')`);
+    const waitFor = async (what, fn, ms) => {
+      const t0 = Date.now();
+      for (;;) {
+        const v = await fn();
+        if (v) return v;
+        if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`);
+        await sleep(400);
+      }
+    };
+    const waitFile = (re, ms) => waitFor(`a file matching ${re}`, () => readdirSync(out3).find((f) => re.test(f)), ms);
+
+    await sleep(1500);
+    await keys("Escape");
+    await find("start", 20000);
+    await click("new-project");
+    await click("add-recordings");
+    await find("tracks-dialog", 30000);
+    await click("tracks-ok");
+    await waitFor("READY", async () => /READY/.test(await text("chips")), 900000);
+    // SFX Board: point it at the sound folder (read in place).
+    await click("[aria-label=\"Settings\"], [data-testid=\"open-settings\"]").catch(async () => keys("Control", ","));
+    await find("settings-dialog");
+    await js(`[...document.querySelectorAll('[data-testid="settings-dialog"] [role="tab"]')].find(t => t.textContent.trim() === "SFX Board").click()`);
+    await click("sfx-add-folder");
+    const nSounds = await waitFor("the library scan", async () => { const n = await sel('[data-testid="sfx-sound"]'); return n > 10 ? n : 0; }, 60000);
+    await keys("Escape");
+    step(`SFX Board read ${nSounds} sounds from the chosen folder (in place)`);
+    // A clip → Funny (2) → ideas (G) → approve (Enter on the panel).
+    await js("document.activeElement && document.activeElement.blur()");
+    await keys("Tab");
+    await sleep(300);
+    await keys("2");
+    await keys("g");
+    await find("sfx-idea", 20000);
+    const ideas = await sel('[data-testid="sfx-idea"]');
+    const why = (await text("sfx-why")).split(" | ")[0];
+    await click("sfx-approve");
+    await waitFor("the approved sound", async () => (await sel('[data-testid="sfx-approved"]')) > 0, 10000);
+    const approved = (await text("sfx-approved")).replace(/\s+/g, " ").trim();
+    step(`Tagged a clip Funny: ${ideas} ideas ("${why.trim()}"); approved → ${approved}`);
+    // The main edit's Premiere XML carries it as an SFX marker.
+    await keys("Control", "e");
+    await find("export-dialog");
+    await click("export-go");
+    const mainXml = await waitFile(/^(?!.*Cinematic Open).*\.xml$/, 20000);
+    const mx = readFileSync(join(out3, mainXml), "utf8");
+    if (!/<name>SFX: [^<]+<\/name>/.test(mx)) throw new Error("the main XML has no SFX marker");
+    await keys("Escape");
+    step(`Exported ${mainXml}: the approved sound is a marker ("${mx.match(/<name>(SFX: [^<]+)<\/name>/)[1]}")`);
+    // Cinematic Open: wait for the shot finder, choose the song, Build.
+    await keys("Alt", "o");
+    await find("cinematic-open");
+    await waitFor("the shot finder (Build enabled)", async () => js(`const b = document.querySelector('[data-testid="cine-build"]'); return !!b && !b.disabled`), 900000);
+    await click("music-choose");
+    await waitFor("the song's beat grid", async () => /BPM/.test(await js("return document.querySelector('[data-testid=\"music-panel\"]')?.textContent ?? ''")), 60000);
+    const t0 = Date.now();
+    await click("cine-build");
+    await find("cine-slot", 20000);
+    const slots = await sel('[data-testid="cine-slot"]');
+    step(`Cinematic Open built ${slots} shots to "Pulse Run 120" in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    // Approve one intro sound (ideas are hollow diamonds; nothing is approved until clicked).
+    let ok = false;
+    for (let i = 0; i < slots && !ok; i++) {
+      await js(`document.querySelectorAll('[data-testid="cine-slot"]')[${i}].click()`);
+      await sleep(250);
+      ok = (await sel('[data-testid="cine-sfx-dia"][data-state="pending"]')) > 0;
+    }
+    if (!ok) throw new Error("no intro sound ideas on any shot");
+    if (await sel('[data-testid="cine-sfx-dia"][data-state="approved"]')) throw new Error("an intro sound was approved before Hayden chose one");
+    await click('[data-testid="cine-sfx-dia"][data-state="pending"]');
+    await find("cine-sfx-idea");
+    await click("cine-sfx-approve");
+    await waitFor("the approved intro sound", async () => (await sel('[data-testid="cine-sfx-dia"][data-state="approved"]')) === 1, 10000);
+    step("Approved one intro sound (the rest stay ideas)");
+    // Render the preview MP4.
+    const r0 = Date.now();
+    await click("cine-export");
+    await click("cine-export-render");
+    const mp4 = await waitFile(/Cinematic Open - Version 1 - preview\.mp4$/, 600000);
+    // The finished file is copied out at the end: wait until its size stops changing.
+    let last = -1;
+    await waitFor("the MP4 to be complete", async () => { const n = statSync(join(out3, mp4)).size; const done = n > 0 && n === last; last = n; return done; }, 60000);
+    const probe = execFileSync(process.platform === "win32" ? "ffprobe" : "ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate:format=duration", "-of", "csv=p=0", join(out3, mp4)]).toString().trim().replace(/\n/g, " · ");
+    step(`Rendered ${mp4} in ${Math.round((Date.now() - r0) / 1000)} s (${probe})`);
+    // Export the intro's Premiere XML with the SFX track ticked.
+    await click("cine-export");
+    await click("cine-export-sfx").catch(() => {});
+    await click("cine-export-premiere");
+    const ixml = await waitFile(/Cinematic Open - Version 1\.xml$/, 300000);
+    const ix = readFileSync(join(out3, ixml), "utf8");
+    if (!ix.includes('<xmeml version="4">') || !/<name>SFX: [^<]+<\/name>/.test(ix)) throw new Error("the intro XML has no SFX marker");
+    const shots = (ix.match(/<clipitem /g) ?? []).length;
+    step(`Exported ${ixml}: ${shots} clip items, the approved intro sound as a marker${ix.includes("<name>SFX</name>") ? " and on the SFX track" : ""}`);
+    const shot = await wd("GET", `${S}/screenshot`);
+    mkdirSync("test-results", { recursive: true });
+    writeFileSync("test-results/gui-smoke-intro.png", Buffer.from(shot, "base64"));
+    // Read-only: the recording, the song and every sound file are exactly as they were; nothing new in the sound folder.
+    if (sha(rec) !== recBefore || sha(song) !== songBefore) throw new Error("THE RECORDING OR THE SONG CHANGED");
+    const soundsAfter = soundFiles().map((f) => (statSync(join(sounds, f)).isFile() ? `${f} ${sha(join(sounds, f))}` : f)).join("\n");
+    if (soundsAfter !== soundsBefore) throw new Error("THE SOUND FOLDER CHANGED");
+    step("Recording, song and sound folder byte-identical (SHA-256); nothing written next to them");
+    console.log(`\nSFX Board + Cinematic Open phase passed: ${steps.length - n0} steps.`);
+  } catch (e) {
+    console.error(`\n✘ SFX Board + Cinematic Open phase FAILED after ${steps.length - n0} steps: ${e.message}`);
+    try {
+      const shot = await wd("GET", `/session/${sid3}/screenshot`);
+      mkdirSync("test-results", { recursive: true });
+      writeFileSync("test-results/gui-smoke-intro-fail.png", Buffer.from(shot, "base64"));
+    } catch {}
+    process.exitCode = 1;
+  } finally {
+    if (sid3) await wd("DELETE", `/session/${sid3}`).catch(() => {});
+    drv.kill();
+    await new Promise((r) => (drv.exitCode !== null ? r() : drv.once("exit", r)));
   }
 }

@@ -6,7 +6,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AppInfo, Backend, UpdateProgress } from "./types";
 import type { SfxBackend } from "../sfxboard/backend";
-import type { CinematicBackend, FolderSong, MusicFile } from "../cinematic/backend";
+import type { CinematicBackend, FolderSong, MusicFile, VoiceoverFile } from "../cinematic/backend";
+import type { Transcript } from "../callout/types";
 import type { LibraryState } from "../sfxboard/types";
 
 const MEDIA_EXTS = ["mkv", "mp4", "mov", "m4v", "flv", "ts", "webm", "avi"];
@@ -63,14 +64,17 @@ export function tauriBackend(): Backend {
     settingsGet: () => invoke("settings_get"),
     settingsSet: (value) => invoke("settings_set", { value }),
     exportWrite: (path, text) => invoke("export_write", { path, text }),
+    exportWriteBytes: (path, data) => invoke("export_write_bytes", { path, data: Array.from(data) }),
+    cardFrame: (set, index, data) => invoke("cine_card_frame", { set, index, data: Array.from(data) }),
     exportRemux: (key) => invoke("export_remux", { key }),
     exportRender: (params) => invoke("export_render", { params }),
     endSession: () => invoke("end_session"),
     cacheUrl: (key, file) => `${base}/c/${key}/${encodeURIComponent(file)}`,
     sourceUrl: (key) => `${base}/s/${key}`,
     async pickMedia() {
-      const t = (await ready).testPick;
-      if (t) return t;
+      // Smoke runs list a song next to the recording; only recordings go to "Add recordings".
+      const t = (await ready).testPick?.filter((p) => !AUDIO_EXTS.includes(p.split(".").pop()!.toLowerCase()));
+      if (t?.length) return t;
       const r = await open({ multiple: true, title: "Add recordings", filters: [{ name: "Recordings", extensions: MEDIA_EXTS }] });
       return r === null ? null : Array.isArray(r) ? r : [r];
     },
@@ -82,6 +86,8 @@ export function tauriBackend(): Backend {
       return r === null ? null : Array.isArray(r) ? r : [r];
     },
     async pickFolder() {
+      const t = (await ready).testFolder;
+      if (t) return t;
       const r = await open({ directory: true, title: "Choose a folder" });
       return typeof r === "string" ? r : null;
     },
@@ -136,6 +142,23 @@ function tauriCinematic(base: () => string, ready: () => Promise<AppInfo>): Cine
     music: (path) => invoke<MusicFile>("cine_music", { path }),
     musicFolder: (path) => invoke<FolderSong[]>("cine_music_folder", { path }),
     musicUrl: (m) => `${base()}/s/${m.key}`,
+    async pickVoiceover() {
+      const t = (await ready()).testPick?.find((p) => AUDIO_EXTS.includes(p.split(".").pop()!.toLowerCase()));
+      if (t) return t;
+      const r = await open({ multiple: false, title: "Choose your voiceover", filters: [{ name: "Audio", extensions: AUDIO_EXTS }] });
+      return typeof r === "string" ? r : null;
+    },
+    async voiceover(path) {
+      const file = await invoke<VoiceoverFile>("cine_voiceover", { path });
+      const done = await invoke<Transcript | null>("transcript_get", { key: file.key }).catch(() => null);
+      if (done) return { file, job: null };
+      const job = await invoke<string>("transcribe_start", { key: file.key, params: { tracks: [{ index: 0, role: "mic" }], model: "accurate" }, pauseWhilePlaying: false });
+      return { file, job };
+    },
+    async voiceoverWords(key) {
+      const t = await invoke<Transcript | null>("transcript_get", { key });
+      return t ? t.tracks.flatMap((x) => x.words) : null;
+    },
   };
 }
 

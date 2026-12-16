@@ -6,6 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { backend } from "../../backend";
 import { fpsValue, f2ms, type Project } from "../../edit/model";
 import { checkXmeml } from "../../export/check";
+import { introAssets, writeCaptions, writeOverlays } from "../../cinematic/overlays";
+import { dropBehindCards } from "../../cinematic/treatments";
+import { captionsFor } from "../../cinematic/narrationStore";
+import { renderEffects } from "../../cinematic/effects";
 import { toCinematicXmeml } from "../../export/cinematicXml";
 import { editListCsv, editListMd } from "../../export/cinematicEditList";
 import { sendToTimeline } from "../../cinematic/commands";
@@ -17,6 +21,7 @@ import { usePlay } from "../../state/playhead";
 import { toast, useApp } from "../../state/store";
 import { audible, roleOf, streamOn, tracksOf } from "../../tracks/trackTable";
 import type { RenderSegment } from "../../backend/types";
+import { approvedIntroSounds } from "./ExportCinematic";
 
 const WEB = import.meta.env.VITE_WEB === "1";
 
@@ -29,7 +34,7 @@ export function useOfflineMedia(): ReadonlySet<string> {
 const safe = (s: string) => s.replace(/[\\/:*?"<>|]/g, "_");
 
 /** The preview render: one segment per shot (black for gaps and cards on their own), the song under everything. */
-export function introRender(p: Project, offline: ReadonlySet<string>, out: string): { out: string; segments: RenderSegment[]; height: number; fps: number; letterbox: boolean; vignette: number; music?: { key: string; offsetMs: number; db: number; fadeOutMs: number } } | null {
+export function introRender(p: Project, offline: ReadonlySet<string>, out: string): { out: string; segments: RenderSegment[]; height: number; fps: number; letterbox: boolean; vignette: number; music?: { key: string; offsetMs: number; db: number; fadeOutMs: number }; overlays?: { path: string; startMs: number; endMs: number }[] } | null {
   const v = activeOf(p);
   if (!v?.built) return null;
   const plan = planIntro(p, v.built, offline);
@@ -62,6 +67,7 @@ export function IntroExport() {
   const [open, setOpen] = useState<"send" | "export" | null>(null);
   const [replace, setReplace] = useState(true);
   const [bars, setBars] = useState(false);
+  const [sfxTrack, setSfxTrack] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -83,7 +89,9 @@ export function IntroExport() {
     const path = await backend.saveAs({ title: "Export the intro to Premiere", defaultPath: `${base}.xml`, ext: "xml", name: "Premiere XML" });
     if (!path) return;
     try {
-      const { xml, notes } = toCinematicXmeml(p, v, { barMarkers: bars, offline, analysis: v.music ? (analyses[v.music.key] ?? null) : null });
+      const ov = await introAssets(p, v, styleById(v.styleId, myStyles()), path, offline, useApp.getState().settings.cinematic?.tagline, (m) => toast(m, "info", undefined, 4000), captionsFor(v));
+      const { xml, notes } = toCinematicXmeml(p, v, { barMarkers: bars, offline, analysis: v.music ? (analyses[v.music.key] ?? null) : null, overlays: ov.overlays, cardNotes: ov.cardNotes, extraMarkers: ov.extraMarkers, sfxTrack });
+      notes.push(...ov.notes);
       const problems = checkXmeml(xml, undefined, { allowMkv: true });
       if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
       await backend.exportWrite(path, xml);
@@ -112,6 +120,17 @@ export function IntroExport() {
     const params = introRender(p, offline, path);
     if (!params) return;
     try {
+      // Story cards and effect clips (sketch, comic burst + stickers) are drawn into the preview too; the letterbox
+      // and vignette are already part of the render itself.
+      const stem = path.replace(/\.mp4$/i, "");
+      const style = styleById(v.styleId, myStyles());
+      const step = (m: string) => toast(m, "info", undefined, 4000);
+      const tagline = useApp.getState().settings.cinematic?.tagline;
+      const cards = await writeOverlays(p, v, style, `${stem}.xml`, tagline, step);
+      const fx = await renderEffects(p, v, style, stem, offline, step, tagline);
+      const caps = await writeCaptions(v, stem, captionsFor(v));
+      const over = [...fx.overlays, ...dropBehindCards(cards.overlays, v.built?.cards ?? [], fx.behindCards).filter((o) => o.track !== "Look"), ...caps.overlays];
+      if (over.length) params.overlays = over.map((o) => ({ path: o.path, startMs: o.startMs, endMs: o.endMs }));
       await backend.exportRender(params);
       useApp.setState({ jobsOpen: true });
       toast("Rendering the intro preview in the background (1080p).", "info");
@@ -156,6 +175,11 @@ export function IntroExport() {
             <label className="menu-item cine-check">
               <input type="checkbox" checked={bars} onChange={(e) => setBars(e.target.checked)} data-testid="cine-export-bars" /> A marker on every bar
             </label>
+            {approvedIntroSounds(v) ? (
+              <label className="menu-item cine-check">
+                <input type="checkbox" checked={sfxTrack} onChange={(e) => setSfxTrack(e.target.checked)} data-testid="cine-export-sfx" /> Approved sounds on an SFX track
+              </label>
+            ) : null}
             <button className="menu-item" role="menuitem" onClick={() => void editList()} data-testid="cine-export-editlist">
               Edit list (.md + .csv)
             </button>

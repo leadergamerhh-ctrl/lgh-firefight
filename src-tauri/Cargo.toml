@@ -1,6 +1,6 @@
 [package]
 name = "lgh-firefight"
-version = "2.0.0"
+version = "2.1.0"
 description = "LGH Studios Firefight: rough-cut editor for FPS gameplay"
 edition = "2021"
 publish = false
@@ -39,6 +39,8 @@ sysinfo = { version = "0.37", default-features = false, features = ["disk", "sys
 parking_lot = "0.12"
 percent-encoding = "2"
 tokio-util = { version = "0.7", features = ["io"] }
+# Text behind the subject (Experimental): pure-Rust ONNX inference on the processor (no GPU vendor needed).
+tract-onnx = "0.23"
 flate2 = "1"
 tauri-plugin-updater = "2"
 

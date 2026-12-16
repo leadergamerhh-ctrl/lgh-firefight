@@ -47,6 +47,7 @@ pub struct AppInfo {
     /// env vars stand in for them. Unset in normal use.
     test_pick: Option<Vec<PathBuf>>,
     test_save_dir: Option<PathBuf>,
+    test_folder: Option<PathBuf>,
     /// Callout: whether the bundled speech engine and the two models are present.
     speech: SpeechInfo,
 }
@@ -80,6 +81,7 @@ pub fn app_info(app: tauri::AppHandle, st: State<'_, AppState>) -> AppInfo {
         platform: std::env::consts::OS.into(),
         test_pick: std::env::var_os("FIREFIGHT_TEST_PICK").map(|v| std::env::split_paths(&v).collect()),
         test_save_dir: std::env::var_os("FIREFIGHT_TEST_SAVE_DIR").map(PathBuf::from),
+        test_folder: std::env::var_os("FIREFIGHT_TEST_FOLDER").map(PathBuf::from),
         speech: speech_info(),
     }
 }
@@ -343,6 +345,11 @@ pub fn settings_set(value: serde_json::Value) -> Result<(), String> {
 #[tauri::command]
 pub async fn export_write(path: String, text: String) -> Result<(), String> {
     blocking(move || export::write_text(Path::new(&path), &text)).await
+}
+
+#[tauri::command]
+pub async fn export_write_bytes(path: String, data: Vec<u8>) -> Result<(), String> {
+    blocking(move || export::write_generated(Path::new(&path), &data)).await
 }
 
 #[tauri::command]

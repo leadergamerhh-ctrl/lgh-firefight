@@ -10,6 +10,7 @@ import { useCinematic } from "../../cinematic/store";
 import { ROLE_NAME } from "../../cinematic/types";
 import { alpha, T } from "../../theme/tokens";
 import { ShotThumb } from "./ShotThumb";
+import { IntroSoundDiamonds } from "./IntroSoundCards";
 
 const CARD_NAME: Record<string, string> = { bumper: "LGH bumper", recap: "Recap card", time: "Time card", location: "Location", title: "Episode title", end: "End card" };
 const TRANS: Record<string, string> = { dissolve: "◇", flash: "✦", dip: "▾", cut: "" };
@@ -72,6 +73,13 @@ export function IntroStrip({ built, grid, offsetMs, peaks, playheadMs, onSeek }:
               </div>
             ))}
           </div>
+          <IntroSoundDiamonds
+            x={x}
+            onPick={(id, ms) => {
+              if (id) useCinematic.setState({ sel: id });
+              onSeek(ms);
+            }}
+          />
           <StripMusic grid={grid} offsetMs={offsetMs} lengthMs={built.lengthMs} peaks={peaks} width={width} />
           <div className="cine-playhead" style={{ left: x(playheadMs) }} />
         </div>

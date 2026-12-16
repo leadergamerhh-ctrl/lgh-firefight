@@ -4,6 +4,7 @@
  * (§0.1), never their content. Hayden's own styles are the same shape, saved as `.lghstyle` (see styleIO.ts).
  */
 import type { Role } from "./types";
+import type { PlacePreset, TitlePreset } from "./cards";
 
 export type ActKind = "bumper" | "recap" | "opening" | "time" | "story" | "briefing" | "burst" | "sketch" | "title" | "endcard";
 export type Transition = "cut" | "dissolve" | "flash" | "dip";
@@ -51,6 +52,8 @@ export interface Style {
   vignette: number;
   /** Ending: hard cut to black (default for these styles) or fade over the last bar. */
   ending: "cut" | "fade";
+  /** "Save my style": the title and place-card looks to start from (Hayden's own styles only). */
+  textPresets?: { title?: TitlePreset; place?: PlacePreset };
 }
 
 export const EPISODE_OPEN: Style = {

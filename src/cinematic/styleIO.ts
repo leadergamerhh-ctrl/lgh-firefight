@@ -5,6 +5,7 @@
  */
 import type { ActKind, ActSpec, CardKind, Grade, Style, Transition } from "./styles";
 import { ROLES, type Role } from "./types";
+import type { IntroText, PlacePreset, TitlePreset } from "./cards";
 
 export const STYLE_FORMAT = "lgh-cinematic-style";
 export const STYLE_VERSION = 1;
@@ -90,7 +91,39 @@ export function styleFromFile(textIn: string): Style {
     letterbox: o.letterbox === true,
     vignette: o.vignette === undefined ? 0 : num(o.vignette, 0, 1, "Vignette"),
     ending: o.ending === "fade" ? "fade" : "cut",
+    ...presets(o.textPresets),
   };
+}
+
+const TITLE_LOOKS: readonly TitlePreset[] = ["slam", "neon", "corona"];
+const PLACE_LOOKS: readonly PlacePreset[] = ["glitch", "clean", "ghost"];
+
+function presets(v: unknown): Pick<Style, "textPresets"> {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== "object") throw new StyleError("Text looks aren't readable.");
+  const o = v as Record<string, unknown>;
+  const t: NonNullable<Style["textPresets"]> = {};
+  if (o.title !== undefined) t.title = pick(o.title, TITLE_LOOKS, "Title look");
+  if (o.place !== undefined) t.place = pick(o.place, PLACE_LOOKS, "Place card look");
+  return t.title || t.place ? { textPresets: t } : {};
+}
+
+/**
+ * "Save my style" from what's on screen: the act pattern as it is now (extras that are off are left out, extras that
+ * are on become part of the style), slot lengths, transitions and grades, plus the title and place-card looks.
+ */
+export function captureStyle(s: Style, include: readonly ActKind[], text: IntroText | undefined, name: string, taken: readonly string[]): Style {
+  const acts = s.acts.filter((a) => !a.optional || include.includes(a.kind)).map((a) => {
+    const { optional: _o, ...rest } = a;
+    void _o;
+    return rest;
+  });
+  const title = text?.titlePreset ?? s.textPresets?.title;
+  const place = text?.placePreset ?? s.textPresets?.place;
+  const { textPresets: _t, ...base } = s;
+  void _t;
+  const mine = { ...saveAs({ ...base, acts }, name, taken), description: s.builtIn ? `Based on ${s.name}. ${s.description}`.slice(0, 200) : s.description };
+  return title || place ? { ...mine, textPresets: { ...(title ? { title } : {}), ...(place ? { place } : {}) } } : mine;
 }
 
 /** "Save my style": a copy of a style under Hayden's name (never overwrites a built-in one). */

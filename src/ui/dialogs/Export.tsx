@@ -19,7 +19,7 @@ import { srt, txt } from "../../callout/export";
 import { cueSheetCsv, cueSheetMd } from "../../export/soundCueSheet";
 import { sfxPlan, type SfxExportOpts } from "../../sfxboard/exportPlan";
 import { ExportSfx, pendingCues, useOffline } from "../sfxboard/ExportSfx";
-import { CINE_DEFAULT, chosenVersion, cinePath, cineXml, ExportCinematic, type CineExportChoice } from "../cinematic/ExportCinematic";
+import { approvedIntroSounds, CINE_DEFAULT, chosenVersion, cinePath, cineXml, ExportCinematic, type CineExportChoice } from "../cinematic/ExportCinematic";
 import { useOfflineMedia } from "../cinematic/IntroExport";
 import { useMusic } from "../../cinematic/musicStore";
 
@@ -62,7 +62,8 @@ export function ExportDialog() {
   const offline = useOffline(p);
   const sfxOpts: SfxExportOpts = { markers: sfxMarkers, offline };
   const sx = sfxPlan(p, sfxOpts);
-  const sfxDecided = (p.sfx?.cues ?? []).some((q) => q.status === "approved" || q.status === "rejected");
+  const introSounds = approvedIntroSounds(intro);
+  const sfxDecided = (p.sfx?.cues ?? []).some((q) => q.status === "approved" || q.status === "rejected") || introSounds > 0;
   const xopts: XmlOpts = { exclude, skipEmpty, stereo, sfx: sfxOpts };
   const xt = exportTracks(p, xopts);
   const allTracks = p.tracks ? tracksOf(p) : [...xt.on, ...xt.off];
@@ -96,7 +97,7 @@ export function ExportDialog() {
         useApp.setState({ jobsOpen: true });
         toast("Rendering in the background. You can keep editing.", "info");
       } else if (kind === "cues") {
-        const co = { includeIdeas: p.sfx?.exportIdeas ?? false, pending: p.sfx?.exportIdeas ? pendingCues(p) : [] };
+        const co = { includeIdeas: p.sfx?.exportIdeas ?? false, pending: p.sfx?.exportIdeas ? pendingCues(p) : [], intro: introSounds && intro ? intro : undefined };
         const md = path.replace(/\.csv$/i, "") + ".md";
         await backend.exportWrite(path, cueSheetCsv(p, co));
         await backend.exportWrite(md, cueSheetMd(p, co));
@@ -111,7 +112,7 @@ export function ExportDialog() {
         // The intro as its own file and sequence (the main XML above is untouched by it).
         const introPath = kind === "xml" && intro && cine.on ? cinePath(path, intro) : null;
         if (introPath && intro) {
-          const { xml, notes } = cineXml(p, intro, cine, offlineMedia, analyses);
+          const { xml, notes } = await cineXml(p, intro, cine, offlineMedia, analyses, introPath);
           const problems = checkXmeml(xml, undefined, { allowMkv: true });
           if (problems.length) throw new Error(`The Cinematic Open XML failed its own check: ${problems.join("; ")}`);
           await backend.exportWrite(introPath, xml);

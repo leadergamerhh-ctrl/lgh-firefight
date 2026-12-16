@@ -5,13 +5,18 @@
 import { clipLen, type Project } from "../edit/model";
 import { insertAt } from "../edit/ops";
 import { introClips, introStartFrame, withoutIntro } from "./exportPlan";
-import { edit, project, toast, useApp } from "../state/store";
+import { edit, project, saveSettings, toast, useApp } from "../state/store";
+import { backend } from "../backend";
+import { captureStyle, saveAs, STYLE_EXT, StyleError, styleFromFile, styleToFile } from "./styleIO";
 import type { Alternative } from "./assemble";
-import { activeOf, build, canAddVersion, freshVersion, nextName, nextSeed, shuffleSlot, swapSlot, toggleLock, versionsOf, withVersion, type Inputs } from "./intro";
+import { activeOf, build, styleById, canAddVersion, freshVersion, nextName, nextSeed, shuffleSlot, swapSlot, toggleLock, versionsOf, withVersion, type Inputs } from "./intro";
 import { useMusic } from "./musicStore";
-import type { Style } from "./styles";
+import { BUILT_IN, type Style } from "./styles";
 import { useCinematic } from "./store";
 import { MAX_VERSIONS, type IntroVersion } from "./types";
+import type { IntroFx, SlotFx } from "./treatments";
+import type { Narration } from "./captions";
+import { rememberPlace, type IntroText } from "./cards";
 
 export const myStyles = (): Style[] => (useApp.getState().settings.cinematic?.styles as Style[] | undefined) ?? [];
 
@@ -68,7 +73,63 @@ export function swap(slotId: string, alt: Alternative) {
 }
 
 export function setStyle(id: string) {
-  updateActive((v) => (v.styleId === id ? v : { ...v, styleId: id }), "Changed the intro style", true);
+  // One of Hayden's own styles brings its title and place-card looks with it (same undo step).
+  const looks = myStyles().find((s) => s.id === id)?.textPresets;
+  updateActive((v) => {
+    if (v.styleId === id) return v;
+    const text = looks ? { ...(v.text ?? {}), ...(looks.title ? { titlePreset: looks.title } : {}), ...(looks.place ? { placePreset: looks.place } : {}) } : v.text;
+    return { ...v, styleId: id, ...(text ? { text } : {}) };
+  }, "Changed the intro style", true);
+}
+
+const allStyleIds = () => [...BUILT_IN, ...myStyles()].map((s) => s.id);
+const keepStyles = (styles: Style[]) => saveSettings({ cinematic: { ...(useApp.getState().settings.cinematic ?? {}), styles } });
+
+/** "Save my style": the current act pattern, lengths, transitions, grades and text looks, under Hayden's name. */
+export async function saveMyStyle(name: string): Promise<Style | null> {
+  const v = activeOf(project());
+  if (!v) return null;
+  const mine = captureStyle(styleById(v.styleId, myStyles()), v.include, v.text, name, allStyleIds());
+  await keepStyles([...myStyles(), mine]);
+  setStyle(mine.id);
+  toast(`Saved "${mine.name}" as your own style.`, "good");
+  return mine;
+}
+
+/** Removes one of Hayden's own styles (intros using it fall back to Episode Open's look until another is chosen). */
+export async function removeMyStyle(id: string) {
+  const s = myStyles().find((x) => x.id === id);
+  if (!s) return;
+  await keepStyles(myStyles().filter((x) => x.id !== id));
+  if (activeOf(project())?.styleId === id) setStyle(BUILT_IN[0]!.id);
+  toast(`Removed the style "${s.name}".`, "info");
+}
+
+/** Writes the current style to a `.lghstyle` file Hayden chooses. */
+export async function exportStyleFile(): Promise<string | null> {
+  const v = activeOf(project());
+  const s = styleById(v?.styleId ?? BUILT_IN[0]!.id, myStyles());
+  const path = await backend.saveAs({ title: "Save style", ext: STYLE_EXT, name: "Cinematic Open style", defaultPath: `${s.name}.${STYLE_EXT}` });
+  if (!path) return null;
+  await backend.exportWrite(path, styleToFile(s));
+  toast(`Saved the style "${s.name}".`, "good");
+  return path;
+}
+
+/** Adds a style from a `.lghstyle` file's text (refused with a plain reason when it isn't one). */
+export async function importStyleText(text: string): Promise<Style | null> {
+  let s: Style;
+  try {
+    s = styleFromFile(text);
+  } catch (e) {
+    toast(e instanceof StyleError ? e.message : "This file isn't a Cinematic Open style.", "bad");
+    return null;
+  }
+  const mine = saveAs(s, s.name, allStyleIds());
+  await keepStyles([...myStyles(), mine]);
+  if (activeOf(project())) setStyle(mine.id);
+  toast(`Added the style "${mine.name}".`, "good");
+  return mine;
 }
 
 export function setLength(length: IntroVersion["length"]) {
@@ -149,4 +210,47 @@ export function sendToTimeline(where: "start" | "playhead", replace: boolean, pl
     toast(`Sent ${clips.length} shots to the timeline. Ctrl+Z takes them back.${extra.length ? ` ${extra.join("; ")}.` : ""}`, "good", undefined, 8000);
   }
   return ok;
+}
+
+/** Story text: one undo step per change. A typed place name is also remembered for this project's autocomplete. */
+export function setText(patch: Partial<IntroText>, label: string, place?: string): boolean {
+  return edit((p) => {
+    const v = activeOf(p);
+    if (!v) return p;
+    const next = { ...v, text: { ...(v.text ?? {}), ...patch } };
+    let c = withVersion(p.cinematic, next);
+    if (place !== undefined) c = { ...c, places: rememberPlace(c.places, place) };
+    return { ...p, cinematic: c };
+  }, label);
+}
+
+/** §B7: Hayden's treatment choice for one slot (camera feel, sketch, intensity); `undefined` puts the default back. */
+export function setSlotFx(slotId: string, patch: Partial<SlotFx>, label: string): boolean {
+  return edit((p) => {
+    const v = activeOf(p);
+    if (!v) return p;
+    const cur = { ...(v.fx?.slots?.[slotId] ?? {}), ...patch };
+    for (const k of Object.keys(cur) as (keyof SlotFx)[]) if (cur[k] === undefined) delete cur[k];
+    const slots = { ...(v.fx?.slots ?? {}), [slotId]: cur };
+    if (!Object.keys(cur).length) delete slots[slotId];
+    return { ...p, cinematic: withVersion(p.cinematic, { ...v, fx: { ...(v.fx ?? {}), slots } }) };
+  }, label);
+}
+
+/** §B7: the comic burst on/off and its sticker words. */
+export function setIntroFx(patch: Partial<Omit<IntroFx, "slots">>, label: string): boolean {
+  return edit((p) => {
+    const v = activeOf(p);
+    if (!v) return p;
+    return { ...p, cinematic: withVersion(p.cinematic, { ...v, fx: { ...(v.fx ?? {}), ...patch } }) };
+  }, label);
+}
+
+/** §B5: change the active version's narration (voiceover, lines, captions, fixes) — one undo step. */
+export function setNarration(f: (n: Narration) => Narration, label: string): boolean {
+  return edit((p) => {
+    const v = activeOf(p);
+    if (!v) return p;
+    return { ...p, cinematic: withVersion(p.cinematic, { ...v, narration: f(v.narration ?? {}) }) };
+  }, label);
 }

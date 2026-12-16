@@ -42,6 +42,17 @@ pub fn write_text(p: &Path, text: &str) -> Result<(), String> {
     paths::write_atomic(p, text.as_bytes()).map_err(|e| format!("Couldn't write {}: {e}", p.display()))
 }
 
+/// Cinematic Open's rendered overlays (card and caption PNGs, LUTs): only files whose name says Eclipse Slash made
+/// them (" - Cinematic Open" in a .png name), so an export can refresh its own files but never replace anything else.
+pub fn write_generated(p: &Path, data: &[u8]) -> Result<(), String> {
+    guard_output(p)?;
+    let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if !name.contains(" - Cinematic Open") || !name.to_ascii_lowercase().ends_with(".png") {
+        return Err(format!("{} isn't a Cinematic Open overlay (PNG); Eclipse Slash only writes its own overlays.", p.display()));
+    }
+    paths::write_atomic(p, data).map_err(|e| format!("Couldn't write {}: {e}", p.display()))
+}
+
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Segment {
@@ -63,6 +74,16 @@ pub struct Segment {
     /// Cinematic Open: fade picture and sound to black over the segment's last N ms.
     #[serde(default)]
     pub fade_out_ms: f64,
+    /// Cinematic Open: "sketch" turns the shot into a pencil drawing on white whose lines fade away.
+    #[serde(default)]
+    pub effect: Option<String>,
+    /// 0..1, the effect's strength (default 0.6).
+    #[serde(default)]
+    pub intensity: Option<f64>,
+    /// Effect "behind" (Experimental): the title PNG (transparent, the frame's size) that goes between the background
+    /// and the character.
+    #[serde(default)]
+    pub text: Option<PathBuf>,
 }
 fn one() -> f64 {
     1.0
@@ -98,7 +119,146 @@ pub struct RenderParams {
     pub vignette: f64,
     #[serde(default)]
     pub music: Option<MusicMix>,
+    /// Cinematic Open: render a comic-panel page from these frames instead of the segments.
+    #[serde(default)]
+    pub comic: Option<Comic>,
+    /// Cinematic Open effect clips: their names carry a content hash, so an existing file is the same clip and is
+    /// reused as it is (never replaced).
+    #[serde(default)]
+    pub reuse: bool,
+    /// Cinematic Open preview: PNG cards and effect clips laid over the joined picture at their times.
+    #[serde(default)]
+    pub overlays: Vec<OverlayItem>,
+    /// Cinematic Open: an animated card, drawn frame by frame (PNG with alpha) into the cache, made into a MOV with
+    /// alpha (QuickTime Animation) instead of rendering segments.
+    #[serde(default)]
+    pub frames: Option<FrameSeq>,
 }
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameSeq {
+    /// The frames' folder name in the cache (a content hash: hex only).
+    pub set: String,
+    pub fps: f64,
+    pub count: u32,
+}
+
+/// The cache folder an animated card's frames are drawn into (hex names only, so nothing can point outside it).
+pub fn frame_dir(set: &str) -> Result<PathBuf, String> {
+    if !(8..=40).contains(&set.len()) || !set.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("That frame set name isn't valid.".into());
+    }
+    Ok(paths::cache_dir().join("_cardframes").join(set))
+}
+
+/// One frame of an animated card (a PNG) into the cache; only ever inside the app's own cache folder.
+pub fn write_card_frame(set: &str, index: u32, data: &[u8]) -> Result<(), String> {
+    let dir = frame_dir(set)?;
+    if index >= 100_000 {
+        return Err("Too many frames for one card.".into());
+    }
+    if !data.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
+        return Err("A card frame must be a PNG.".into());
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    paths::write_atomic(&dir.join(format!("f_{index:05}.png")), data).map_err(|e| format!("Couldn't write a card frame: {e}"))
+}
+
+/// A finished render out of the cache to Hayden's chosen file: copied (the destination may be on another drive),
+/// after one more check that it is never a recording or an existing video/audio file.
+fn copy_out(tmp: &Path, out: &Path) -> Result<(), RunError> {
+    guard_output(out).map_err(RunError::Failed)?;
+    std::fs::copy(tmp, out).map(|_| ()).map_err(|e| RunError::Failed(format!("Couldn't write {}: {e}", out.display())))
+}
+
+/// The drawn frames → one MOV with alpha at `out` (in the export folder, named " - Cinematic Open … - card …").
+fn render_card_frames(tools: &Tools, p: &RenderParams, f: &FrameSeq, work: &Path, cancel: &crate::ffmpeg::Cancel, progress: &dyn Fn(f64)) -> Result<(), RunError> {
+    let name = p.out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if !name.contains(" - Cinematic Open") || !name.contains(" - card ") || !name.to_ascii_lowercase().ends_with(".mov") {
+        return Err(RunError::Failed(format!("{} isn't a Cinematic Open card (MOV); Eclipse Slash only writes its own cards.", p.out.display())));
+    }
+    let dir = frame_dir(&f.set).map_err(RunError::Failed)?;
+    if f.count == 0 || !(1.0..=120.0).contains(&f.fps) {
+        return Err(RunError::Failed("The card has no frames.".into()));
+    }
+    for i in 0..f.count {
+        if !dir.join(format!("f_{i:05}.png")).exists() {
+            return Err(RunError::Failed(format!("Card frame {} is missing.", i + 1)));
+        }
+    }
+    let tmp = work.join("card.mov");
+    let total = f64::from(f.count) / f.fps * 1000.0;
+    let mut args: Vec<String> = vec!["-y".into(), "-framerate".into(), format!("{:.5}", f.fps), "-i".into(), dir.join("f_%05d.png").display().to_string()];
+    match p.fps.filter(|r| (r - f.fps).abs() > 0.001) {
+        // Written at the sequence's rate (frames repeated as needed), so it lines up in Premiere like every other clip.
+        Some(r) => args.extend(["-r".into(), format!("{r:.5}"), "-t".into(), format!("{:.5}", f64::from(f.count) / f.fps)]),
+        None => args.extend(["-frames:v".into(), f.count.to_string()]),
+    }
+    args.extend(["-c:v".into(), "qtrle".into(), "-pix_fmt".into(), "argb".into(), tmp.display().to_string()]);
+    run_with_progress(tools, &args, cancel, |ms| progress((ms / total).min(0.95)))?;
+    copy_out(&tmp, &p.out)?;
+    progress(1.0);
+    Ok(())
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayItem {
+    pub path: PathBuf,
+    pub start_ms: f64,
+    pub end_ms: f64,
+}
+
+/// Lays PNGs / clips over `input` between their times (video re-encoded, sound copied).
+fn overlay_args(tools: &Tools, input: &Path, items: &[OverlayItem], p: &RenderParams, amf: bool, out: &Path) -> Vec<String> {
+    let h = p.height;
+    let w = (h * 16 / 9) & !1;
+    let mut a: Vec<String> = vec!["-y".into(), "-i".into(), input.display().to_string()];
+    for o in items {
+        let still = o.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+        if still {
+            a.extend(["-loop".into(), "1".into()]);
+        } else {
+            a.extend(tools.hwaccel().iter().map(|s| s.to_string()));
+            a.extend(["-itsoffset".into(), format!("{:.3}", o.start_ms / 1000.0)]);
+        }
+        a.extend(["-i".into(), o.path.display().to_string()]);
+    }
+    let mut fc = String::new();
+    let mut prev = "0:v".to_string();
+    for (i, o) in items.iter().enumerate() {
+        let (s, e) = (o.start_ms / 1000.0, o.end_ms / 1000.0);
+        fc.push_str(&format!("[{}:v]scale={w}:{h},format=rgba[o{i}];[{prev}][o{i}]overlay=0:0:eof_action=pass:shortest=0:enable='between(t,{s:.3},{e:.3})'[v{i}];", i + 1));
+        prev = format!("v{i}");
+    }
+    fc.push_str(&format!("[{prev}]format=yuv420p[v]"));
+    a.extend(["-filter_complex".into(), fc, "-map".into(), "[v]".into(), "-map".into(), "0:a?".into(), "-c:a".into(), "copy".into()]);
+    a.extend(encoder_args(amf));
+    if let Some(f) = p.fps {
+        a.extend(["-r".into(), format!("{f:.5}")]);
+    }
+    a.extend(["-t".into(), format!("{:.3}", p.segments.iter().map(|s| (s.out_ms - s.in_ms) / if s.speed > 0.0 { s.speed } else { 1.0 }).sum::<f64>() / 1000.0)]);
+    a.extend(["-movflags".into(), "+faststart".into(), out.display().to_string()]);
+    a
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ComicFrame {
+    pub key: String,
+    pub ms: f64,
+    /// When the panel pops in (from the start of the clip).
+    pub at_ms: f64,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Comic {
+    pub frames: Vec<ComicFrame>,
+    pub dur_ms: f64,
+}
+
 fn default_h() -> u32 {
     1080
 }
@@ -147,7 +307,11 @@ fn seg_args(tools: &Tools, src: &Path, s: &Segment, p: &RenderParams, amf: bool,
     if let Some(f) = p.fps {
         vf.push_str(&format!(",fps={f:.5}"));
     }
-    vf.push_str(grade_filter(s.grade.as_deref()));
+    if s.effect.as_deref() == Some("sketch") {
+        vf.push_str(&sketch_filter(s.intensity.unwrap_or(0.6), dur));
+    } else {
+        vf.push_str(grade_filter(s.grade.as_deref()));
+    }
     if p.vignette > 0.0 {
         vf.push_str(&format!(",vignette=angle={:.4}", 0.25 + 0.5 * p.vignette.clamp(0.0, 1.0)));
     }
@@ -185,6 +349,161 @@ fn seg_args(tools: &Tools, src: &Path, s: &Segment, p: &RenderParams, amf: bool,
     a
 }
 
+/// The shot's chain up to the grade, shared by the shot itself and its matte: fit and pad to the frame, speed, rate.
+fn fit_chain(s: &Segment, p: &RenderParams) -> String {
+    let h = p.height;
+    let w = (h * 16 / 9) & !1;
+    let speed = if s.speed > 0.0 { s.speed } else { 1.0 };
+    let mut vf = format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1");
+    if (speed - 1.0).abs() > 1e-6 {
+        vf.push_str(&format!(",setpts=PTS/{speed:.5}"));
+    }
+    vf
+}
+
+/// Mattes are made at this rate (the composite repeats them up to the clip's rate).
+const MATTE_FPS: f64 = 15.0;
+
+/// Text behind the subject, step 1: the shot small (320×320, 15 fps) → the model → a gray matte per frame, in the
+/// render's own cache folder.
+#[allow(clippy::too_many_arguments)]
+fn behind_matte(tools: &Tools, src: &Path, s: &Segment, p: &RenderParams, work: &Path, i: usize, cancel: &crate::ffmpeg::Cancel, progress: &dyn Fn(f64)) -> Result<PathBuf, RunError> {
+    use crate::cinematic::segment::{matte_file, model_path, Matter, SIDE};
+    let model = Matter::load(&model_path()).map_err(RunError::Failed)?;
+    let small = work.join(format!("behind_{i:05}.rgb"));
+    let mut a: Vec<String> = vec!["-y".into()];
+    a.extend(tools.hwaccel().iter().map(|s| s.to_string()));
+    a.extend(["-ss".into(), format!("{:.3}", s.in_ms / 1000.0), "-t".into(), format!("{:.3}", (s.out_ms - s.in_ms).max(40.0) / 1000.0), "-i".into(), src.display().to_string()]);
+    a.extend(["-an".into(), "-vf".into(), format!("{},fps={MATTE_FPS},scale={SIDE}:{SIDE},format=rgb24", fit_chain(s, p)), "-f".into(), "rawvideo".into(), small.display().to_string()]);
+    run_with_progress(tools, &a, cancel, |_| {})?;
+    let matte = work.join(format!("behind_{i:05}.gray"));
+    matte_file(&model, &small, &matte, cancel, progress).map_err(RunError::Failed)?;
+    Ok(matte)
+}
+
+/// Text behind the subject, step 2: the shot, the title over it, then the character (the shot cut out by its matte)
+/// over the title. Same size, rate, look and sound as any other segment.
+fn behind_args(tools: &Tools, src: &Path, matte: &Path, s: &Segment, p: &RenderParams, amf: bool, out: &Path) -> Result<Vec<String>, RunError> {
+    use crate::cinematic::segment::SIDE;
+    let text = s.text.as_ref().filter(|t| t.exists()).ok_or_else(|| RunError::Failed("Text behind the subject needs the title's picture.".into()))?;
+    let h = p.height;
+    let w = (h * 16 / 9) & !1;
+    let speed = if s.speed > 0.0 { s.speed } else { 1.0 };
+    let dur = ((s.out_ms - s.in_ms) / 1000.0 / speed).max(0.04);
+    let mut a: Vec<String> = vec!["-y".into()];
+    a.extend(tools.hwaccel().iter().map(|s| s.to_string()));
+    a.extend(["-ss".into(), format!("{:.3}", s.in_ms / 1000.0), "-i".into(), src.display().to_string()]);
+    a.extend(["-f".into(), "rawvideo".into(), "-pix_fmt".into(), "gray".into(), "-s".into(), format!("{SIDE}x{SIDE}"), "-r".into(), format!("{MATTE_FPS}"), "-i".into(), matte.display().to_string()]);
+    a.extend(["-loop".into(), "1".into(), "-i".into(), text.display().to_string()]);
+    a.extend(["-f".into(), "lavfi".into(), "-i".into(), "anullsrc=r=48000:cl=stereo".into()]);
+    let rate = p.fps.map(|f| format!(",fps={f:.5}")).unwrap_or_default();
+    let mut fc = format!("[0:v:0]{}{rate}{},split[b][s];", fit_chain(s, p), grade_filter(s.grade.as_deref()));
+    fc.push_str(&format!("[1:v]scale={w}:{h}{rate},boxblur=2:1,format=gray[m];[s]format=rgba[sa];[sa][m]alphamerge[cut];"));
+    fc.push_str(&format!("[2:v]scale={w}:{h},format=rgba[t];[b][t]overlay=0:0:shortest=1[bt];[bt][cut]overlay=0:0:shortest=1"));
+    if p.vignette > 0.0 {
+        fc.push_str(&format!(",vignette=angle={:.4}", 0.25 + 0.5 * p.vignette.clamp(0.0, 1.0)));
+    }
+    if p.letterbox {
+        fc.push_str(",drawbox=x=0:y=0:w=iw:h=ih*0.126:color=black:t=fill,drawbox=x=0:y=ih*0.874:w=iw:h=ih*0.126+2:color=black:t=fill");
+    }
+    let fade = (s.fade_out_ms / 1000.0).min(dur);
+    if fade > 0.0 {
+        fc.push_str(&format!(",fade=t=out:st={:.3}:d={fade:.3}", dur - fade));
+    }
+    fc.push_str(",format=yuv420p[v]");
+    a.extend(["-filter_complex".into(), fc, "-map".into(), "[v]".into(), "-map".into(), "3:a".into(), "-t".into(), format!("{dur:.3}")]);
+    a.extend(encoder_args(amf));
+    a.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart"].iter().map(|s| s.to_string()));
+    a.push(out.display().to_string());
+    Ok(a)
+}
+
+/// Pencil lines on white: edges, inverted, a touch of grain for the hand-drawn jitter, then the lines fade to white
+/// over the last 40 %.
+fn sketch_filter(intensity: f64, dur: f64) -> String {
+    let i = intensity.clamp(0.0, 1.0);
+    let (low, high) = (0.03 + 0.07 * (1.0 - i), 0.12 + 0.18 * (1.0 - i));
+    format!(
+        ",format=gray,edgedetect=low={low:.3}:high={high:.3},negate,curves=all='0/0 0.55/0.3 1/1',noise=alls=8:allf=t,format=yuv420p,fade=t=out:st={:.3}:d={:.3}:color=white",
+        dur * 0.6,
+        dur * 0.4
+    )
+}
+
+/// True when `out` is an effect clip that already exists (same name = same content hash): reuse it as it is.
+fn reusable(p: &RenderParams) -> bool {
+    let name = p.out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    p.reuse && name.contains(" - Cinematic Open") && (name.contains(" - fx ") || name.contains(" - card ")) && p.out.exists()
+}
+
+/// The comic-panel Burst: a halftone page, the frames in tilted white-bordered panels, each popping in on its beat.
+fn comic_args(tools: &Tools, c: &Comic, p: &RenderParams, sources: &[PathBuf], amf: bool, out: &Path) -> Vec<String> {
+    let h = p.height;
+    let w = (h * 16 / 9) & !1;
+    let fps = p.fps.unwrap_or(60.0);
+    let dur = (c.dur_ms / 1000.0).max(0.2);
+    let mut a: Vec<String> = vec!["-y".into(), "-f".into(), "lavfi".into(), "-i".into(), format!("color=c=0xFFF4E0:s={w}x{h}:r={fps:.5}:d={:.5}", 1.0 / fps)];
+    for (f, src) in c.frames.iter().zip(sources) {
+        a.extend(tools.hwaccel().iter().map(|s| s.to_string()));
+        a.extend(["-ss".into(), format!("{:.3}", f.ms / 1000.0), "-i".into(), src.display().to_string()]);
+    }
+    // One halftone frame (dots growing down the page), looped for the clip.
+    let cell = (h / 36).max(8);
+    let mut fc = format!(
+        "[0:v]format=rgb24,geq=r='if(lt(hypot(mod(X,{cell})-{half},mod(Y,{cell})-{half}),{half}*(0.25+0.6*Y/H)),255,255)':g='if(lt(hypot(mod(X,{cell})-{half},mod(Y,{cell})-{half}),{half}*(0.25+0.6*Y/H)),185,244)':b='if(lt(hypot(mod(X,{cell})-{half},mod(Y,{cell})-{half}),{half}*(0.25+0.6*Y/H)),64,224)',loop=loop=-1:size=1,trim=duration={dur:.3},setpts=N/{fps:.5}/TB[bg0];",
+        half = cell / 2
+    );
+    let n = c.frames.len().max(1);
+    let cols = if n <= 4 { 2 } else { 3 };
+    let rows = n.div_ceil(cols);
+    let pw = (w as f64 / cols as f64 * 0.82) as u32 & !1;
+    let ph = (h as f64 / rows as f64 * 0.82) as u32 & !1;
+    for (i, _) in c.frames.iter().enumerate() {
+        let angle = [-4.0f64, 3.0, -2.0, 5.0, -5.0, 2.5][i % 6].to_radians();
+        fc.push_str(&format!(
+            "[{}:v]trim=end_frame=1,scale={pw}:{ph}:force_original_aspect_ratio=increase,crop={pw}:{ph},pad=iw+20:ih+20:10:10:white,format=rgba,rotate={angle:.4}:c=none:ow=rotw({angle:.4}):oh=roth({angle:.4}),loop=loop=-1:size=1,trim=duration={dur:.3},setpts=N/{fps:.5}/TB[p{i}];",
+            i + 1
+        ));
+    }
+    let mut prev = "bg0".to_string();
+    for (i, f) in c.frames.iter().enumerate() {
+        let (col, row) = (i % cols, i / cols);
+        let cx = (w as f64 / cols as f64) * (col as f64 + 0.5);
+        let cy = (h as f64 / rows as f64) * (row as f64 + 0.5);
+        let at = (f.at_ms / 1000.0).clamp(0.0, dur);
+        let next = format!("bg{}", i + 1);
+        fc.push_str(&format!("[{prev}][p{i}]overlay=x={cx:.0}-w/2:y={cy:.0}-h/2:enable='gte(t,{at:.3})'[{next}];"));
+        prev = next;
+    }
+    fc.push_str(&format!("[{prev}]format=yuv420p[v]"));
+    a.extend(["-filter_complex".into(), fc, "-map".into(), "[v]".into(), "-t".into(), format!("{dur:.3}"), "-r".into(), format!("{fps:.5}"), "-an".into()]);
+    a.extend(encoder_args(amf));
+    a.extend(["-movflags".into(), "+faststart".into(), out.display().to_string()]);
+    a
+}
+
+fn render_comic(tools: &Tools, p: &RenderParams, c: &Comic, work: &Path, cancel: &crate::ffmpeg::Cancel, progress: &dyn Fn(f64)) -> Result<PathBuf, RunError> {
+    if c.frames.is_empty() {
+        return Err(RunError::Failed("The comic page needs at least one frame.".into()));
+    }
+    let mut sources = vec![];
+    for f in &c.frames {
+        let e = cache::load(&f.key).ok_or_else(|| RunError::Failed("A frame's recording isn't in the cache.".into()))?;
+        if !e.path.exists() {
+            return Err(RunError::Failed(format!("Offline recording: {}", e.path.display())));
+        }
+        sources.push(e.path);
+    }
+    let tmp = work.join("comic.mp4");
+    let total = c.dur_ms.max(1.0);
+    let mut r = run_with_progress(tools, &comic_args(tools, c, p, &sources, tools.has_amf, &tmp), cancel, |ms| progress((ms / total).min(0.95)));
+    if matches!(r, Err(RunError::Failed(_))) && tools.has_amf {
+        r = run_with_progress(tools, &comic_args(tools, c, p, &sources, false, &tmp), cancel, |ms| progress((ms / total).min(0.95)));
+    }
+    r?;
+    Ok(tmp)
+}
+
 fn encoder_args(amf: bool) -> Vec<String> {
     if amf {
         ["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", "20", "-qp_p", "22"].iter().map(|s| s.to_string()).collect()
@@ -219,12 +538,44 @@ pub fn render(tools: &Tools, job: &Job, ctx: &Ctx) -> Result<(), RunError> {
 
 /// The render itself (also used by the tests): segments → one MP4 at `p.out`, with the music mixed under it.
 pub fn render_params(tools: &Tools, p: &RenderParams, id: &str, cancel: &crate::ffmpeg::Cancel, progress: &dyn Fn(f64)) -> Result<(), RunError> {
-    guard_output(&p.out).map_err(RunError::Failed)?;
-    if p.segments.is_empty() {
+    // An animated card's drawn frames are only needed once: cleared whatever happens.
+    let frames_dir = p.frames.as_ref().and_then(|f| frame_dir(&f.set).ok());
+    let clear_frames = || {
+        if let Some(d) = &frames_dir {
+            let _ = paths::remove_own_dir(d);
+        }
+    };
+    if reusable(p) {
+        clear_frames();
+        progress(1.0);
+        return Ok(());
+    }
+    if let Err(e) = guard_output(&p.out) {
+        clear_frames();
+        return Err(RunError::Failed(e));
+    }
+    if let Some(f) = &p.frames {
+        let work = paths::cache_dir().join("_render").join(id);
+        std::fs::create_dir_all(&work).map_err(|e| RunError::Failed(e.to_string()))?;
+        let r = render_card_frames(tools, p, f, &work, cancel, progress);
+        let _ = paths::remove_own_dir(&work);
+        clear_frames();
+        return r;
+    }
+    if p.segments.is_empty() && p.comic.is_none() {
         return Err(RunError::Failed("The timeline is empty.".into()));
     }
     let work = paths::cache_dir().join("_render").join(id);
     std::fs::create_dir_all(&work).map_err(|e| RunError::Failed(e.to_string()))?;
+    if let Some(c) = &p.comic {
+        let r = render_comic(tools, p, c, &work, cancel, progress).and_then(|tmp| {
+            copy_out(&tmp, &p.out)?;
+            progress(1.0);
+            Ok(())
+        });
+        let _ = paths::remove_own_dir(&work);
+        return r;
+    }
     let total: f64 = p.segments.iter().map(|s| (s.out_ms - s.in_ms) / if s.speed > 0.0 { s.speed } else { 1.0 }).sum::<f64>().max(1.0);
     let mut done_ms = 0.0;
     let mut list = String::new();
@@ -242,10 +593,16 @@ pub fn render_params(tools: &Tools, p: &RenderParams, id: &str, cancel: &crate::
                 }
                 Some(e.path)
             };
+            // Text behind the subject: the shot's matte first (the slow part), then one composite.
+            let matte = match (&src, s.effect.as_deref()) {
+                (Some(path), Some("behind")) => Some(behind_matte(tools, path, s, p, &work, i, cancel, &|f| progress(((done_ms + f * 0.7 * (s.out_ms - s.in_ms)) / total).min(0.95)))?),
+                _ => None,
+            };
             let go = |amf: bool| {
-                let args = match &src {
-                    Some(path) => seg_args(tools, path, s, p, amf, &out),
-                    None => black_args(s, p, amf, &out),
+                let args = match (&src, &matte) {
+                    (Some(path), Some(m)) => behind_args(tools, path, m, s, p, amf, &out)?,
+                    (Some(path), None) => seg_args(tools, path, s, p, amf, &out),
+                    (None, _) => black_args(s, p, amf, &out),
                 };
                 run_with_progress(tools, &args, cancel, |ms| progress(((done_ms + ms) / total).min(0.95)))
             };
@@ -262,6 +619,23 @@ pub fn render_params(tools: &Tools, p: &RenderParams, id: &str, cancel: &crate::
         let tmp = work.join("render.mp4");
         let args: Vec<String> = ["-y", "-f", "concat", "-safe", "0", "-i"].iter().map(|s| s.to_string()).chain([work.join("list.txt").display().to_string(), "-c".into(), "copy".into(), "-movflags".into(), "+faststart".into(), tmp.display().to_string()]).collect();
         run_with_progress(tools, &args, cancel, |_| {})?;
+        // Cinematic Open: cards and effect clips over the picture.
+        let tmp = if p.overlays.is_empty() {
+            tmp
+        } else {
+            for o in &p.overlays {
+                if !o.path.exists() {
+                    return Err(RunError::Failed(format!("An overlay is missing: {}", o.path.display())));
+                }
+            }
+            let over = work.join("overlaid.mp4");
+            let mut r = run_with_progress(tools, &overlay_args(tools, &tmp, &p.overlays, p, amf, &over), cancel, |_| {});
+            if matches!(r, Err(RunError::Failed(_))) && amf {
+                r = run_with_progress(tools, &overlay_args(tools, &tmp, &p.overlays, p, false, &over), cancel, |_| {});
+            }
+            r?;
+            over
+        };
         // Cinematic Open: the song under everything (read in place from Hayden's file), fading out at the end if asked.
         let tmp = if let Some(m) = &p.music {
             let e = cache::load(&m.key).ok_or_else(|| RunError::Failed("The music file isn't in the cache.".into()))?;
@@ -284,8 +658,7 @@ pub fn render_params(tools: &Tools, p: &RenderParams, id: &str, cancel: &crate::
             tmp
         };
         // Copy (not rename) out of the cache: the destination may be on another drive.
-        guard_output(&p.out).map_err(RunError::Failed)?;
-        std::fs::copy(&tmp, &p.out).map_err(|e| RunError::Failed(format!("Couldn't write {}: {e}", p.out.display())))?;
+        copy_out(&tmp, &p.out)?;
         progress(1.0);
         Ok(())
     })();

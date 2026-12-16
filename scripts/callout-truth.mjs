@@ -44,5 +44,21 @@ for (const name of ["ff-callout", "ff-callout-mix"]) {
   if (s.fightWords) ok = false;
   console.log(`  · filler recall ${(s.fillers.recall * 100).toFixed(0)} % (${s.fillers.found}/${s.fillers.truth}; um/uh/er/ah/hmm ${s.fillers.hardFound}/${s.fillers.hardTruth})`);
 }
+// Cinematic Open (§B5): the mic track as a voiceover file Hayden recorded (WAV), through the app's voiceover path.
+if (!fast) {
+  const ff = join("src-tauri", "binaries", `ffmpeg-${process.arch === "x64" ? "x86_64" : process.arch}-${process.platform === "win32" ? "pc-windows-msvc.exe" : "unknown-linux-gnu"}`);
+  const wav = "fixtures/out/voiceover-mic.wav";
+  execFileSync(existsSync(ff) ? ff : "ffmpeg", ["-y", "-v", "error", "-i", "fixtures/media/ff-callout.mp4", "-map", "0:a:1", "-ac", "1", "-ar", "48000", wav]);
+  const out = execFileSync(exe, ["voiceover", wav], { env: { ...process.env, FIREFIGHT_HOME: home }, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }).toString();
+  const t = JSON.parse(out);
+  const truth = JSON.parse(readFileSync("fixtures/media/ff-callout.truth.json", "utf8"));
+  const r = score(t, truth).tracks.mic;
+  const bad = [];
+  if (!r || r.wer > 0.15) bad.push(`word error rate ${r ? (r.wer * 100).toFixed(1) : "?"} % > 15 %`);
+  if (r && (r.startWithin150 < 0.9 || r.endWithin150 < 0.9)) bad.push("word times outside ±150 ms");
+  console.log(`\nvoiceover file (WAV of the mic track)\n  ${bad.length ? "✘" : "✔"} ${r?.hyp}/${r?.ref} words, WER ${r ? (r.wer * 100).toFixed(1) : "?"} %, starts ±150 ms ${r ? (r.startWithin150 * 100).toFixed(0) : "?"} %${bad.length ? " — " + bad.join(", ") : ""}`);
+  report.voiceover = r;
+  if (bad.length) ok = false;
+}
 writeFileSync("test-results/callout.json", JSON.stringify(report, null, 2));
 process.exit(ok ? 0 : 1);

@@ -3,6 +3,9 @@ import fc from "fast-check";
 import { actAt, assemble, introLength, rng, type AssembleInput, type Assembly } from "./assemble";
 import { gridOf, type MusicAnalysis } from "./music";
 import { BUILT_IN, EPISODE_OPEN, THE_BRIEFING, THE_EXPERIENCE } from "./styles";
+import { camOf, cubeLut, effectSpecs, gradeRgb, liveLook, moodsUsed, pushEnd } from "./treatments";
+import { stickerLayout } from "./cardPng";
+import type { IntroVersion } from "./types";
 import { ROLES, type Candidate, type Hud, type HueFamily, type Move, type Role } from "./types";
 
 const CINE = 5;
@@ -229,6 +232,205 @@ describe("Cinematic Open assembler", () => {
     const a = base({ candidates: pool(2000, 5) });
     const t0 = performance.now();
     assemble(a);
-    expect(performance.now() - t0).toBeLessThan(2000);
+    const ms = performance.now() - t0;
+    const t1 = performance.now();
+    assemble({ ...a, seed: a.seed + 1 });
+    console.info(`[perf] Build: 2,000 candidates in ${ms.toFixed(0)} ms; Shuffle (new seed) ${(performance.now() - t1).toFixed(0)} ms`);
+    expect(ms).toBeLessThan(2000);
+  });
+});
+
+describe("Cinematic Open effects (§B7)", () => {
+  const ver = (out: Assembly, fx?: IntroVersion["fx"]): IntroVersion => ({ id: "v", name: "V", styleId: "x", length: 90_000, include: [], seed: 1, built: out, fx });
+  it("live preview look: push grows to its end scale, drift crosses the frame, sketch fades out after 60 %", () => {
+    const out = assemble(base());
+    const s = out.slots.find((x) => x.src)!;
+    const len = s.endMs - s.startMs;
+    const push = ver(out, { slots: { [s.id]: { cam: "push", intensity: 1 } } });
+    expect(liveLook(push, s, s.startMs).transform).toBe("scale(1.0000)");
+    expect(liveLook(push, s, s.endMs).transform).toBe(`scale(${pushEnd(1).toFixed(4)})`);
+    const drift = ver(out, { slots: { [s.id]: { cam: "drift" } } });
+    expect(liveLook(drift, s, s.startMs).transform).not.toBe(liveLook(drift, s, s.endMs).transform);
+    expect(liveLook(ver(out, { slots: { [s.id]: { cam: "hold" } } }), s, s.startMs).transform).toBeUndefined();
+    const sk = ver(out, { slots: { [s.id]: { cam: "hold", sketch: true } } });
+    expect(liveLook(sk, s, s.startMs + len * 0.3).paper).toBeCloseTo(0.35);
+    expect(liveLook(sk, s, s.endMs).paper).toBeCloseTo(0);
+    expect(liveLook(null, s, 0)).toEqual({ paper: 0 });
+  });
+  it("sticker words become at most 3 starbursts with the words in them", () => {
+    const ops = stickerLayout(["BOOM", "CLUTCH", "GG", "EXTRA"]);
+    expect(ops.filter((o) => o.op === "star")).toHaveLength(3);
+    expect(ops.flatMap((o) => (o.op === "text" ? [o.text] : []))).toEqual(["BOOM", "CLUTCH", "GG"]);
+    expect(stickerLayout([])).toEqual([]);
+  });
+  it("camera feel: push only on static shots in calm acts; Hayden's choice wins", () => {
+    const out = assemble(base());
+    const v = ver(out);
+    for (const s of out.slots) {
+      const c = camOf(v, s);
+      if (c === "push") expect(["opening", "story", "title", "recap", "sketch"]).toContain(s.actKind);
+      if (s.actKind === "burst") expect(c).toBe("hold");
+    }
+    const s0 = out.slots.find((s) => s.src)!;
+    expect(camOf(ver(out, { slots: { [s0.id]: { cam: "drift" } } }), s0)).toBe("drift");
+  });
+  it("sketch is The Experience's act by default; comic burst only where the Burst is a comedy act, ≤ 6 frames inside it", () => {
+    const exp = assemble(base({ style: THE_EXPERIENCE }));
+    const fxExp = effectSpecs(ver(exp), THE_EXPERIENCE);
+    expect(fxExp.filter((e) => e.kind === "sketch")).toHaveLength(exp.slots.filter((s) => s.actKind === "sketch" && s.src).length);
+    expect(fxExp.some((e) => e.kind === "comic")).toBe(false);
+    const ep = assemble(base());
+    const fx = effectSpecs(ver(ep), EPISODE_OPEN);
+    const comic = fx.find((e) => e.kind === "comic");
+    expect(comic && comic.kind === "comic").toBe(true);
+    if (comic?.kind === "comic") {
+      expect(comic.frames.length).toBeGreaterThanOrEqual(2);
+      expect(comic.frames.length).toBeLessThanOrEqual(6);
+      for (const f of comic.frames) expect(f.atMs).toBeLessThan(comic.endMs - comic.startMs);
+    }
+    expect(effectSpecs(ver(ep, { comic: false }), EPISODE_OPEN).some((e) => e.kind === "comic")).toBe(false);
+    // Same inputs, same hash; a different sticker, a different file.
+    expect(effectSpecs(ver(ep), EPISODE_OPEN)[0]!.hash).toBe(fx[0]!.hash);
+    expect(effectSpecs(ver(ep, { stickers: ["boom"] }), EPISODE_OPEN).find((e) => e.kind === "comic")!.hash).not.toBe(comic!.hash);
+  });
+  it("text behind the subject (Experimental): off unless ticked, only on a shot with a place/title card that has text, only where the card covers it", () => {
+    const ep = assemble(base());
+    const c = ep.cards.find((x) => (x.kind === "title" || x.kind === "location") && x.slotId)!;
+    expect(c).toBeTruthy();
+    const slot = ep.slots.find((x) => x.id === c.slotId)!;
+    const typed = { places: { [String(c.act)]: "Sunny Steps" }, title: ["night", "shift"] as [string, string] };
+    const v = (on: boolean, text = typed): IntroVersion => ({ ...ver(ep, { slots: on ? { [slot.id]: { behind: true } } : {} }), text });
+    const ctx = { projectName: "" };
+    expect(effectSpecs(v(false), EPISODE_OPEN, ctx).some((e) => e.kind === "behind")).toBe(false);
+    // Nothing typed (and no project name): no text, so nothing to put behind anyone.
+    expect(effectSpecs(v(true, { places: {}, title: ["", ""] }), EPISODE_OPEN, ctx).some((e) => e.kind === "behind")).toBe(false);
+    const b = effectSpecs(v(true), EPISODE_OPEN, ctx).find((e) => e.kind === "behind");
+    expect(b && b.kind === "behind").toBe(true);
+    if (b?.kind === "behind") {
+      expect(b.startMs).toBe(Math.max(slot.startMs, c.startMs));
+      expect(b.endMs).toBe(Math.min(slot.endMs, c.endMs));
+      expect(b.inMs).toBeGreaterThanOrEqual(slot.src!.inMs);
+      expect(b.outMs).toBeLessThanOrEqual(slot.src!.outMs);
+      expect(b.face.lines.length).toBeGreaterThan(0);
+      expect(ep.cards[b.card]).toBe(c);
+      // New words, a new clip (never the old one reused).
+      const other = effectSpecs(v(true, { ...typed, places: { [String(c.act)]: "Lazy Lake" }, title: ["day", "one"] }), EPISODE_OPEN, ctx).find((e) => e.kind === "behind")!;
+      expect(other.hash).not.toBe(b.hash);
+      // On export that card comes off the Cards track; every other overlay stays.
+      const ov = (track: Overlay["track"], a: number, z: number): Overlay => ({ track, path: `x ${a}`, name: "", startMs: a, endMs: z, width: 1920, height: 1080, still: true });
+      const all = [ov("Cards", c.startMs, c.endMs), ov("Captions", c.startMs, c.endMs), ov("Cards", c.endMs + 1, c.endMs + 500)];
+      expect(dropBehindCards(all, ep.cards, [b.card])).toEqual([all[1], all[2]]);
+      expect(dropBehindCards(all, ep.cards, [])).toEqual(all);
+    }
+  });
+  it("mood LUTs are valid .cube files; Natural is close to identity, Mono has no colour", () => {
+    for (const m of ["blue", "magenta", "gold", "natural", "mono"] as const) {
+      const lines = cubeLut(m, 9).trim().split("\n");
+      expect(lines[1]).toBe("LUT_3D_SIZE 9");
+      const data = lines.filter((l) => /^[0-9.]+ [0-9.]+ [0-9.]+$/.test(l));
+      expect(data).toHaveLength(9 ** 3);
+      for (const l of data) for (const x of l.split(" ").map(Number)) expect(x >= 0 && x <= 1).toBe(true);
+    }
+    const [r, g, b] = gradeRgb("natural", 0.4, 0.5, 0.6);
+    expect(Math.abs(r - 0.4) + Math.abs(g - 0.5) + Math.abs(b - 0.6)).toBeLessThan(0.05);
+    const mono = gradeRgb("mono", 0.9, 0.2, 0.1);
+    expect(mono[0]).toBeCloseTo(mono[1], 6);
+    expect(moodsUsed(assemble(base())).length).toBeGreaterThan(0);
+  });
+});
+
+import { dropBehindCards } from "./treatments";
+import type { Overlay } from "../export/cinematicXml";
+
+// ------------------------------------------------------------------ §B10 intro sound design
+import { COMEDY, comedyFree, cueAtMs, cueFromIdea, decide, ideasForPoint, introPoints, orphanedIntro, placedIntro, pointState, type PointInputs } from "./sound";
+import { DEFAULT_PREFS, type Sound } from "../sfxboard/types";
+import { emptyTaste } from "../sfxboard/engine/taste";
+import { autoTag } from "../sfxboard/library/autoTag";
+import { blocked } from "../sfxboard/engine/suggest";
+
+let sn = 0;
+function snd(name: string, o: Partial<Sound> = {}): Sound {
+  const g = autoTag(name, [], o.durMs ?? 800);
+  sn++;
+  return { id: `s${sn}`, hash: `h${sn}`, path: `C:/Sounds/${name}.wav`, folderId: "f1", name, subdirs: [], durMs: 800, lufs: -16, truePeakDb: -3, attackMs: 20, headMs: 0, peaks: [], offline: false, licence: "", favourite: false, neverSuggest: false, tagSource: "auto", ...g, ...o };
+}
+const LIB = [snd("whoosh fast"), snd("swoosh long"), snd("cinematic riser", { durMs: 9000 }), snd("tension build"), snd("big impact boom"), snd("bass hit"), snd("record scratch"), snd("vine boom"), snd("cartoon boing"), snd("wind ambience", { durMs: 20000 }), snd("crowd laugh")];
+
+describe("Cinematic Open intro sound (§B10)", () => {
+  const sets = (guardAll = false): PointInputs => ({ dropMs: null, barMs: null, funny: () => true, guarded: () => guardAll });
+  it("points only at allowed places: whooshes on dissolves/flashes, the riser in the bar before the drop, impacts on place/title cards, comedy only in a comedy Burst", () => {
+    const a = base();
+    const out = assemble(a);
+    const g = a.grid;
+    const barMs = g.beatsMs[g.barsIdx[1]!]! - g.beatsMs[g.barsIdx[0]!]!;
+    const drop = 40_000;
+    const pts = introPoints(out, EPISODE_OPEN, { ...sets(), dropMs: drop, barMs });
+    for (const p of pts) {
+      if (p.kind === "whoosh") expect(["dissolve", "flash"]).toContain(out.slots.find((s) => s.id === p.slotId)!.transitionIn);
+      if (p.kind === "riser") expect(p.atMs).toBe(Math.round(drop - barMs));
+      if (p.kind === "impact") expect(out.cards.some((c) => (c.kind === "location" || c.kind === "title") && c.startMs === p.atMs)).toBe(true);
+      if (p.kind === "accent") {
+        const s = out.slots.find((x) => x.id === p.slotId)!;
+        expect(s.actKind).toBe("burst");
+        expect(EPISODE_OPEN.acts[s.act]!.comedy).toBe(true);
+      }
+      if (p.kind !== "accent") expect(p.categories.some((c) => COMEDY.includes(c))).toBe(false);
+    }
+    expect(pts.some((p) => p.kind === "riser")).toBe(true);
+    // No comedy act in The Experience: no comedy accents at all.
+    const exp = assemble(base({ style: THE_EXPERIENCE }));
+    expect(introPoints(exp, THE_EXPERIENCE, sets()).some((p) => p.kind === "accent")).toBe(false);
+  });
+  it("property: a protected slot never gets a comedy category", () => {
+    fc.assert(
+      fc.property(arbInput, fc.integer({ min: 2, max: 7 }), (x, mod) => {
+        const out = assemble(inputOf(x));
+        const isGuarded = (s: { id: string }) => Number(s.id.split(":")[1] ?? 0) % mod === 0;
+        const pts = introPoints(out, x.style, { dropMs: null, barMs: null, funny: () => true, guarded: isGuarded });
+        for (const s of out.slots) if (isGuarded(s)) expect(comedyFree(pts, s.id)).toBe(true);
+      }),
+      { numRuns: 40 },
+    );
+  });
+  it("ideas come from his library in the intro context (serious sounds allowed); the funny-clip rule is unchanged", () => {
+    const out = assemble(base());
+    const pts = introPoints(out, EPISODE_OPEN, sets());
+    const ctx = { sounds: LIB, prefs: DEFAULT_PREFS, taste: emptyTaste() };
+    for (const p of pts) for (const i of ideasForPoint(out, {}, p, ctx)) expect(p.categories).toContain(i.sound.category);
+    const serious = LIB.find((s) => s.mood === "serious");
+    if (serious) {
+      expect(blocked(serious, 0, [], DEFAULT_PREFS)).toBe("serious mood");
+      expect(blocked(serious, 0, [], DEFAULT_PREFS, "intro")).toBeNull();
+    }
+    const imp = pts.find((p) => p.kind === "impact");
+    if (imp) expect(ideasForPoint(out, {}, imp, ctx).length).toBeGreaterThan(0);
+  });
+  it("decisions anchor to the slot/card, move with it, become Orphaned when it's gone; approving again replaces, Leave it clean is a decision", () => {
+    const out = assemble(base());
+    const pts = introPoints(out, EPISODE_OPEN, sets());
+    const ctx = { sounds: LIB, prefs: DEFAULT_PREFS, taste: emptyTaste() };
+    const p = pts.find((x) => x.kind === "whoosh" || x.kind === "impact")!;
+    const [i1, i2] = ideasForPoint(out, {}, p, ctx);
+    let s = decide({}, cueFromIdea(p, i1!, "approved", 1));
+    expect(pointState(s, p)).toBe("approved");
+    expect(placedIntro(out, s)[0]!.atMs).toBe(p.atMs);
+    s = decide(s, cueFromIdea(p, i2 ?? i1!, "approved", 2));
+    expect(placedIntro(out, s)).toHaveLength(1);
+    // The rejected sound isn't offered again at this point.
+    const r = decide({}, cueFromIdea(p, i1!, "rejected", 3, "vibe"));
+    expect(ideasForPoint(out, r, p, ctx).some((x) => x.sound.hash === i1!.sound.hash)).toBe(false);
+    expect(pointState(decide(s, cueFromIdea(p, null, "clean", 4)), p)).toBe("clean");
+    // Moves with its slot; gone slot → orphaned, never placed.
+    const q = s.cues![0]!;
+    if ("slot" in q.anchor) {
+      const id = q.anchor.slot;
+      const moved = { ...out, slots: out.slots.map((x) => (x.id === id ? { ...x, startMs: x.startMs + 500, endMs: x.endMs + 500 } : x)) };
+      expect(cueAtMs(moved, q)).toBe(p.atMs + 500);
+      const gone = { ...out, slots: out.slots.filter((x) => x.id !== id) };
+      expect(cueAtMs(gone, q)).toBeNull();
+      expect(orphanedIntro(gone, s)).toHaveLength(1);
+      expect(placedIntro(gone, s)).toHaveLength(0);
+    }
   });
 });

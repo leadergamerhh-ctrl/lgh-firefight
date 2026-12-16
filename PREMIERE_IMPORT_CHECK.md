@@ -57,9 +57,22 @@ way it should. Do this once with a real recording, and again if Premiere has a m
      shots that dissolve in show a **Cross Dissolve**.
    - The song is on an audio track named **Cinematic Music** and its drop lines up with the **Drop** marker; your
      recording's tracks sit underneath it, quieter. A **Narration** track is there (empty until you add narration).
-   - Markers name each act (Bumper, Opening…) and each card (Time card, Episode title…). Cards, captions, letterbox
-     and colour looks are markers for now; they arrive as real overlays in a later update.
+   - Markers name each act (Bumper, Opening…) and each card (Time card, Episode title…).
    - Optional: **Export ▾ → Edit list** saves a `.md` and a `.csv` with every shot's file, in/out, speed and why.
+
+9. **Cinematic Open extras (about 3 more minutes).** Type a place and an episode title (Story text), add a
+   voiceover under **Narration**, approve one intro sound (a ◇ on the strip), tick **Export ▾ → Approved sounds on
+   an SFX track**, then export the XML again and import it.
+   - Video tracks above the shots: **Effects**, **Cards**, **Captions**, **Look**. The episode title is a **.mov**
+     that **animates** (the slash wipes in) over the picture, with the shot visible around it (transparent).
+   - **Captions** show the voiceover's words; the `… - captions.srt` next to the XML also imports (File → Import).
+   - The voiceover is on the **Narration** track, read from your own file.
+   - The approved sound is on an **SFX** track and a **SFX: …** marker sits at the same spot.
+   - The `… LUT.cube` files apply via Lumetri → Creative → Look on an adjustment layer (a **Look:** marker says
+     where).
+   - Experimental: tick **Text behind the character** on the shot under the place card before exporting. On the
+     Effects track, the place name should pass behind the character. If the cut-out looks wrong, untick it; that's
+     useful to know too.
 
 **All good?** Then you're done; tell Claude "Premiere check passed".
 **Something off?** Note the step number and what you saw (a screenshot helps), and Firefight will be fixed to match.

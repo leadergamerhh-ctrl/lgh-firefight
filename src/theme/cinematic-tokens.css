@@ -1,0 +1,12 @@
+/* Cinematic Open's card looks (Story text). Intro artwork only (the app UI keeps the single gold accent).
+   The PNG export reads these same values, so the preview and Premiere match. */
+:root {
+  --cine-paper: #ffffff;
+  --cine-ink: #000000;
+  --cine-neon-a: #ffb940;
+  --cine-neon-b: #ff5ec4;
+  --cine-split-a: #ff3b4a;
+  --cine-split-b: #38d6f0;
+  --cine-glow: rgba(255, 94, 196, 0.55);
+  --cine-shade: rgba(0, 0, 0, 0.55);
+}

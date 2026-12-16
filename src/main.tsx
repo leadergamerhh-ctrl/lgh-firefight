@@ -5,6 +5,7 @@ import "@fontsource/inter/400-italic.css";
 import "@fontsource/inter/600.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "./theme/tokens.css";
+import "./theme/cinematic-tokens.css";
 import "./styles/app.css";
 import "./styles/editor.css";
 import "./styles/callout.css";

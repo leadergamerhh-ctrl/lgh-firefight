@@ -5,6 +5,8 @@ import { insertAt } from "../edit/ops";
 import { build, freshVersion, withVersion, type Inputs } from "../cinematic/intro";
 import { hasIntroOnTimeline, introClips, introStartFrame, planIntro, withoutIntro } from "../cinematic/exportPlan";
 import type { IntroVersion, ShotIndex, ShotWindow } from "../cinematic/types";
+import type { IntroCue } from "../cinematic/sound";
+import { cueSheetCsv } from "./soundCueSheet";
 import { checkXmeml } from "./check";
 import { readXmeml } from "./roundtrip";
 import { toXmeml } from "./xmeml";
@@ -105,5 +107,133 @@ describe("Send to timeline", () => {
     const back = withoutIntro(q);
     expect(hasIntroOnTimeline(back)).toBe(false);
     expect(back.seq.items.map((i) => (i.kind === "clip" ? i.clip.id : i.kind))).toEqual(p.seq.items.map((i) => (i.kind === "clip" ? i.clip.id : i.kind)));
+  });
+});
+
+describe("Cinematic Open → Premiere overlays (Story text)", () => {
+  it("cards and the look go on their own tracks after V1 (Effects, Cards, Captions, Look order), with alpha; card markers carry the text", () => {
+    const { p, v } = setup();
+    const L = v.built!.lengthMs;
+    const card = v.built!.cards[0]!;
+    const overlays = [
+      { track: "Look" as const, path: "E:\\Out\\Ep - Cinematic Open - Version 1 - look.png", name: "Letterbox", startMs: 0, endMs: L, width: 1920, height: 1080, still: true },
+      { track: "Cards" as const, path: "E:\\Out\\Ep - Cinematic Open - Version 1 - card 1 LGH bumper.png", name: "Bumper", startMs: card.startMs, endMs: card.endMs, width: 1920, height: 1080, still: true },
+    ];
+    const cardNotes = v.built!.cards.map((_, i) => (i === 0 ? '"LGH STUDIOS"' : "no text yet"));
+    const { xml } = toCinematicXmeml(p, v, { overlays, cardNotes });
+    expect(checkXmeml(xml, parse, { allowMkv: true })).toEqual([]);
+    const doc = parse(xml);
+    const video = doc.getElementsByTagName("video")[0]!;
+    const vt = Array.from(video.children).filter((c) => c.nodeName === "track");
+    expect(vt.map((t) => Array.from(t.children).find((x) => x.nodeName === "name")?.textContent ?? "V1")).toEqual(["V1", "Cards", "Look"]);
+    const look = vt[2]!.getElementsByTagName("clipitem")[0]!;
+    expect(look.getElementsByTagName("alphatype")[0]!.textContent).toBe("straight");
+    expect(Number(look.getElementsByTagName("end")[0]!.textContent)).toBeLessThanOrEqual(Number(doc.getElementsByTagName("duration")[0]!.textContent));
+    expect(look.getElementsByTagName("pathurl")[0]!.textContent).toContain("look.png");
+    const comments = Array.from(doc.getElementsByTagName("marker")).map((m) => m.getElementsByTagName("comment")[0]?.textContent ?? "");
+    expect(comments.some((c) => c.includes('"LGH STUDIOS"'))).toBe(true);
+    expect(comments.some((c) => c.includes("no text yet"))).toBe(true);
+  });
+  it("no overlays: no extra video tracks (the file is the same as before)", () => {
+    const { p, v } = setup();
+    expect(toCinematicXmeml(p, v, { overlays: [] }).xml).toBe(toCinematicXmeml(p, v).xml);
+    const doc = parse(toCinematicXmeml(p, v).xml);
+    expect(Array.from(doc.getElementsByTagName("video")[0]!.children).filter((c) => c.nodeName === "track")).toHaveLength(1);
+  });
+});
+
+describe("Cinematic Open → Premiere narration and captions (§B5)", () => {
+  it("the Narration track holds the voiceover (read in place) and commentary lines (from the recording's voice track)", () => {
+    const { p, v } = setup();
+    const L = v.built!.lengthMs;
+    const nv: IntroVersion = { ...v, narration: { voiceover: { key: "vo", path: "E:\\Voice\\intro take 3.wav", name: "intro take 3.wav", durationMs: 600_000, atMs: 2000 }, lines: [{ id: "l1", mediaKey: "m1", stream: 1, inMs: 30_000, outMs: 32_500, text: "Let's GO!", atMs: 500 }] } };
+    const { xml } = toCinematicXmeml(p, nv);
+    expect(checkXmeml(xml, parse, { allowMkv: true })).toEqual([]);
+    const doc = parse(xml);
+    const tname = (nm: string) => Array.from(doc.getElementsByTagName("track")).find((t) => Array.from(t.children).find((x) => x.nodeName === "name")?.textContent === nm)!;
+    // The line (0.5–3 s) overlaps the voiceover (from 2 s): two lanes, never overlapping clips on one track.
+    const items = [...Array.from(tname("Narration").getElementsByTagName("clipitem")), ...Array.from(tname("Narration 2").getElementsByTagName("clipitem"))];
+    expect(items).toHaveLength(2);
+    const fps = fpsValue(p.seq.fps);
+    const line = items[0]!;
+    expect(line.getElementsByTagName("name")[0]!.textContent).toBe('Line · "Let\'s GO!"');
+    expect(Number(line.getElementsByTagName("start")[0]!.textContent)).toBe(Math.round(0.5 * fps));
+    expect(line.getElementsByTagName("sourcetrack")[0]!.getElementsByTagName("trackindex")[0]!.textContent).toBe("2");
+    const vo = items[1]!;
+    expect(vo.getElementsByTagName("pathurl")[0]!.textContent).toContain("intro%20take%203.wav");
+    // Cut to the intro: it ends where the intro ends.
+    expect(Number(vo.getElementsByTagName("end")[0]!.textContent)).toBe(Number(doc.getElementsByTagName("duration")[0]!.textContent));
+    expect(Number(vo.getElementsByTagName("start")[0]!.textContent)).toBe(Math.round(2 * fps));
+    expect(L).toBeGreaterThan(2000);
+    // No narration: the track is there and empty, as before.
+    const plain = parse(toCinematicXmeml(p, v).xml);
+    const empty = Array.from(plain.getElementsByTagName("track")).find((t) => Array.from(t.children).find((x) => x.nodeName === "name")?.textContent === "Narration")!;
+    expect(empty.getElementsByTagName("clipitem")).toHaveLength(0);
+  });
+  it("captions go on the Captions track; one that overlaps another goes on a second lane (never overlapping clips)", () => {
+    const { p, v } = setup();
+    const cap = (n: number, a: number, b: number) => ({ track: "Captions" as const, path: `E:\\Out\\Ep - Cinematic Open - Version 1 - caption ${n}.png`, name: `Caption ${n}`, startMs: a, endMs: b, width: 1920, height: 1080, still: true });
+    const { xml } = toCinematicXmeml(p, v, { overlays: [cap(1, 0, 1500), cap(2, 1500, 3000), cap(3, 1000, 2000)] });
+    expect(checkXmeml(xml, parse, { allowMkv: true })).toEqual([]);
+    const doc = parse(xml);
+    const vt = Array.from(doc.getElementsByTagName("video")[0]!.children).filter((c) => c.nodeName === "track");
+    expect(vt.map((t) => Array.from(t.children).find((x) => x.nodeName === "name")?.textContent ?? "V1")).toEqual(["V1", "Captions", "Captions 2"]);
+    expect(vt[1]!.getElementsByTagName("clipitem")).toHaveLength(2);
+    expect(vt[2]!.getElementsByTagName("clipitem")).toHaveLength(1);
+  });
+});
+
+describe("Cinematic Open → approved intro sounds (§B10)", () => {
+  const cue = (v: IntroVersion, o: Partial<IntroCue> = {}): IntroCue => {
+    const slot = v.built!.slots.find((s) => s.src)!;
+    return { id: "iq-1", pointKey: `impact@s:${slot.id}`, kind: "impact", anchor: { slot: slot.id }, offsetMs: 200, soundId: "s1", soundHash: "h1", soundPath: "D:\\SFX\\Hits\\deep boom.wav", soundName: "deep boom", category: "impact", gainDb: -3, soundStartMs: 0, leadMs: 0, durMs: 900, status: "approved", evidence: "a location card lands here", licence: "my own", createdAt: 1, decidedAt: 1, ...o };
+  };
+  const tname = (doc: Document, nm: string) => Array.from(doc.getElementsByTagName("track")).find((t) => Array.from(t.children).find((x) => x.nodeName === "name")?.textContent === nm);
+
+  it("an approved sound is a marker; the SFX track appears only when ticked; with no sounds the file is unchanged", () => {
+    const { p, v } = setup();
+    const q = cue(v);
+    const sv: IntroVersion = { ...v, sound: { cues: [q] } };
+    const plain = toCinematicXmeml(p, sv).xml;
+    expect(checkXmeml(plain, parse, { allowMkv: true })).toEqual([]);
+    const r = readXmeml(plain, parse);
+    const slot = v.built!.slots.find((s) => s.src)!;
+    const fps = fpsValue(p.seq.fps);
+    const mk = r.markers.find((m) => m.name === "SFX: deep boom")!;
+    expect(mk).toBeTruthy();
+    expect(Math.abs(mk.in - ((slot.startMs + 200) / 1000) * fps)).toBeLessThanOrEqual(1);
+    expect(tname(parse(plain), "SFX")).toBeUndefined();
+    const withTrack = toCinematicXmeml(p, sv, { sfxTrack: true }).xml;
+    expect(checkXmeml(withTrack, parse, { allowMkv: true })).toEqual([]);
+    const t = tname(parse(withTrack), "SFX")!;
+    expect(t.getElementsByTagName("clipitem")).toHaveLength(1);
+    expect(t.getElementsByTagName("pathurl")[0]!.textContent).toContain("deep%20boom.wav");
+    // Nothing approved (only turned down / left clean): byte-identical to no sound at all, even with the box ticked.
+    const none = toCinematicXmeml(p, v, { sfxTrack: true }).xml;
+    expect(toCinematicXmeml(p, { ...v, sound: { cues: [cue(v, { status: "rejected" }), cue(v, { id: "iq-2", status: "clean", soundPath: null, soundName: null })] } }, { sfxTrack: true }).xml).toBe(none);
+    // The box alone changes nothing either.
+    expect(toCinematicXmeml(p, v).xml).toBe(none);
+  });
+
+  it("a sound whose slot is gone is left out and listed, never moved somewhere else", () => {
+    const { p, v } = setup();
+    const gone = cue(v, { id: "iq-9", anchor: { slot: "nowhere:9" }, soundName: "lost riser" });
+    const { xml, notes } = toCinematicXmeml(p, { ...v, sound: { cues: [gone] } }, { sfxTrack: true });
+    expect(xml).not.toContain("lost riser");
+    expect(notes.join(" ")).toContain("lost riser");
+  });
+
+  it("the cue sheet lists intro sounds after the main edit's, in intro time; orphans and clean points are not listed", () => {
+    const { p, v } = setup();
+    const sv: IntroVersion = { ...v, sound: { cues: [cue(v), cue(v, { id: "iq-9", anchor: { slot: "nowhere:9" }, soundName: "lost riser" }), cue(v, { id: "iq-3", status: "clean", soundName: null, soundPath: null })] } };
+    const csv = cueSheetCsv(p, { intro: sv });
+    expect(csv).toContain("Cinematic Open – Version 1");
+    expect(csv).toContain("deep boom at -3 dB");
+    expect(csv).toContain("Impact: a location card lands here");
+    expect(csv).not.toContain("lost riser");
+    expect(csv.trim().split("\r\n")).toHaveLength(2);
+    // No intro passed: exactly as before.
+    expect(cueSheetCsv(p)).toBe(cueSheetCsv(p, {}));
+    expect(cueSheetCsv(p, { intro: v })).toBe(cueSheetCsv(p));
   });
 });

@@ -6,6 +6,8 @@
 //!                                                  transcript JSON (and the speed) on stdout
 //!   firefight-cli music <file>                     Cinematic Open: analyse a song (tempo, beats, bars, phrases,
 //!                                                  drop) and print it as JSON
+//!   firefight-cli render <params.json>             Cinematic Open: run one render (the app's RenderParams, keys from
+//!                                                  `import`) and print how long it took
 //! Set FIREFIGHT_HOME to keep its cache away from the app's.
 use firefight::ffmpeg::Tools;
 use firefight::media::{jobs::Kind, jobs::Queue, pipeline};
@@ -91,12 +93,36 @@ fn main() {
             eprintln!("transcribed in {:.1} s (model {:.1} s) for {:.1} s of recording", t0.elapsed().as_secs_f64(), t.seconds, t.media_ms / 1000.0);
             println!("{}", serde_json::to_string_pretty(&t).unwrap());
         }
+        Some("voiceover") => {
+            // Cinematic Open: a voiceover file through the app's own path (read in place, then Callout's speech job).
+            let file = PathBuf::from(args.get(1).unwrap_or_else(|| die("which file?")));
+            let q = Queue::new(pipeline::runner(tools.clone()), Box::new(|_| {}), None);
+            let v = firefight::cinematic::cmd::voiceover_file(&tools, &q, &file).unwrap_or_else(|e| die(&e));
+            let params = firefight::transcribe::Params { tracks: vec![firefight::transcribe::TrackRole { index: 0, role: "mic".into() }], model: firefight::transcribe::whisper::Model::Accurate };
+            q.push(Kind::Transcribe, &v.key, "voiceover", v.duration_ms, serde_json::to_value(&params).unwrap());
+            while !q.wait_idle(Duration::from_millis(500)) {}
+            for j in q.snapshot() {
+                if let firefight::media::jobs::Status::Failed(m) = &j.status {
+                    die(&format!("{:?} failed: {m}", j.kind));
+                }
+            }
+            let t = firefight::transcribe::load(&v.key).unwrap_or_else(|| die("no transcript was written"));
+            println!("{}", serde_json::to_string_pretty(&t).unwrap());
+        }
         Some("music") => {
             let file = PathBuf::from(args.get(1).unwrap_or_else(|| die("which file?")));
             let m = firefight::cinematic::cmd::music_file(&tools, &file).unwrap_or_else(|e| die(&e));
             println!("{}", serde_json::to_string_pretty(&m).unwrap());
         }
-        _ => die("usage: firefight-cli import <file>... [--no-proxy] | probe <file> | transcribe <file> | music <file>"),
+        Some("render") => {
+            let file = PathBuf::from(args.get(1).unwrap_or_else(|| die("which params file?")));
+            let text = std::fs::read_to_string(&file).unwrap_or_else(|e| die(&e.to_string()));
+            let p: firefight::export::RenderParams = serde_json::from_str(&text).unwrap_or_else(|e| die(&e.to_string()));
+            let t0 = Instant::now();
+            firefight::export::render_params(&tools, &p, "cli", &firefight::ffmpeg::Cancel::default(), &|_| {}).unwrap_or_else(|e| die(&e.to_string()));
+            println!("{}", serde_json::json!({"out": p.out, "seconds": t0.elapsed().as_secs_f64()}));
+        }
+        _ => die("usage: firefight-cli import <file>... [--no-proxy] | probe <file> | transcribe <file> | music <file> | voiceover <file> | render <params.json>"),
     }
 }
 

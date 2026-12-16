@@ -167,3 +167,166 @@ test("Cinematic Open tab: build, lock, shuffle, swap, music, versions, shot list
   expect(await state<string>(page, "JSON.stringify(p.seq) + JSON.stringify(p.cutPile)")).toBe(before);
   expect(offsite(urls)).toEqual([]);
 });
+
+test("Story text, feel, narration with captions, intro sounds, and their export (§B5–B7, §B10)", async ({ page }) => {
+  const urls = watchRequests(page);
+  await openSession(page);
+  await expect(page.getByTestId("cine-badge")).toHaveCount(1, { timeout: 15_000 });
+  await expect.poll(() => state<number>(page, `s.jobs.filter(j => ["queued", "running", "held"].includes(j.status.state)).length`), { timeout: 30_000 }).toBe(0);
+  const before = await state<string>(page, "JSON.stringify(p.seq) + JSON.stringify(p.cutPile)");
+  await page.keyboard.press("Alt+o");
+  await page.keyboard.press("b");
+  await expect(page.getByTestId("cine-slot").first()).toBeVisible();
+  const ver = "p.cinematic.versions.find(v => v.id === p.cinematic.activeId)";
+
+  // Story text: type the episode title, it's kept as typed (one undo step) and the card shows it.
+  await expect(page.getByTestId("cine-story")).toBeVisible();
+  await page.getByTestId("story-title-1").fill("NIGHT SHIFT");
+  await page.getByTestId("story-title-1").press("Enter");
+  await expect.poll(() => state<string>(page, `${ver}.text.title[0]`)).toBe("NIGHT SHIFT");
+
+  // Feel: pick a slot, turn the sketch look on: stored on that slot only.
+  await page.getByTestId("cine-slot").nth(1).click();
+  await expect(page.getByTestId("cine-feel")).toBeVisible();
+  await page.getByTestId("cine-sketch").check();
+  await expect.poll(() => state<number>(page, `Object.values(${ver}.fx && ${ver}.fx.slots || {}).filter(f => f.sketch).length`)).toBe(1);
+
+  // Narration: a voiceover file is read in place and transcribed locally; captions follow its words.
+  await page.getByTestId("narr-vo-add").click();
+  await expect(page.getByTestId("narr-cap").first()).toBeVisible({ timeout: 30_000 });
+  const n = await page.getByTestId("narr-cap").count();
+  expect(n).toBeGreaterThan(2);
+  // A fix edits only that caption, and it's marked as edited.
+  await page.getByTestId("narr-cap").first().fill("Welcome back, squad");
+  await page.getByTestId("narr-cap").first().press("Enter");
+  await expect(page.getByTestId("narr-caps").locator("li.edited")).toHaveCount(1);
+  await expect(page.getByTestId("narr-cap")).toHaveCount(n);
+
+  // Intro sounds: with no sound folder, a plain message on the slots that have a sound point.
+  const slotN = await page.getByTestId("cine-slot").count();
+  let found = false;
+  for (let i = 0; i < slotN && !found; i++) {
+    await page.getByTestId("cine-slot").nth(i).click();
+    found = (await page.getByTestId("cine-sfx-nolib").count()) > 0;
+  }
+  expect(found).toBe(true);
+  await page.getByTestId("cine-sfx-folder").click();
+  // Ideas appear as hollow diamonds; nothing is approved until Hayden says so.
+  await expect(page.getByTestId("cine-sfx-dia").first()).toBeVisible({ timeout: 15_000 });
+  expect(await page.locator('[data-testid="cine-sfx-dia"][data-state="approved"]').count()).toBe(0);
+  expect(await state<number>(page, `(${ver}.sound && ${ver}.sound.cues || []).length`)).toBe(0);
+  await page.locator('[data-testid="cine-sfx-dia"][data-state="pending"]').first().click();
+  await expect(page.getByTestId("cine-sfx-idea").first()).toBeVisible();
+  await page.getByTestId("cine-sfx-approve").first().click();
+  await expect(page.locator('[data-testid="cine-sfx-dia"][data-state="approved"]')).toHaveCount(1);
+  expect(await state<string[]>(page, `${ver}.sound.cues.map(q => q.status)`)).toEqual(["approved"]);
+  // Leave another point clean: it's remembered, nothing is placed there.
+  const pending = page.locator('[data-testid="cine-sfx-dia"][data-state="pending"]');
+  if ((await pending.count()) > 0) {
+    await pending.first().click();
+    await page.getByTestId("cine-sfx-clean").first().click();
+    await expect(page.locator('[data-testid="cine-sfx-dia"][data-state="clean"]')).toHaveCount(1);
+  }
+
+  // Text behind the character (Experimental): only offered on the shot under a place/title card with text; off
+  // until ticked.
+  await page.getByTestId("story-place").fill("Sunny Steps");
+  await page.getByTestId("story-place").press("Enter");
+  expect(await state<number>(page, `Object.values(${ver}.fx && ${ver}.fx.slots || {}).filter(f => f.behind).length`)).toBe(0);
+  let behindAt = -1;
+  for (let i = 0; i < slotN && behindAt < 0; i++) {
+    await page.getByTestId("cine-slot").nth(i).click();
+    if ((await page.getByTestId("cine-behind").count()) > 0) behindAt = i;
+  }
+  expect(behindAt).toBeGreaterThanOrEqual(0);
+  await expect(page.getByTestId("cine-behind")).not.toBeChecked();
+  await expect(page.getByTestId("cine-feel")).toContainText("Experimental");
+  await page.getByTestId("cine-behind").check();
+  await expect.poll(() => state<number>(page, `Object.values(${ver}.fx.slots).filter(f => f.behind).length`)).toBe(1);
+
+  // Export: the PNG cards, the captions file and the SFX track (only because it's ticked) go with the XML.
+  const exports = () => page.evaluate(() => (window as unknown as { __ff: { exports: Record<string, string> } }).__ff.exports);
+  await page.getByTestId("cine-export").click();
+  await page.getByTestId("cine-export-sfx").check();
+  await page.getByTestId("cine-export-premiere").click();
+  // Two animated cards are drawn frame by frame and three clips render first: the XML is written last.
+  await expect.poll(async () => Object.keys(await exports()).filter((k) => k.endsWith("Cinematic Open - Version 1.xml")).length, { timeout: 60_000 }).toBe(1);
+  const ex = await exports();
+  const xml = ex[Object.keys(ex).find((k) => k.endsWith("Cinematic Open - Version 1.xml"))!]!;
+  expect(xml).toContain("<name>SFX</name>");
+  expect(xml).toMatch(/<name>SFX: [^<]+<\/name>/);
+  expect(xml).toContain("<name>Captions</name>");
+  const srt = Object.keys(ex).find((k) => k.endsWith(" - captions.srt"))!;
+  expect(ex[srt]).toContain("Welcome back, squad");
+  expect(Object.entries(ex).filter(([k, v]) => k.endsWith(".png") && v.startsWith("binary") && v.includes("starts 137,80,78,71")).length).toBeGreaterThan(1);
+  // The slam title moves: drawn frame by frame and made into a MOV with alpha (on the Cards track), not a still.
+  const ff = await page.evaluate(() => (window as unknown as { __ff: { renders: { out: string; frames?: { set: string; count: number; fps: number } }[]; cardFrames: Record<string, number> } }).__ff);
+  const mov = ff.renders.find((r) => r.frames && / - card \d+ Episode title [0-9a-f]{8}\.mov$/.test(r.out))!;
+  expect(mov).toBeTruthy();
+  expect(ff.cardFrames[mov.frames!.set]).toBe(mov.frames!.count);
+  expect(mov.frames!.count).toBeGreaterThan(10);
+  expect(xml).toContain(mov.out.split(/[\\/]/).pop()!.replace(/ /g, "%20"));
+
+  // The place went into its effect clip (rendered by the desktop app's model), so it's not on the Cards track too.
+  const rs = ff.renders as unknown as { out: string; segments: { effect?: string; text?: string }[] }[];
+  const behind = rs.find((r) => r.segments[0]?.effect === "behind")!;
+  expect(behind.out).toMatch(/ - fx behind [0-9a-f]{8}\.mp4$/);
+  expect(behind.segments[0]!.text).toMatch(/ - behind title [0-9a-f]{8}\.png$/);
+  expect(ex[behind.segments[0]!.text!]).toContain("starts 137,80,78,71");
+  expect(xml).toContain("<name>Text behind subject (Experimental)</name>");
+  expect(xml).not.toContain("<name>Location: SUNNY STEPS</name>");
+  expect(xml).toContain("<name>Text behind subject</name>");
+
+  // The main edit never changed.
+  await page.keyboard.press("Alt+o");
+  expect(await state<string>(page, "JSON.stringify(p.seq) + JSON.stringify(p.cutPile)")).toBe(before);
+  expect(offsite(urls)).toEqual([]);
+});
+
+test("Save my style: save what's on screen, export it, import it back, remove it (§B7)", async ({ page }) => {
+  const urls = watchRequests(page);
+  await openSession(page);
+  await expect(page.getByTestId("cine-badge")).toHaveCount(1, { timeout: 15_000 });
+  await page.keyboard.press("Alt+o");
+  await page.keyboard.press("b");
+  await expect(page.getByTestId("cine-slot").first()).toBeVisible();
+  const ver = "p.cinematic.versions.find(v => v.id === p.cinematic.activeId)";
+  const styles = "(s.settings.cinematic && s.settings.cinematic.styles || [])";
+
+  // Turn an extra on and pick a title look, then save: a new style card, chosen, kept in the app's settings.
+  await page.getByTestId("cine-include-recap").check();
+  await page.getByTestId("cine-style-save").click();
+  await page.getByTestId("cine-style-name").fill("Night Heist");
+  await page.getByTestId("cine-style-save-ok").click();
+  await expect(page.getByTestId("cine-style")).toHaveCount(4);
+  await expect(page.getByTestId("cine-style").nth(3)).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => state<string>(page, `${ver}.styleId`)).toBe("mine-night-heist");
+  const saved = await state<{ name: string; acts: { kind: string; optional?: boolean }[] }>(page, `${styles}[0]`);
+  expect(saved.name).toBe("Night Heist");
+  expect(saved.acts.map((a) => a.kind)).toContain("recap");
+  expect(saved.acts.some((a) => a.optional)).toBe(false);
+
+  // Export: a .lghstyle file in the folder Hayden picked.
+  await page.getByTestId("cine-style-export").click();
+  const styleFile = () => page.evaluate(() => Object.entries(window.__ff!.exports).find(([k]) => k.endsWith(".lghstyle")));
+  await expect.poll(styleFile).toBeTruthy();
+  const file = (await styleFile())!;
+  expect(file[0]).toMatch(/Night Heist\.lghstyle$/);
+  expect(JSON.parse(file[1]).format).toBe("lgh-cinematic-style");
+
+  // Import it back: added under a new id, never replacing the one there.
+  await page.getByTestId("cine-style-file").setInputFiles({ name: "Night Heist.lghstyle", mimeType: "application/json", buffer: Buffer.from(file[1]) });
+  await expect(page.getByTestId("cine-style")).toHaveCount(5);
+  await expect.poll(() => state<string[]>(page, `${styles}.map(x => x.id)`)).toEqual(["mine-night-heist", "mine-night-heist-2"]);
+  // A file that isn't a style is refused in plain English and adds nothing.
+  await page.getByTestId("cine-style-file").setInputFiles({ name: "notes.lghstyle", mimeType: "application/json", buffer: Buffer.from("{\"hello\":1}") });
+  await expect(page.getByText("This file isn't a Cinematic Open style.")).toBeVisible();
+  await expect(page.getByTestId("cine-style")).toHaveCount(5);
+
+  // Remove (asks first): the intro falls back to Episode Open.
+  await page.getByTestId("cine-style-remove").click();
+  await page.getByTestId("cine-style-remove-ok").click();
+  await expect(page.getByTestId("cine-style")).toHaveCount(4);
+  await expect.poll(() => state<string>(page, `${ver}.styleId`)).toBe("episode-open");
+  expect(offsite(urls)).toEqual([]);
+});

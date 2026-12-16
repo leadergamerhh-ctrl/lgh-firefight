@@ -27,6 +27,8 @@ describe("no network at runtime", () => {
       "src/backend/mock.ts: fetch(`mock-media/${key}/transcript.json`)",
       // 2.1 Cinematic Open, mock edition only: the test music folder's index (made by the real Rust analysis).
       'src/cinematic/backend.ts: fetch("mock-media/music/index.json")',
+      // 2.1 Narration (§B5), mock edition only: the test voiceover's words, from the bundled speech fixture.
+      "src/cinematic/backend.ts: fetch(`mock-media/${MOCK_VO}/transcript.json`)",
       // 2.1 Cinematic Open: the shot finder's results, from the same local cache.
       'src/cinematic/store.ts: fetch(backend.cacheUrl(key, "shots.json"))',
       'src/state/store.ts: fetch(backend.cacheUrl(key, "lanes.bin"))',
