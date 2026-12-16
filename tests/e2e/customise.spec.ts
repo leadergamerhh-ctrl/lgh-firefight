@@ -206,3 +206,27 @@ test("2.3: New project from template starts with the picked track setup", async 
   await page.getByTestId("from-template-go").click();
   await expect.poll(names).toEqual([]);
 });
+
+test("2.3: settings come back after the app restarts", async ({ page }) => {
+  await openSession(page);
+  let dlg = await openSettings(page, "app");
+  await dlg.getByTestId("mk-accent-5").click();
+  await dlg.getByTestId("settings-tab-tags").click();
+  await dlg.getByLabel("Name for FIGHT").fill("BRAWL");
+  await dlg.getByLabel("Name of tag 2").fill("Hype");
+  await dlg.getByTestId("tag-default").click();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => ff<string>(page, "g.settings.custom && g.settings.custom.labels.FIGHT && g.settings.custom.labels.FIGHT.name")).toBe("BRAWL");
+
+  // Restart: a fresh page load reads the saved settings file (the mock keeps it where the app would).
+  await page.reload();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("start").waitFor();
+  await expect.poll(() => gold(page)).toBe("#4FC3FF");
+  await page.getByTestId("new-project").click();
+  await expect.poll(() => state<string>(page, "p.tags[1].name")).toBe("Hype");
+  dlg = await openSettings(page, "tags");
+  await expect(dlg.getByLabel("Name for FIGHT")).toHaveValue("BRAWL");
+  await dlg.getByTestId("settings-tab-app").click();
+  await expect(dlg.getByTestId("mk-accent-ok")).toBeVisible();
+});
