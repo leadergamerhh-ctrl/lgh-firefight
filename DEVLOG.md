@@ -528,13 +528,20 @@ Each entry gives what changed and why.
     decoder, and the session decodes on the processor from then on (same output, slower). Unit-tested; the
     Windows CI run exercises it for real. This also protects Hayden if a graphics driver update breaks D3D11VA.
     (2) A test helper drew a 0-pixel-wide bar on the first frame (`w='t*600'`); Windows FFmpeg refuses that, Linux
-    accepted it. It now starts 4 px wide (`4+t*600`); the assertions are unchanged. (3) The Linux job's
+    accepted it. A 4 px start (`4+t*600`) was not enough: run 24 (2.2) still failed with "Position, size or
+    thickness out of range" (that build can't take a time-based drawbox width at all), so the bar is now a white
+    strip slid in with `overlay=x='-296+t*600'`; same 15 transparent frames, assertions unchanged. (3) The Linux job's
     60-minute limit cut the full suite off in the real-app smoke; raised to 120 minutes like the Windows job.
     (4) The Cinematic Open UI test failed once locally: it took its "main edit never changes" snapshot as soon as
     the job list was empty, but labelling runs in a worker after the jobs end, so the last recording's clips were
     rebuilt after the snapshot. The test now waits until the edit holds still for 1.5 s; what it checks is
     unchanged. (5) The real-app smoke failed once locally with jobs "waiting": this container's disk was 99 % full,
     and the app holds jobs back when space is low (as designed). Old build output was cleared and it passed.
+    (6) The narration UI test failed on Linux CI in runs 23 and 24 but passed here: the mock edition looked up the
+    test voiceover under a key written into the code, and that key is a fingerprint that includes the file's
+    modified time, so the freshly generated fixture on CI had a different key and no words loaded. The mock now
+    reads the key from the fixture's own index (`callout-index.json`). Verified by renaming the key locally: the
+    test still passes. `src/safety.test.ts`'s reviewed list of local fetches gained that one mock-only line.
 
 ## Blockers (only Hayden can clear these)
 

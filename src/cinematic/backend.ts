@@ -54,8 +54,13 @@ export interface VoiceoverFile {
 
 // ------------------------------------------------------------------ mock
 
-/** The speech fixture in the mock media (scripts/make-mock-media.sh). */
-const MOCK_VO = "32cb71a7531d269b945f";
+/** The speech fixture in the mock media (scripts/make-mock-media.sh). Its key is a fingerprint that includes the
+ *  file's modified time, so it is read from the fixture's index instead of being written down here. */
+let mockVo: Promise<string | null> | null = null;
+const mockVoKey = () =>
+  (mockVo ??= fetch("mock-media/callout-index.json")
+    .then(async (r) => (r.ok ? ((await r.json()) as { key: string }[])[0]?.key ?? null : null))
+    .catch(() => null));
 
 interface MockSong extends MusicFile {
   file: string;
@@ -105,11 +110,14 @@ export function mockCinematicBackend(): CinematicBackend {
     },
     async voiceover(path) {
       if (!/\.(wav|mp3|m4a|aac|flac|ogg)$/i.test(path)) throw new Error("Can't read this file. Use a WAV/MP3/FLAC/M4A you recorded.");
-      return { file: { key: MOCK_VO, path, name: base(path), durationMs: 120_000 }, job: null };
+      const key = await mockVoKey();
+      if (!key) throw new Error("The test voiceover isn't there. Run scripts/make-mock-media.sh.");
+      return { file: { key, path, name: base(path), durationMs: 120_000 }, job: null };
     },
     async voiceoverWords(key) {
-      if (key !== MOCK_VO) return null;
-      const r = await fetch(`mock-media/${MOCK_VO}/transcript.json`).catch(() => null);
+      const vo = await mockVoKey();
+      if (!vo || key !== vo) return null;
+      const r = await fetch(`mock-media/${vo}/transcript.json`).catch(() => null);
       if (!r?.ok) return null;
       const t = (await r.json()) as import("../callout/types").Transcript;
       return t.tracks.filter((x) => x.role === "mic").flatMap((x) => x.words.map((w) => ({ ...w, trackIndex: 0 })));
