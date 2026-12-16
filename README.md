@@ -373,8 +373,9 @@ shortcut by name, shows only the ones you changed, saves and loads your keymap a
 
 ## Organising
 
-- **Tags:** as many as you like. Keys `1`–`9` and `Shift+1`–`9` tag the selected clips with the first 18 (order
-  and names in Settings → Tags & labels).
+- **Tags:** as many as you like. Keys `1`–`9` and `Shift+1`–`9` tag the selected clips. Give any tag any of those
+  keys in Settings → Tags & labels (picking a key another tag has swaps the two); tags without a chosen key take
+  them in list order.
 - **Bins:**
   - Recordings, Selects ★ and Cut pile are built in. `Ctrl+B` makes your own.
   - Drag a bin's tab to reorder it, or press `Alt+←/→` on it.
@@ -434,7 +435,8 @@ saved straight away; each section has **Reset to default** for just that section
 - **Swipe review:** what ↑ does (★ star, or keep and add a tag), card size, starting speed, which deck opens and
   in what order (timeline, longest or shortest first), and whether cards show the words said.
 - **Tracks:** track templates (your music/SFX/voiceover tracks with their names, colours, order, volume and sync
-  lock) to add to any project or to every new project; the colour of new recording tracks by role; sync lock on or
+  lock) to add to any project, to every new project, or to one new project with **New from template…** (start
+  screen, or File → New project from template…); the colour of new recording tracks by role; sync lock on or
   off for new tracks.
 - **Export presets:** which files (Premiere XML, EDL, CSV, SRT, TXT, MP4), a name pattern such as
   `{project}_{date}_roughcut`, a folder (or ask each time), stereo/mono, tracks to leave out, quick-render quality.

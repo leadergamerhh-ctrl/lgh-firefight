@@ -23,6 +23,7 @@ How Firefight was built: the milestones, the decisions, and every place it devia
 | C5 | Byte-identical exports, Callout UI + perf tests, real-app Callout smoke, helpers end with the app, Windows build fix, docs | Done. CI green on Windows (tests, installer, portable; Callout truth on Windows) and Linux (full suite incl. real-app smoke). SER8 checks below |
 | T1 | Every audio track (add-on part 1 of 2): every OBS track on the timeline and in Premiere, any number; track table, Tracks dialog (Include, target track, names, saved layouts), track headers, old-project banner, own tracks for music/SFX with sync lock, Premiere XML with one track per timeline track | Done in code and tests; the Premiere import of 4+ tracks is a Hayden check. "Make it yours" (§4 customisation) is done in 2.2 (entry 41) |
 | K1–K5 | "Make it yours" (tracks add-on §4): Settings search + 16 sections with Reset per section, workspaces (Alt+1…9), accent + contrast warning, label names/colours, 18 quick tags, detection presets (per OBS layout), Clean up presets + filler words, Swipe options, track templates + role colours + default sync lock, export presets (Ctrl+Shift+E), keymap search/import/export, defaults, Backup & move; 2.2.0 | Done in code and tests (unit, Rust, e2e). How it feels on the SER8 is a Hayden check |
+| 2.3 | Any tag can have any quick key (picking a taken key swaps the two; Swipe review's 1–8 follow it), New project from template (start screen + File menu), an 8-track Tracks dialog test and a settings-survive-restart test; 2.3.0 | Done in code and tests (unit, e2e). Remapping every swipe direction and managing OBS layouts in Settings are not done (lower priority, Hayden to decide) |
 | U1 | Self-updating: signed updates from the public installers repo, update card with What's new, Settings → Updates, 1.1.<build> versions, release job | Done in code and tests (real updater refuses tampered, wrongly signed, unversioned and relabelled builds). Publishing waits on Hayden's three one-time steps (Blockers) |
 
 ## Decisions and deviations from the master prompt
@@ -542,6 +543,30 @@ Each entry gives what changed and why.
     modified time, so the freshly generated fixture on CI had a different key and no words loaded. The mock now
     reads the key from the fixture's own index (`callout-index.json`). Verified by renaming the key locally: the
     test still passes. `src/safety.test.ts`'s reviewed list of local fetches gained that one mock-only line.
+
+42. **2.3 (branch `v2.3`, version 2.3.0).** Hayden approved the first three follow-ups from 2.2.
+    - **Per-tag quick keys.** `TagDef` gained an optional `key` (1–18, 0 = none), so the project format only
+      grows a field and old projects behave exactly as before (absent = the tag follows its place in the list).
+      `src/edit/tagKeys.ts`: `tagForSlot`, `slotOf`, `setSlot`. A chosen key always beats a place; choosing a key
+      another tag has gives that tag the chooser's old key, so nothing silently loses its key. Property test: never
+      two tags on one key, and `tagForSlot`/`slotOf` always agree. The Tags editor has a key picker per tag (it shows
+      the key actually bound in Keyboard); the Inspector, the clip menu and Swipe review's 1–8 use the same lookup.
+      Settings' default tags keep their keys; a damaged key is dropped (the tag is kept).
+    - **New project from template.** Start screen "New from template…" and File → "New project from template…" open
+      a picker of saved track templates (the default one preselected, or "No template"). `freshProject` takes the
+      choice; with none given it still uses the default template, so plain New project is unchanged. The same
+      unsaved-work warning as New project applies (`startNew` in commands.ts).
+    - **Tests.** `src/ui/dialogs/tracks8.test.tsx` renders the real Tracks dialog with an 8-track OBS recording:
+      eight rows; role, name and switch changes land in the project; with nothing changed all eight streams get a
+      timeline track. A switched-off track is left off the timeline, as designed (the first draft of the test
+      expected 8 tracks with one off; the expectation was wrong, not the app). The restart test in
+      `customise.spec.ts` changes the accent, a label name and the default tags, reloads the app and checks all
+      three come back (the UI's load path; the desktop settings file itself is covered by the Rust tests and the
+      real-app smoke).
+    - **Spec-mandated test edits:** `packaging.test.ts` expects 2.3.0 / 2.3.<build>. Two e2e tests clicked the File
+      menu's "New project" with `/New project/`, which now also matches the new menu entry; the pattern is now
+      `/^New project(?! from)/` (same item, nothing checked less).
+    - **Not done (Hayden can ask):** remapping every swipe direction; managing OBS layouts in Settings.
 
 ## Blockers (only Hayden can clear these)
 
