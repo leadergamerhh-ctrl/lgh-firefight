@@ -663,6 +663,22 @@ Each entry gives what changed and why.
       snapping off for that drag (Alt is already taken on the timeline by the razor); (5) playback uses the existing
       `HTMLAudioElement` pool, not an AudioBufferSourceNode cache.
 
+46. **2.6 Premiere Separate Tracks** (`docs/PREMIERE_SEPARATE_TRACKS_PROGRESS.md`): every audio track, and the sound
+    effects, on their own tracks in Premiere.
+    - **M0 · Why Premiere showed everything in one.** Eclipse Slash gave Premiere one file (the recording) and asked
+      it to pull each audio stream out by number. How Premiere splits a multi-track file is set by its own *Default
+      Audio Tracks* preference and *Modify → Audio Channels*, not by the XML, so its split can win and leave one clip
+      holding every channel (likely; not checked in Premiere). The XML made it worse: no `<layout>`/`<audiochannel>`
+      (Apple's FCP7 reference: `layout` defaults to stereo, so a mono Mic read as "1 channel, stereo"), a fixed
+      16-bit/48 kHz description, and in "two mono tracks" mode a `<sourcetrack><trackindex>` that counts channels while
+      normal mode counts streams, with a file description of one mono stream per channel that matches no real file.
+      Sound effects went as markers only unless the off-by-default SFX track box was ticked. Pre-1.2 projects still
+      leave out Mix (kept on purpose for byte-identical old exports). Apple's reference does not say whether
+      `trackindex` counts streams or channels, and does not document Premiere's `premiereTrackType`/`…ExplodedTrack…`
+      attributes. Fix plan: one WAV per stream (M1–M2) so Premiere has nothing to interpret, plus a corrected link mode.
+      Fixtures: `scripts/make-septracks-fixtures.mjs` (a tone per channel, sample-exact pulses, a 120 ms late stream,
+      a 10-minute file). Measured: MKV needs `-copyts` or every WAV is 1,024 samples late.
+
 ## Blockers (only Hayden can clear these)
 
 - **Cinematic Open checks on the SER8** (2.1): (1) the sketch moment and comic burst should each render in ≤ 20 s,
