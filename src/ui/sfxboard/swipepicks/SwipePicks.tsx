@@ -29,6 +29,8 @@ import { comboOf, matchAction, prettyKey, type Action } from "../../../state/key
 import { sfx as uiSound } from "../../sfx";
 import { Wave } from "../LibrarySettings";
 import { useCardSwipe } from "./useCardSwipe";
+import { startDrag, type SfxSoundPayload } from "../../dnd";
+import { placeAtPlayhead } from "../../../sfxboard/drag/dropActions";
 
 export interface SwipePicksProps {
   p: Project;
@@ -218,6 +220,16 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
         if (!kept) return;
         nudgeCue(kept, (a.startsWith("spEarlier") ? -1 : 1) * (a.endsWith("10") ? 10 : 1));
         break;
+      case "spPlace": {
+        // Keyboard alternative to dragging: the focused card (pending or kept) goes on the playhead.
+        const slot = hand.slots[focus];
+        const c = slot && !slot.cueId && slot.hash ? cardAt(picks, hand, focus) : null;
+        const q = slot?.cueId ? cuesOf(p, clip).find((x) => x.id === slot.cueId) : null;
+        if (c) placeAtPlayhead({ kind: "sfx-sound", soundId: c.sound.id, card: { clipId: clip.id, slot: focus } });
+        else if (q?.soundId) placeAtPlayhead({ kind: "sfx-sound", soundId: q.soundId, fromCueId: q.id });
+        else return;
+        break;
+      }
       case "spLeave":
         stopPreview();
         setMomentOpen(false);
@@ -508,6 +520,7 @@ function SoundCard(props: {
       aria-label={`${c.sound.name}: ${c.why}`}
     >
       <div className="sp-card-head">
+        <SoundGrip name={c.sound.name} payload={() => ({ kind: "sfx-sound", soundId: c.sound.id, card: { clipId: clip.id, slot: idx } })} />
         <span className="sp-n mono">{idx + 1}</span>
         <strong className="sp-name ellip" title={c.sound.path}>
           {c.sound.name}
@@ -561,14 +574,37 @@ function SoundCard(props: {
   );
 }
 
+/** The drag handle on a sound: drag it onto the timeline to put the sound exactly there (the card itself swipes). */
+export function SoundGrip({ name, payload }: { name: string; payload: () => SfxSoundPayload }) {
+  return (
+    <span
+      className="sp-grip"
+      role="button"
+      aria-label={`Drag ${name} onto the timeline`}
+      title="Drag onto the timeline to put it exactly there (Shift+Enter puts it on the playhead)"
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        startDrag(e, payload, `♪ ${name}`, (t) => t.dataset.drop === "timeline");
+      }}
+      onClick={(e) => e.stopPropagation()}
+      data-testid="sp-grip"
+    >
+      ⠿
+    </span>
+  );
+}
+
 function KeptCard({ p, clip, cueId, focused, onFocus, onUndo, idx, ring }: { p: Project; clip: Clip; cueId: string; focused: boolean; onFocus: () => void; onUndo: () => void; idx: number; ring: boolean }) {
-  const q = cuesOf(p, clip).find((x) => x.id === cueId);
+  // Look it up across the project: a card dragged elsewhere on the timeline still shows as kept here.
+  const q = sfxOf(p).cues.find((x) => x.id === cueId);
   if (!q) return null;
   const at = resolveCuePosition(p, q);
+  const elsewhere = q.clipId !== clip.id;
   return (
     <div className={`sp-card kept ${focused ? "on" : ""}`} onClick={onFocus} data-testid="sp-kept" data-sound={q.soundName} data-slot={idx}>
       {ring ? <span className="sp-ring" aria-hidden data-testid="sp-ring" /> : null}
       <div className="sp-card-head">
+        {q.soundId ? <SoundGrip name={q.soundName ?? "Sound"} payload={() => ({ kind: "sfx-sound", soundId: q.soundId!, fromCueId: q.id })} /> : null}
         <span className="sp-tick" aria-hidden>
           ✓
         </span>
@@ -577,7 +613,7 @@ function KeptCard({ p, clip, cueId, focused, onFocus, onUndo, idx, ring }: { p: 
       </div>
       <div className="row sp-meta">
         <span className="chip">{q.category ? CATEGORY_NAME[q.category] : "Sound"}</span>
-        <span className="mono faint">{at ? `at ${intoClip(p, clip, f2ms(q.srcF, p.media.find((m) => m.key === q.mediaKey)!.fps))}` : "cut out"}</span>
+        <span className="mono faint" data-testid="sp-kept-at">{!at ? "cut out" : elsewhere ? `on the timeline at ${clock((at.seqF / (p.seq.fps[0] / p.seq.fps[1])) * 1000)}` : `at ${intoClip(p, clip, f2ms(q.srcF, p.media.find((m) => m.key === q.mediaKey)!.fps))}`}</span>
       </div>
       <div className="row sp-tune">
         <button className="btn small ghost" onClick={() => nudgeCue(q.id, -1)} title="Earlier by a frame (,)" aria-label="Earlier">

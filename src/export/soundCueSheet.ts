@@ -26,7 +26,19 @@ export interface CueSheetOpts {
 
 export const CUE_SHEET_COLUMNS = ["Source filename", "Start–end timestamp", "Verified context", "Recommendation", "Category", "Timing & duration", "Asset / licence", "Approval status", "Sequence timecode", "Sound file"] as const;
 
-export type CueRow = Record<(typeof CUE_SHEET_COLUMNS)[number], string>;
+export type CueRow = Record<(typeof CUE_SHEET_COLUMNS)[number], string> & { "Placed by"?: string };
+
+/** 2.6 Drag Anywhere: who put each sound where it is. A column only when at least one sound was dragged or moved. */
+const PLACED_NAME = { suggested: "Suggested", swipe: "Swipe", drag: "Dragged", library: "Library" } as const;
+const placedBy = (q: SfxCue) => {
+  const base = q.placedBy ? PLACED_NAME[q.placedBy] : q.source === "manual" ? "Library" : "Suggested";
+  // A suggested sound Hayden dragged somewhere else is his placement now.
+  return q.moved && base === "Suggested" ? "Dragged" : q.moved && base !== "Dragged" ? `${base} · moved` : base;
+};
+/** Whether the cue sheet gets a "Placed by" column (never for projects from before 2.6, nor for sounds kept where suggested). */
+export const showPlacedBy = (p: Project) => (p.sfx?.cues ?? []).some((q) => q.status === "approved" && (q.moved || q.placedBy === "drag" || q.placedBy === "library" || q.placedBy === "swipe"));
+/** The columns for this project (2.5.27's columns, plus "Placed by" once a sound was dragged or moved). */
+export const cueColumns = (p: Project): readonly string[] => (showPlacedBy(p) ? [...CUE_SHEET_COLUMNS, "Placed by"] : CUE_SHEET_COLUMNS);
 
 const dbText = (db: number) => `${db > 0 ? "+" : db < 0 ? "-" : ""}${Math.abs(db)} dB`;
 
@@ -72,6 +84,7 @@ export function cueRows(p: Project, o: CueSheetOpts = {}): CueRow[] {
           "Approval status": status(p, q),
           "Sequence timecode": timecode(at.seqF, p.seq.fps),
           "Sound file": q.soundPath ?? "",
+          "Placed by": placedBy(q),
         },
       });
       continue;
@@ -93,6 +106,7 @@ export function cueRows(p: Project, o: CueSheetOpts = {}): CueRow[] {
         "Approval status": status(p, q),
         "Sequence timecode": timecode(at.seqF, p.seq.fps),
         "Sound file": q.soundPath ?? "",
+        "Placed by": placedBy(q),
       },
     });
   }
@@ -131,7 +145,8 @@ export function introRows(p: Project, v: IntroVersion, includeRejected = false):
 
 export function cueSheetCsv(p: Project, o: CueSheetOpts = {}): string {
   const rows = cueRows(p, o);
-  return "﻿" + [CUE_SHEET_COLUMNS.map(cell).join(","), ...rows.map((r) => CUE_SHEET_COLUMNS.map((c) => cell(r[c])).join(","))].join("\r\n") + "\r\n";
+  const cols = cueColumns(p) as (keyof CueRow)[];
+  return "﻿" + [cols.map(cell).join(","), ...rows.map((r) => cols.map((c) => cell(r[c] ?? "")).join(","))].join("\r\n") + "\r\n";
 }
 
 /** Only the pipe needs escaping in a table cell (Windows paths keep their single backslashes). */
@@ -140,14 +155,15 @@ const mdCell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s*[\r\n]+\s*/g, 
 export function cueSheetMd(p: Project, o: CueSheetOpts = {}): string {
   const rows = cueRows(p, o);
   const approved = rows.filter((r) => r["Approval status"].startsWith("Approved")).length;
+  const cols = cueColumns(p) as (keyof CueRow)[];
   const lines = [
     `# Sound cue sheet: ${mdCell(p.name || "Eclipse Slash rough cut")}`,
     "",
     `${approved} approved sound${approved === 1 ? "" : "s"}${o.includeIdeas ? `, plus ${rows.length - approved} pending or rejected idea${rows.length - approved === 1 ? "" : "s"}` : ""}. Made by SFX Board in Eclipse Slash. The sound files are listed where they are on this PC; nothing was copied.`,
     "",
-    `| ${CUE_SHEET_COLUMNS.join(" | ")} |`,
-    `| ${CUE_SHEET_COLUMNS.map(() => "---").join(" | ")} |`,
-    ...rows.map((r) => `| ${CUE_SHEET_COLUMNS.map((c) => mdCell(r[c])).join(" | ")} |`),
+    `| ${cols.join(" | ")} |`,
+    `| ${cols.map(() => "---").join(" | ")} |`,
+    ...rows.map((r) => `| ${cols.map((c) => mdCell(r[c] ?? "")).join(" | ")} |`),
     "",
   ];
   return lines.join("\n");

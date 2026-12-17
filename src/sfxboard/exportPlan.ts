@@ -72,7 +72,7 @@ export function sfxPlan(p: Project, o: SfxExportOpts = {}): SfxPlan {
   const wantTrack = o.markers !== false && (o.track ?? p.sfx.exportTrack);
   const offline: SfxCue[] = [];
   const marks: SfxMark[] = placed.map(({ cue, at }) => {
-    const len = Math.max(1, fr(cue.durMs - cue.soundStartMs));
+    const len = Math.max(1, fr((cue.soundEndMs ?? cue.durMs) - cue.soundStartMs));
     const startF = Math.max(0, at.seqF - fr(cue.leadMs ?? 0));
     const reachable = !!cue.soundPath && !!cue.soundHash && !o.offline?.has(cue.soundHash);
     if (wantTrack && !reachable) offline.push(cue);
@@ -98,7 +98,7 @@ export function sfxPlan(p: Project, o: SfxExportOpts = {}): SfxPlan {
       const m = byId.get(id)!;
       const key = `sfx-${m.cue.soundHash}`;
       if (!files.has(key)) files.set(key, { key, contentId: m.cue.soundHash!, path: m.cue.soundPath!, name: fileName(m.cue.soundPath!), durationMs: m.cue.durMs, channels: 2, codec: "", addedAt: 0 });
-      clips.push({ id: `sfx-${m.cue.id}`, trackId: lane.id, mediaId: key, srcInMs: m.cue.soundStartMs, srcOutMs: m.cue.durMs, seqStartFrames: m.startF, gainDb: m.cue.gainDb, fadeInMs: 0, fadeOutMs: 0 });
+      clips.push({ id: `sfx-${m.cue.id}`, trackId: lane.id, mediaId: key, srcInMs: m.cue.soundStartMs, srcOutMs: m.cue.soundEndMs ?? m.cue.durMs, seqStartFrames: m.startF, gainDb: m.cue.gainDb, fadeInMs: 0, fadeOutMs: 0 });
     }
   }
   return { marks, orphans, offline, noLicence, tracks, files: [...files.values()], clips };

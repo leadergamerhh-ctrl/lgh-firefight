@@ -17,7 +17,7 @@ import { backend } from "../../backend";
 import { sheetFile } from "../thumbs";
 import { FX_MS, type Fx } from "../fx";
 import { cueMarks } from "../../sfxboard/queue";
-import { drawSfxLane, type SfxDraw } from "./sfxLane";
+import { drawDropLine, drawPin, drawSfxLane, type SfxDraw } from "./sfxLane";
 import { firstVisible, frameOf, rows, rulerStep, xOf, type Geo, type Lane, type Rows } from "./geometry";
 
 export interface DrawState {
@@ -46,6 +46,10 @@ export interface DrawState {
   aDrag?: { id: string; kind: "move" | "in" | "out"; df: number; toTrack: string | null } | null;
   /** 2.6 the SFX lane's blocks and state (absent when the lane isn't shown). */
   sfx?: SfxDraw | null;
+  /** 2.6 the drop line and the clip under it while a sound is dragged (drawn even with the SFX lane hidden). */
+  sfxDrop?: Pick<SfxDraw, "line" | "hiClip"> | null;
+  /** 2.6: the spot pin (Picks for this spot), with its time label. */
+  sfxPin?: { f: number; label: string } | null;
 }
 
 /** Opacity for the clip being drawn (dimmed when the filter doesn't match it). */
@@ -240,6 +244,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   drawFree(ctx, g, st, R);
   drawCueMarks(ctx, g, st, R.v1, f0, f1);
   if (R.sfx && st.sfx) drawSfxLane(ctx, g, R, st.sfx, f0, f1, hp);
+  if (st.sfxDrop) drawDropLine(ctx, g, R, st.sfxDrop);
+  if (st.sfxPin) drawPin(ctx, g, R, st.sfxPin.f, st.sfxPin.label);
 
   // Drop indicator while moving
   if (st.drag?.kind === "move") {

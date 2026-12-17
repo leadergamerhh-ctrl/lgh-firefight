@@ -662,6 +662,20 @@ Each entry gives what changed and why.
       (4) `Alt` on a press over an SFX block = duplicate (as the prompt says), and holding `Ctrl` while dragging turns
       snapping off for that drag (Alt is already taken on the timeline by the razor); (5) playback uses the existing
       `HTMLAudioElement` pool, not an AudioBufferSourceNode cache.
+    - **M1 · SFX lane + anchoring.** Blocks under V1 from one shared mapping (`resolveCuePosition`), used by the lane,
+      playback and every exporter. Old projects load with every sound anchored to its footage; nothing moves.
+    - **M2 · Drag and move.** Grips on cards and library rows, ghost + drop line + snap, move/copy/trim/level/nudge,
+      the one-line comedy-on-protected question, free sounds following ripple edits. Change from M0's note (4): it is
+      **Shift** (not Ctrl) that turns snapping off while dragging, because Ctrl at the press of a head trim keeps the
+      start in place. The hand counts kept sounds project-wide so a card moved elsewhere still reads "Kept".
+    - **M3 · Picks for any spot + export.** Ctrl+G / right-click "Pick sounds for this spot" / the ♪ pin dragged from
+      the panel: a gold pin and three cards for that moment (`spotMode.ts`). "Suggest for this spot" and "Swap
+      sound…" on a block swap in place (same id, anchor, hit; gain kept if Hayden changed it). Library picks for a
+      spot ask first for comedy on a protected clip, like a drop. Pins live in UI state only. Decisions: the
+      "Suggest for this spot" offer after a drop/move is a toast button (4.5 s) instead of a chip on the block; a
+      moved suggested sound reads "Dragged" in the cue sheet's "Placed by" column; the tail trim (`soundEndMs`) now
+      exports (the clip's out point and length), which changes nothing when there is no tail trim. Playback starts
+      each sound from the cue's lead (hit minus file start), so a head trim plays from the trimmed point.
 
 46. **2.6 Premiere Separate Tracks** (`docs/PREMIERE_SEPARATE_TRACKS_PROGRESS.md`): every audio track, and the sound
     effects, on their own tracks in Premiere.

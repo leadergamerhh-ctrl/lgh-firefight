@@ -31,7 +31,8 @@ export function knownFamilies(p: Project, clip: Clip, sounds: readonly Pick<Soun
 
 /** The hand to show for this clip right now (dealt fresh when there's none yet, or the moment changed). */
 export function handFor(p: Project, clip: Clip, picks: ClipPicks, size: number, sounds: readonly Pick<Sound, "hash" | "family">[]): PicksHand {
-  const kept = new Set(cuesOf(p, clip).flatMap((q) => (q.status === "approved" ? [q.id] : [])));
+  // Every kept sound in the project: a card dragged to another spot on the timeline still shows "Kept" here.
+  const kept = new Set(sfxOf(p).cues.flatMap((q) => (q.status === "approved" ? [q.id] : [])));
   return resolveHand(sfxOf(p).picks?.[clip.id]?.hand, picks.pool, size, picks.cueIdx, kept, knownFamilies(p, clip, sounds));
 }
 

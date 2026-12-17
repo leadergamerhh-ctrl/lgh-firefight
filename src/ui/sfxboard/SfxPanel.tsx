@@ -23,7 +23,10 @@ import { runtimeMs } from "../../edit/ops";
 import type { CueCandidate } from "../../sfxboard/engine/cues";
 import { previewSound, stopPreview, usePreview } from "../../sfxboard/preview";
 import { Wave } from "./LibrarySettings";
-import { SwipePicks } from "./swipepicks/SwipePicks";
+import { SoundGrip, SwipePicks } from "./swipepicks/SwipePicks";
+import { SpotPicks } from "./swipepicks/SpotPicks";
+import { openSpot, useSpot } from "../../sfxboard/swipepicks/spotCommands";
+import { startDrag } from "../dnd";
 import { setPickPrefs, usePickFor, usePickPrefs } from "../../sfxboard/swipepicks/commands";
 import { createPortal } from "react-dom";
 
@@ -195,7 +198,8 @@ export function Replace({ p, clip, onDone, atMs, only }: { p: Project; clip: Cli
       </div>
       <ul className="sfx-replace-list">
         {list.map((s) => (
-          <li key={s.id}>
+          <li key={s.id} data-testid="sfx-replace-row" data-sound={s.name}>
+            <SoundGrip name={s.name} payload={() => ({ kind: "sfx-sound", soundId: s.id, library: true })} />
             <button className="btn icon small" onClick={() => previewSound(s.id, { startMs: s.headMs })} aria-label={`Play ${s.name}`}>
               ▶
             </button>
@@ -425,6 +429,7 @@ export function SfxPanel() {
   const manualFor = useManualCue((s) => s.at?.clipId);
   const pickFor = usePickFor((s) => s.clipId);
   const view = usePickPrefs().view;
+  const spot = useSpot((s) => s.spot);
   useEffect(() => {
     void startSfx();
   }, []);
@@ -450,6 +455,20 @@ export function SfxPanel() {
             <button className={`btn small ghost ${view === "list" ? "on" : ""}`} aria-pressed={view === "list"} onClick={() => void setPickPrefs({ view: "list" })} data-testid="sp-view-list" title="Cards: List">
               List
             </button>
+          </span>
+        ) : null}
+        {backend.sfx ? (
+          <span
+            className="btn small ghost sp-pin-grip"
+            role="button"
+            tabIndex={0}
+            aria-label="Drag the pin onto the timeline to pick sounds for that exact spot (or press Ctrl+G at the playhead)"
+            title="Drag onto the timeline: cards for that exact spot (Ctrl+G = at the playhead)"
+            onPointerDown={(e) => startDrag(e, () => ({ kind: "sfx-pin" }), "♪ Pick sounds here", (t) => t.dataset.drop === "timeline")}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openSpot(usePlay.getState().frame, "pin"))}
+            data-testid="sfx-pin-grip"
+          >
+            ♪ Pin
           </span>
         ) : null}
         <span className="faint" data-testid="sfx-count">
@@ -480,6 +499,8 @@ export function SfxPanel() {
               Sound folders…
             </button>
           </div>
+        ) : spot ? (
+          <SpotPicks p={p} />
         ) : !clip ? (
           <div>
             <p className="dim">Select a clip tagged {p.tags.find((t) => t.id === s.funnyTag)?.name ?? "Funny"} to see sound ideas.</p>

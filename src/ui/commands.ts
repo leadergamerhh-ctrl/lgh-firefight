@@ -21,6 +21,9 @@ import { useCallout } from "../state/callout";
 import { sfx } from "./sfx";
 import { usePickFor } from "../sfxboard/swipepicks/commands";
 import { removeBlock, selectedBlock, useLane } from "../sfxboard/drag/laneActions";
+import { nudgeBlock } from "../sfxboard/drag/dropActions";
+import { openSpot } from "../sfxboard/swipepicks/spotCommands";
+import { backend } from "../backend";
 import { previewApi, setWorkspace, useCinematic } from "../cinematic/store";
 import { buildIntro, lockSelected, shuffleAll, shuffleSelected } from "../cinematic/commands";
 
@@ -395,9 +398,22 @@ export function run(a: Action) {
       return;
     }
     case "insert":
-      return placeSource("insert");
-    case "overwrite":
-      return placeSource("overwrite");
+    case "overwrite": {
+      // A sound selected on the SFX lane: , and . nudge it a frame instead (the source monitor keeps its keys otherwise).
+      const blk = selectedBlock();
+      if (blk) return void nudgeBlock(blk.id, a === "insert" ? -1 : 1);
+      return placeSource(a);
+    }
+    case "sfxPin": {
+      if (!backend.sfx) return toast("SFX Board needs the desktop app.");
+      return openSpot(usePlay.getState().frame, "pin");
+    }
+    case "sfxEarlier10":
+    case "sfxLater10": {
+      const blk = selectedBlock();
+      if (!blk) return toast("Select a sound on the SFX lane first.");
+      return void nudgeBlock(blk.id, a === "sfxEarlier10" ? -10 : 10);
+    }
     case "selectAll":
       return set({ sel: ops.allClips(s.h.present).map((c) => c.id) });
     case "deselectAll":

@@ -98,3 +98,15 @@ way it should. Do this once with a real recording, and again if Premiere has a m
 
 **If it fails:** send Claude Code a screenshot of the Premiere timeline (with the track headers visible).
 
+## 2.6 Drag Anywhere: the 3-minute check
+
+1. In Eclipse Slash, keep one sound on a clip (SFX Board), then drag its block on the SFX lane to another clip, and
+   drop one library sound on a gap. Trim the end of one block a little (drag its right edge).
+2. Press Ctrl+G somewhere else and keep one card. Note the four times shown on the lane.
+3. Export → Premiere Pro (SFX track on) and import the XML.
+4. Each sound's marker sits at the time you noted, and on the SFX 1 track each sound starts where its block started
+   on the lane (within a frame). The trimmed one is shorter by the amount you trimmed.
+5. Open the `_sound_cues.md` next to the XML: it has a "Placed by" column (Dragged, Library, Swipe).
+
+**If it fails:** send Claude Code a screenshot of the Premiere timeline with the markers panel open.
+

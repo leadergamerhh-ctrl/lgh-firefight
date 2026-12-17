@@ -77,3 +77,12 @@ export function visibleBlocks(blocks: readonly LaneBlock[], f0: number, f1: numb
   for (let i = lo; i < blocks.length && blocks[i]!.startF <= f1; i++) if (blocks[i]!.endF >= f0) out.push(blocks[i]!);
   return out;
 }
+
+/**
+ * Where an approved sound plays: it starts where its block starts on the SFX lane (the hit, minus the lead the cue
+ * keeps), from its trimmed head, and a trimmed tail stops it early. The same arithmetic as the lane and the exports.
+ */
+export function playWindow(cue: Pick<SfxCue, "leadMs" | "soundStartMs" | "soundEndMs">, hitSeqMs: number, snd: { attackMs: number; headMs: number }): { seqStartMs: number; fileFromMs: number; stopAfterMs: number | null } {
+  const seqStartMs = cue.leadMs !== undefined ? hitSeqMs - cue.leadMs : hitSeqMs - Math.max(0, snd.attackMs - snd.headMs);
+  return { seqStartMs, fileFromMs: cue.soundStartMs, stopAfterMs: cue.soundEndMs !== undefined ? Math.max(0, cue.soundEndMs - cue.soundStartMs) : null };
+}

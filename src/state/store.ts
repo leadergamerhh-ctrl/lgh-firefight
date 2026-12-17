@@ -2,6 +2,7 @@
  * The app store: the project (with undo history), recordings and their processing state, jobs, analysis, dialogs,
  * toasts and preferences. Edits go through `edit(op, label)`, so every change is one undo step.
  */
+import { followRipple } from "../sfxboard/drag/ripple";
 import { create } from "zustand";
 import { NO_FILTER, type ClipFilter } from "../edit/filter";
 import { applyPreset } from "../analysis/presets";
@@ -187,7 +188,23 @@ export function edit(f: (p: Project) => Project, label: string): boolean {
   if (next === h.present) return false;
   // Sync lock: Hayden's own audio follows the recordings it was lined up with.
   next = syncLock(h.present, next);
+  // Sounds pinned to a timeline time ride ripple edits before them, like markers (2.6 Drag Anywhere, §4.3).
+  next = followRipple(h.present, next);
   set({ h: commit(h, next, label), dirty: true });
+  scheduleAutosave();
+  return true;
+}
+
+/**
+ * Folds a follow-up change into the last undo step (2.6: a dropped card is kept, then moved to where it was dropped;
+ * one Ctrl+Z takes both back). Only right after the `edit` it belongs to.
+ */
+export function amend(f: (p: Project) => Project, label?: string): boolean {
+  const h = get().h;
+  if (!h || !h.past.length) return false;
+  const next = f(h.present);
+  if (next === h.present) return false;
+  set({ h: { ...replace(h, next), label: label ?? h.label }, dirty: true });
   scheduleAutosave();
   return true;
 }

@@ -5,9 +5,24 @@
  * Drop targets are elements with `data-drop` ("timeline", "bin:<id>").
  */
 import { useEffect, useRef } from "react";
+import { create } from "zustand";
 import type { Clip } from "../edit/model";
 
-export type Payload = { kind: "clips"; clips: Clip[]; fromTimeline: boolean } | { kind: "bin"; id: string };
+/**
+ * 2.6 Drag Anywhere: a sound on its way to the timeline. From a Swipe Picks card (`card`: its clip and slot), a kept
+ * card or block (`fromCueId`: dropping moves that kept sound), or a library row (`library`).
+ */
+export interface SfxSoundPayload {
+  kind: "sfx-sound";
+  soundId: string;
+  fromCueId?: string | null;
+  card?: { clipId: string; slot: number } | null;
+  library?: boolean;
+}
+export type Payload = { kind: "clips"; clips: Clip[]; fromTimeline: boolean } | { kind: "bin"; id: string } | SfxSoundPayload | { kind: "sfx-pin" };
+
+/** The drag in progress and where the pointer is (the timeline draws the ghost block and the drop line from it). */
+export const useDragNow = create<{ payload: Payload | null; x: number; y: number; alt: boolean; shift: boolean }>(() => ({ payload: null, x: 0, y: 0, alt: false, shift: false }));
 export interface DropDetail {
   payload: Payload;
   clientX: number;
@@ -60,10 +75,12 @@ export function startDrag(e: React.PointerEvent, payload: () => Payload | null, 
       document.body.classList.add("dragging");
     }
     ghost.style.transform = `translate(${ev.clientX + 12}px, ${ev.clientY + 10}px)`;
+    useDragNow.setState({ payload: p, x: ev.clientX, y: ev.clientY, alt: ev.altKey, shift: ev.shiftKey });
     hover(ev.clientX, ev.clientY, accept);
   };
   const up = (ev: PointerEvent) => {
     if (ghost && p) {
+      useDragNow.setState({ alt: ev.altKey, shift: ev.shiftKey });
       drop(p, ev.clientX, ev.clientY, accept);
       // Swallow the click that follows a drag.
       window.addEventListener("click", stop, true);
@@ -81,6 +98,7 @@ export function startDrag(e: React.PointerEvent, payload: () => Payload | null, 
   };
   function cleanup() {
     hover(null);
+    if (useDragNow.getState().payload) useDragNow.setState({ payload: null });
     ghost?.remove();
     ghost = null;
     document.body.classList.remove("dragging");

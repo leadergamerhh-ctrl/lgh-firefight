@@ -15,7 +15,7 @@ export type Action =
   | "tag9" | "tag10" | "tag11" | "tag12" | "tag13" | "tag14" | "tag15" | "tag16" | "tag17" | "tag18"
   | "ws1" | "ws2" | "ws3" | "ws4" | "ws5" | "ws6" | "ws7" | "ws8" | "ws9" | "exportPreset"
   | "spCard1" | "spCard2" | "spCard3" | "spNextCard" | "spPrevCard" | "spRight" | "spLeft" | "spUp" | "spDown"
-  | "spReroll" | "spDone" | "spReplay" | "spAlone" | "spEarlier" | "spLater" | "spEarlier10" | "spLater10" | "spLeave";
+  | "spReroll" | "spDone" | "spReplay" | "spAlone" | "spEarlier" | "spLater" | "spEarlier10" | "spLater10" | "spLeave" | "spPlace" | "sfxEarlier10" | "sfxLater10" | "sfxPin";
 
 export interface ActionInfo {
   name: string;
@@ -61,8 +61,8 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   moveRight: { name: "Move clip right", group: "Editing", keys: ["Alt+ArrowRight"] },
   nudgeLeft: { name: "Nudge clip one frame left", group: "Editing", keys: ["Alt+,"] },
   nudgeRight: { name: "Nudge clip one frame right", group: "Editing", keys: ["Alt+."] },
-  insert: { name: "Insert source clip at playhead", group: "Editing", keys: [","] },
-  overwrite: { name: "Overwrite source clip at playhead", group: "Editing", keys: ["."] },
+  insert: { name: "Insert source clip at playhead (with a sound selected on the SFX lane: one frame earlier)", group: "Editing", keys: [","] },
+  overwrite: { name: "Overwrite source clip at playhead (with a sound selected on the SFX lane: one frame later)", group: "Editing", keys: ["."] },
   selectAll: { name: "Select all", group: "Timeline", keys: ["Ctrl+A"] },
   deselectAll: { name: "Deselect all", group: "Timeline", keys: ["Ctrl+Shift+A"] },
   zoomIn: { name: "Zoom in", group: "Timeline", keys: ["="] },
@@ -154,6 +154,10 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   spEarlier10: { name: "Kept sound 10 frames earlier", group: "SFX Board · Swipe Picks", keys: ["<"], scope: "swipepicks" },
   spLater10: { name: "Kept sound 10 frames later", group: "SFX Board · Swipe Picks", keys: [">"], scope: "swipepicks" },
   spLeave: { name: "Leave the cards (everything stays as it is)", group: "SFX Board · Swipe Picks", keys: ["Escape"], scope: "swipepicks" },
+  spPlace: { name: "Put the card's sound on the playhead", group: "SFX Board · Swipe Picks", keys: ["Shift+Enter"], scope: "swipepicks" },
+  sfxPin: { name: "Pick sounds for this spot (pin at the playhead)", group: "Timeline", keys: ["Ctrl+G"] },
+  sfxEarlier10: { name: "Selected sound on the SFX lane 10 frames earlier", group: "Timeline", keys: ["<"] },
+  sfxLater10: { name: "Selected sound on the SFX lane 10 frames later", group: "Timeline", keys: [">"] },
 };
 
 export type Keymap = Record<Action, string[]>;

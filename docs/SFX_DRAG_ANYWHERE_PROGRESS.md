@@ -44,8 +44,52 @@ Paste the Drag Anywhere prompt again to carry on. Resume from the first unticked
   - Full suite 13/13 (vitest 40 files / 506 tests, Playwright 69, browser 3, Rust, real-app smoke).
   - Still to do for §4.3 (goes in with M2): free sounds shift with ripple edits before them (draft rule written).
 - Paused after M1 on 17 Dec 2026 for the Premiere Separate Tracks fix (Hayden's newer prompt); resume at M2 after it.
-- [ ] M2 · Drag and move (§4.2)
-- [ ] M3 · Smart picks for any spot + export (§4.4 + §4.5) — **Stop point A**
+- [x] M2 · Drag and move (§4.2)
+  - **From anywhere to anywhere:** every Swipe Picks card (pending or kept) and every library row ("Add sound here…" /
+    Browse library) has a ⠿ grip. Drag it over the timeline: a ghost block (60 %, gold outline), a gold drop line from
+    the ruler down with the time and what it snaps to, and the V1 clip under it outlined. After a 300 ms rest it plays
+    quietly (−10 dB, 1.5 s; Settings option `dragPreview`). Drop = kept there, one undo step, toast with Undo.
+  - A pending card dropped = kept and moved in one undo step; the hand shows "Kept · on the timeline at 0:25.0".
+  - **Snapping** (S toggles, Shift while dragging ignores it, 8 px): playhead, clip starts/ends, words and word ends,
+    voice starts/stops, game hits, markers, other sounds' hits.
+  - **Blocks:** drag the middle to move (Alt = copy), the edges to trim (head keeps the hit put, Ctrl keeps the start
+    instead), the top line up/down for the level (3 px = 1 dB, −30…+12, 0.5 dB steps). Cursors and tooltips per zone.
+  - **Keyboard:** with a sound selected on the lane `,` `.` nudge a frame, `<` `>` ten frames (rebindable); otherwise
+    `,` `.` stay Insert / Overwrite. Shift+Enter in the cards puts the focused card on the playhead.
+  - **Guards:** a comedy sound dropped on a protected clip asks one line ("This clip is Cinematic. Add a comedy sound
+    anyway?" — Enter adds, Esc cancels) and logs the clip's override; nothing is added before the answer. Repetition
+    and density only warn in the toast. Missing file → "relink" toast; past the end → pulled back, and it says so.
+  - **Ripple (§4.3 rest):** free sounds now shift with ripple edits before them; lifts, edits after them and moving a
+    clip don't carry them (`src/sfxboard/drag/ripple.ts`, applied in `store.edit()`; property test 150 runs).
+  - Tests: `src/sfxboard/drag/m2.test.ts` (16), `tests/e2e/sfxdrag.spec.ts` (+3: card drag + Shift+Enter; library drag
+    + guard ask; move / Alt copy / nudges / trim / level, each undone).
+  - Decisions: Shift (not Alt) skips snapping, because Alt at the press means copy. Cards get a grip so a drag isn't
+    confused with the swipe gesture. The library drag source is the in-panel browser (the Settings library table sits
+    in a modal dialog over the timeline). The hand counts kept sounds project-wide so a card moved elsewhere stays kept.
+- [x] M3 · Smart picks for any spot + export (§4.4 + §4.5) — **Stop point A**
+  - **Pins:** Ctrl+G at the playhead, right-click a clip → "Pick sounds for this spot", or drag the ♪ Pin grip from
+    the SFX Board header onto the timeline. A gold eclipse-ring pin with a stem and "Picks for 0:12.4" on the lane;
+    the panel shows three cards for that moment (clip, words, voice and game around the pin). Same keys and swipes as
+    the per-clip hand; Keep puts the attack on the pin; swipe left remembers the sound as turned down for that clip;
+    Re-roll and the Moment picker work. Esc or "Remove pin" clears it; nothing is added. Pins are UI state only:
+    never saved, never exported (unit test checks the saved project).
+  - **On a gap:** "No footage here, so nothing to match against", Big moment / Transition sounds, Moment settable.
+    Within 0.25 s of a cut: allowed, with "Near a cut: the sound may spill into the next clip."
+  - **Suggest for this spot / Swap sound…** (block menu, and a toast button for 4.5 s after a drop or move): three
+    cards for that block's spot, or the library list; keeping one swaps it in place — same id, anchor, hit point and
+    trims; Hayden's gain is kept if he changed it, otherwise the new sound's suggested level. One undo step.
+    Library picks for a spot ask first for comedy on a protected clip (logged override), like a drop.
+  - **Hearing:** playback starts each sound at its block (lead = hit − file start, head and tail trims, gain);
+    `playWindow` test: start within ±1 frame.
+  - **Export:** markers, SFX track clips (with `<in>`/`<out>` from head and tail trims, and gain), EDL comments,
+    markers CSV and cue sheet all read `resolveCuePosition`. The cue sheet gains "Placed by"
+    (Suggested/Swipe/Dragged/Library) only when a sound was dragged, moved, swiped or picked from the library.
+    Goldens: no sounds and kept-never-moved are unchanged (existing goldens pass byte for byte); new
+    `drag-track.xml`, `drag.edl`, `drag-markers.csv`, `drag_sound_cues.csv`, `drag_sound_cues.md`.
+  - Tests: `spotMode.test.ts` (8: "oh no" → fail sounds, "let's go" → hype, protected → no comedy, gap, near cut,
+    attack on pin + pins not saved, swap keeps gain/timing, skipped), `dragExport.test.ts` (3), e2e +3 (pin + keep
+    + undo and Esc; Suggest + Swap + ♪ pin drag; Swap sound… library + Browse/Close).
+  - Added to PREMIERE_IMPORT_CHECK.md: "2.6 Drag Anywhere: the 3-minute check".
 - [ ] M4 · Polish + final verification (2.6.0)
 
-Resume here: M2.
+Resume here: M4.

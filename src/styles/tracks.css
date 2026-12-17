@@ -388,3 +388,23 @@
   opacity: 0.5;
   text-decoration: line-through;
 }
+
+/* 2.6 Drag Anywhere: the one-line question for a comedy sound on a protected clip. */
+.tl-sfx-ask {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  background: var(--surface-raised, var(--panel));
+  border: 1px solid var(--gold);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  font-size: 13px;
+  max-width: 360px;
+}
+.tl-sfx-ask span {
+  min-width: 0;
+}

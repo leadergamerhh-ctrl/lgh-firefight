@@ -6,7 +6,7 @@ import { backend } from "../backend";
 import { useApp } from "../state/store";
 import { usePlay } from "../state/playhead";
 import { approvedPlaced } from "./engine/board";
-import { placeStartMs } from "./engine/suggest";
+import { playWindow } from "./drag/laneLayout";
 import { sfxPrefs, useSfx } from "./store";
 
 const pool: HTMLAudioElement[] = [];
@@ -44,17 +44,21 @@ export function startHearing() {
     for (const { cue, at } of approvedPlaced(p)) {
       const snd = cue.soundHash ? byHash.get(cue.soundHash) : undefined;
       if (!snd || snd.offline) continue;
-      const startF = (placeStartMs(at.seqMs, snd) / 1000) * fps;
+      const w = playWindow(cue, at.seqMs, snd);
+      const startF = (w.seqStartMs / 1000) * fps;
       if (startF > from && startF <= s.frame) {
         const a = voice();
-        a.src = backend.sfx!.soundUrl(snd.id);
+        const url = backend.sfx!.soundUrl(snd.id);
+        a.src = url;
         a.volume = Math.min(1, Math.pow(10, cue.gainDb / 20));
         try {
-          a.currentTime = cue.soundStartMs / 1000;
+          a.currentTime = w.fileFromMs / 1000;
         } catch {
           /* not loaded yet */
         }
         void a.play().catch(() => {});
+        // A trimmed end stops where the block ends.
+        if (w.stopAfterMs !== null) setTimeout(() => a.src === url && a.pause(), w.stopAfterMs);
       }
     }
   });

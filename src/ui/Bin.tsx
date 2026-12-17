@@ -269,6 +269,7 @@ function onBinDrop(binId: string, d: DropDetail) {
     edit((q) => ops.moveBin(q, (d.payload as { id: string }).id, binId), "Move bin");
     return;
   }
+  if (d.payload.kind !== "clips") return;
   const ids = d.payload.clips.map((c) => c.id);
   if (edit((q) => ops.addToBin(q, binId, ids), `Add to ${bin.name}`)) toast(`Filed ${ids.length} clip${ids.length === 1 ? "" : "s"} in ${bin.name}.`, "good", [{ label: "Undo", run: doUndo }], 4000);
 }
