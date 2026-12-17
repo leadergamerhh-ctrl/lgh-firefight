@@ -1,6 +1,7 @@
 /** Markers CSV: recording, start_tc, end_tc, label, intensity, tags, note — one row per clip on the timeline. */
 import { LABEL_DEFAULT } from "../core/types";
-import { fpsValue, type Project } from "../edit/model";
+import { fpsValue, timecode, type Project } from "../edit/model";
+import { isFree, srcFrameAt } from "../sfxboard/engine/board";
 import { events, srcTc } from "./common";
 import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
 import { CATEGORY_NAME } from "../sfxboard/types";
@@ -20,8 +21,18 @@ export function toCsv(p: Project, sfx?: SfxExportOpts): string {
   // SFX Board: one row per approved sound (label SFX, tags = category, note = sound · gain · file).
   for (const m of sfx?.markers === false ? [] : sfxPlan(p, { ...sfx, track: false }).marks) {
     const q = m.cue;
-    const len = Math.round(((q.durMs - q.soundStartMs) / 1000) * fpsValue(m.at.media.fps));
-    rows.push([m.at.media.name, srcTc(q.srcF, m.at.media), srcTc(q.srcF + len, m.at.media), "SFX", "", q.category ? CATEGORY_NAME[q.category] : "", `${q.soundName ?? "sound"} · ${q.gainDb > 0 ? "+" : ""}${q.gainDb} dB · ${q.soundPath ?? ""}`]);
+    const note = `${q.soundName ?? "sound"} · ${q.gainDb > 0 ? "+" : ""}${q.gainDb} dB · ${q.soundPath ?? ""}`;
+    const cat = q.category ? CATEGORY_NAME[q.category] : "";
+    const media = m.at.media;
+    if (!media) {
+      // A free sound on a gap (2.6): no recording under it, so its row is in timeline time.
+      rows.push(["Timeline", timecode(m.startF, p.seq.fps), timecode(m.endF, p.seq.fps), "SFX", "", cat, note]);
+      continue;
+    }
+    // On footage: the recording frame under it (for a free sound that is the footage it sits over now).
+    const at = isFree(q) ? (srcFrameAt(p, m.at.seqF)?.srcF ?? q.srcF) : q.srcF;
+    const len = Math.round((((q.soundEndMs ?? q.durMs) - q.soundStartMs) / 1000) * fpsValue(media.fps));
+    rows.push([media.name, srcTc(at, media), srcTc(at + len, media), "SFX", "", cat, note]);
   }
   return "﻿" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }

@@ -11,7 +11,7 @@ import { openDialog, useApp } from "../../state/store";
 import { usePlay } from "../../state/playhead";
 import * as engine from "../playback/engine";
 import { CATEGORY_NAME, FUNNY_CATEGORIES, REJECT_REASON, CATEGORIES, type Category, type RejectReason, type SfxCue, type Sound } from "../../sfxboard/types";
-import { anchor, approvedPlaced, cuesOf, isFunny, protectedTag, sfxOf, usesOf } from "../../sfxboard/engine/board";
+import { anchor, approvedPlaced, cuesOf, isFunny, protectedTag, resolveCuePosition, sfxOf, usesOf } from "../../sfxboard/engine/board";
 import { clock } from "../../sfxboard/engine/cues";
 import { denseNear, placeStartMs, autoGain, type Idea } from "../../sfxboard/engine/suggest";
 import { needsDecision } from "../../sfxboard/engine/ideas";
@@ -122,7 +122,7 @@ function IdeaCard({ p, clip, idea, focused, onFocus, idx }: { p: Project; clip: 
 
 export function Approved({ p, cue }: { p: Project; cue: SfxCue }) {
   const s = useSfx((x) => (cue.soundHash ? x.byHash.get(cue.soundHash) : undefined));
-  const at = anchor(p, cue.mediaKey, cue.srcF);
+  const at = resolveCuePosition(p, cue);
   return (
     <div className="sfx-approved" data-testid="sfx-approved">
       <div className="row">

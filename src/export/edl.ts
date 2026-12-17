@@ -10,6 +10,7 @@ export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut", s
   // SFX Board: a `* SFX:` comment at each approved sound's record time, under the clip it sits on. Events unchanged.
   const marks = sfx?.markers === false ? [] : sfxPlan(p, { ...sfx, track: false }).marks;
   const lines = [`TITLE: ${title.replace(/[^\x20-\x7e]/g, "").slice(0, 70)}`, "FCM: NON-DROP FRAME", ""];
+  const sfxLine = (m: (typeof marks)[number]) => `* SFX: ${timecode(m.at.seqF, p.seq.fps)} ${m.cue.soundName ?? "sound"} - ${m.cue.category ? CATEGORY_NAME[m.cue.category] : "Sound"} - ${m.cue.gainDb > 0 ? "+" : ""}${m.cue.gainDb} dB - ${m.cue.soundPath ?? ""}`;
   let n = 0;
   const reel = (k: string) => `AX`.padEnd(8) + k;
   void reel;
@@ -29,9 +30,13 @@ export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut", s
       lines.push(`* COMMENT: ${LABEL_DEFAULT[e.clip.label].name}${e.clip.reaction ? " REACTION" : ""}${e.clip.note ? ` - ${e.clip.note.replace(/\s+/g, " ")}` : ""}`);
       lines.push("");
     }
-    const here = marks.filter((m) => m.at.clip.id === e.clip.id);
-    for (const m of here) lines.push(`* SFX: ${timecode(m.at.seqF, p.seq.fps)} ${m.cue.soundName ?? "sound"} - ${m.cue.category ? CATEGORY_NAME[m.cue.category] : "Sound"} - ${m.cue.gainDb > 0 ? "+" : ""}${m.cue.gainDb} dB - ${m.cue.soundPath ?? ""}`);
+    const here = marks.filter((m) => m.at.clip?.id === e.clip.id);
+    for (const m of here) lines.push(sfxLine(m));
     if (here.length) lines.push("");
   }
+  // Free sounds on a gap (2.6): no clip to sit under, so they follow the last event.
+  const loose = marks.filter((m) => !m.at.clip);
+  for (const m of loose) lines.push(sfxLine(m));
+  if (loose.length) lines.push("");
   return lines.join("\r\n");
 }

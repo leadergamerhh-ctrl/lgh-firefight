@@ -12,7 +12,7 @@ import { useCustom } from "../../../settings/store";
 import { DIR_ARROW, DIRS, type Dir } from "../../../swipe/deck";
 import { exitTo, MAX_TILT } from "../../../swipe/gestures";
 import { CATEGORY_NAME, FUNNY_CATEGORIES, type Category, type SfxCue } from "../../../sfxboard/types";
-import { anchor, cuesOf, protectedTag, sfxOf, usesOf } from "../../../sfxboard/engine/board";
+import { anchor, cuesOf, protectedTag, resolveCuePosition, sfxOf, usesOf } from "../../../sfxboard/engine/board";
 import { clock } from "../../../sfxboard/engine/cues";
 import { denseNear } from "../../../sfxboard/engine/suggest";
 import { INTENT_NAME, INTENTS, PICK_ACT_NAME, type Intent, type PickAct } from "../../../sfxboard/engine/palette";
@@ -168,7 +168,7 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
     else if (q) {
       const snd = q.soundHash ? useSfx.getState().byHash.get(q.soundHash) : undefined;
       if (snd && alone) previewSound(snd.id, { startMs: q.soundStartMs, gainDb: q.gainDb });
-      const at = anchor(p, q.mediaKey, q.srcF);
+      const at = resolveCuePosition(p, q);
       if (snd && at && !alone) preview(at.seqMs, snd, q.gainDb, q.soundStartMs);
     }
   };
@@ -564,7 +564,7 @@ function SoundCard(props: {
 function KeptCard({ p, clip, cueId, focused, onFocus, onUndo, idx, ring }: { p: Project; clip: Clip; cueId: string; focused: boolean; onFocus: () => void; onUndo: () => void; idx: number; ring: boolean }) {
   const q = cuesOf(p, clip).find((x) => x.id === cueId);
   if (!q) return null;
-  const at = anchor(p, q.mediaKey, q.srcF);
+  const at = resolveCuePosition(p, q);
   return (
     <div className={`sp-card kept ${focused ? "on" : ""}`} onClick={onFocus} data-testid="sp-kept" data-sound={q.soundName} data-slot={idx}>
       {ring ? <span className="sp-ring" aria-hidden data-testid="sp-ring" /> : null}

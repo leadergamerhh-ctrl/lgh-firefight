@@ -17,6 +17,7 @@ import { backend } from "../../backend";
 import { sheetFile } from "../thumbs";
 import { FX_MS, type Fx } from "../fx";
 import { cueMarks } from "../../sfxboard/queue";
+import { drawSfxLane, type SfxDraw } from "./sfxLane";
 import { firstVisible, frameOf, rows, rulerStep, xOf, type Geo, type Lane, type Rows } from "./geometry";
 
 export interface DrawState {
@@ -43,6 +44,8 @@ export interface DrawState {
   aSel?: Set<string>;
   /** An audio clip being moved/trimmed: live offset in sequence frames. */
   aDrag?: { id: string; kind: "move" | "in" | "out"; df: number; toTrack: string | null } | null;
+  /** 2.6 the SFX lane's blocks and state (absent when the lane isn't shown). */
+  sfx?: SfxDraw | null;
 }
 
 /** Opacity for the clip being drawn (dimmed when the filter doesn't match it). */
@@ -236,6 +239,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   flushTiny(ctx);
   drawFree(ctx, g, st, R);
   drawCueMarks(ctx, g, st, R.v1, f0, f1);
+  if (R.sfx && st.sfx) drawSfxLane(ctx, g, R, st.sfx, f0, f1, hp);
 
   // Drop indicator while moving
   if (st.drag?.kind === "move") {
@@ -768,6 +772,8 @@ function drawHeads(ctx: CanvasRenderingContext2D, g: Geo, R: Rows) {
     }
   };
   head(R.v1, g.v1, "V1", "PICTURE", C.violet);
+  // The SFX lane's label; its show/hide and collapse buttons are DOM (Timeline).
+  if (R.sfx) head(R.sfx.y, R.sfx.h, R.sfx.h >= 20 * s ? "SFX" : "", "", C.gold);
   // Audio track headers are DOM (name, M/S/lock/sync, volume, drag): see TrackHeaders.
 }
 

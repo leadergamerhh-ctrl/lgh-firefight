@@ -15,6 +15,8 @@ export interface Geo {
   fps: Fps;
   /** Vertical scroll of the audio tracks (V1 stays pinned at the top). */
   scrollY: number;
+  /** 2.6 SFX lane height under V1 (pinned like V1); 0 or absent = no lane, and every other row sits where it always did. */
+  sfx?: number;
 }
 
 export function geo(width: number, height: number, scale: number, zoom: number, scrollX: number, fps: Fps, scrollY = 0): Geo {
@@ -36,6 +38,8 @@ export interface Lane {
 
 export interface Rows {
   v1: number;
+  /** The SFX lane under V1 (null when it isn't shown). */
+  sfx: { y: number; h: number } | null;
   /** Top of the audio area. */
   a1: number;
   /** Bottom of the audio area (above the overview strip). */
@@ -50,11 +54,17 @@ export interface Rows {
   addY: number;
 }
 
+/** SFX lane rows: 22 px for the first, 16 more per extra row; a thin strip when collapsed. */
+export const sfxLanePx = (rowCount: number, collapsed: boolean, scale: number) => Math.round((collapsed ? 12 : 22 + 16 * Math.max(0, rowCount - 1)) * scale);
+/** Height of one SFX lane row and the gap above the first. */
+export const SFX_ROW = { first: 22, more: 16 };
+
 export const laneH = (t: TimelineTrack, scale: number) => Math.round((t.collapsed ? COLLAPSED_PX : TRACK_PX[t.height]) * scale);
 
 export function rows(g: Geo, tracks: readonly TimelineTrack[] = []): Rows {
   const v1 = g.ruler + 6;
-  const a1 = v1 + g.v1 + 6;
+  const sfx = g.sfx ? { y: v1 + g.v1 + 4, h: g.sfx } : null;
+  const a1 = sfx ? sfx.y + sfx.h + 6 : v1 + g.v1 + 6;
   const areaBottom = Math.max(a1 + 10, g.height - g.overview - 4);
   const lanes: Lane[] = [];
   let acc = 0;
@@ -66,7 +76,7 @@ export function rows(g: Geo, tracks: readonly TimelineTrack[] = []): Rows {
   const addRow = Math.round(24 * g.scale);
   const contentH = acc + addRow;
   const maxScrollY = Math.max(0, contentH - (areaBottom - a1));
-  return { v1, a1, areaBottom, lanes, contentH, maxScrollY, bottom: Math.min(areaBottom, a1 + acc - g.scrollY), addY: a1 + acc - g.scrollY };
+  return { v1, sfx, a1, areaBottom, lanes, contentH, maxScrollY, bottom: Math.min(areaBottom, a1 + acc - g.scrollY), addY: a1 + acc - g.scrollY };
 }
 
 /** The audio lane under y (only inside the visible audio area). */

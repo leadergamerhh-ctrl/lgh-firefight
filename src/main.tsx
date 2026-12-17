@@ -18,12 +18,13 @@ import { createRoot } from "react-dom/client";
 import { App } from "./ui/App";
 import { useApp } from "./state/store";
 import { usePlay } from "./state/playhead";
+import { useLane } from "./sfxboard/drag/laneActions";
 // Callout plugs its hooks into the store when loaded (transcribe after analysis, load finished words).
 import { useSfx } from "./sfxboard/store";
 import { useCallout } from "./state/callout";
 
 // Test hook for the browser UI tests (mock builds only; the desktop app never exposes its state).
-if (import.meta.env.VITE_MOCK) Object.assign(window, { __ffApp: useApp, __ffPlay: usePlay, __ffCallout: useCallout, __ffSfx: useSfx });
+if (import.meta.env.VITE_MOCK) Object.assign(window, { __ffApp: useApp, __ffPlay: usePlay, __ffCallout: useCallout, __ffSfx: useSfx, __ffLane: useLane });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

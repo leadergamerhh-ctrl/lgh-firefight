@@ -32,9 +32,20 @@ Paste the Drag Anywhere prompt again to carry on. Resume from the first unticked
 ## Milestones
 
 - [x] M0 · Recon + baseline
-- [ ] M1 · SFX lane + anchoring (§4.1 + §4.3)
+- [x] M1 · SFX lane + anchoring (§4.1 + §4.3)
+  - Model: optional `anchor` / `seqF` / `soundEndMs` / `placedBy` / `moved` on `SfxCue`, written only when Hayden moves or
+    pins a sound. Old files load and save back byte-for-byte (test). `resolveCuePosition()` is the one mapping the lane,
+    playback and every exporter share; free sounds keep their timeline frame through any edit (property test, 200 runs).
+  - Lane: under V1, only when a kept sound exists (and the toolbar's "SFX lane" is on); rows stack overlaps (max 3);
+    collapse to a strip. Blocks: waveform, name, gold hit tick, 🛡, hatched when the file is missing.
+  - Click selects (Delete removes the sound, not the clip), double-click plays from 1 s before the hit, right-click:
+    Preview · Play from here · Pin to footage / Pin to timeline time · Duplicate · Remove. Each one Ctrl+Z.
+  - Exports: CSV / EDL / cue sheet / XML read the new positions; a sound on a gap exports as a timeline row.
+  - Full suite 13/13 (vitest 40 files / 506 tests, Playwright 69, browser 3, Rust, real-app smoke).
+  - Still to do for §4.3 (goes in with M2): free sounds shift with ripple edits before them (draft rule written).
+- Paused after M1 on 17 Dec 2026 for the Premiere Separate Tracks fix (Hayden's newer prompt); resume at M2 after it.
 - [ ] M2 · Drag and move (§4.2)
 - [ ] M3 · Smart picks for any spot + export (§4.4 + §4.5) — **Stop point A**
 - [ ] M4 · Polish + final verification (2.6.0)
 
-Resume here: M1.
+Resume here: M2.

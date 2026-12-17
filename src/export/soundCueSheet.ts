@@ -5,7 +5,7 @@
  * footage was cut) are never listed. Sound files are named by their full path, where they are: nothing is copied.
  */
 import { fpsValue, f2ms, timecode, type Project } from "../edit/model";
-import { anchor } from "../sfxboard/engine/board";
+import { isFree, resolveCuePosition, srcFrameAt } from "../sfxboard/engine/board";
 import { clock } from "../sfxboard/engine/cues";
 import { CATEGORY_NAME, REJECT_REASON, type SfxCue } from "../sfxboard/types";
 import { cell } from "./csv";
@@ -47,19 +47,44 @@ export function cueRows(p: Project, o: CueSheetOpts = {}): CueRow[] {
   const all = [...cues, ...(o.includeIdeas ? (o.pending ?? []) : [])];
   const rows: { seqF: number; srcMs: number; id: string; row: CueRow }[] = [];
   for (const q of all) {
-    const at = anchor(p, q.mediaKey, q.srcF);
+    // Where it plays now (the same mapping the SFX lane and every exporter use; 2.6 sounds can sit at a timeline time).
+    const at = resolveCuePosition(p, q);
     if (!at) continue; // orphaned: its footage was cut
+    const free = isFree(q);
+    const srcAt = free ? srcFrameAt(p, at.seqF)?.srcF : q.srcF;
     const m = at.media;
-    const lenMs = Math.max(0, q.durMs - q.soundStartMs);
+    const lenMs = Math.max(0, (q.soundEndMs ?? q.durMs) - q.soundStartMs);
+    if (!m || !at.clip || srcAt === undefined) {
+      // A sound on a gap in the timeline: no recording under it, so its times are the sequence's.
+      const lenSeq = Math.round((lenMs / 1000) * fpsValue(p.seq.fps));
+      rows.push({
+        seqF: at.seqF,
+        srcMs: 0,
+        id: q.id,
+        row: {
+          "Source filename": "(timeline gap)",
+          "Start–end timestamp": `${timecode(at.seqF, p.seq.fps)}–${timecode(at.seqF + lenSeq, p.seq.fps)}`,
+          "Verified context": q.evidence,
+          Recommendation: `${q.soundName ?? "(no sound)"} at ${dbText(q.gainDb)}`,
+          Category: q.category ? CATEGORY_NAME[q.category] : "",
+          "Timing & duration": `on a gap in the timeline · ${(lenMs / 1000).toFixed(1)} s`,
+          "Asset / licence": q.licence || "no licence note",
+          "Approval status": status(p, q),
+          "Sequence timecode": timecode(at.seqF, p.seq.fps),
+          "Sound file": q.soundPath ?? "",
+        },
+      });
+      continue;
+    }
     const lenF = Math.round((lenMs / 1000) * fpsValue(m.fps));
-    const cueMs = f2ms(q.srcF, m.fps);
+    const cueMs = f2ms(srcAt, m.fps);
     rows.push({
       seqF: at.seqF,
       srcMs: cueMs,
       id: q.id,
       row: {
         "Source filename": m.name,
-        "Start–end timestamp": `${srcTc(q.srcF, m)}–${srcTc(q.srcF + lenF, m)}`,
+        "Start–end timestamp": `${srcTc(srcAt, m)}–${srcTc(srcAt + lenF, m)}`,
         "Verified context": q.evidence,
         Recommendation: `${q.soundName ?? "(no sound)"} at ${dbText(q.gainDb)}`,
         Category: q.category ? CATEGORY_NAME[q.category] : "",

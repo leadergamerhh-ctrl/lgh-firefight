@@ -8,7 +8,7 @@
  */
 import { fpsValue, type AudioClip, type AudioFile, type Project, type TimelineTrack } from "../edit/model";
 import { FREE_TRACK_COLOURS } from "../theme/palette";
-import { approvedPlaced, orphaned, type Anchor } from "./engine/board";
+import { approvedPlaced, orphaned, type CueSpot } from "./engine/board";
 import { CATEGORY_NAME, type SfxCue } from "./types";
 
 export interface SfxExportOpts {
@@ -22,7 +22,7 @@ export interface SfxExportOpts {
 
 export interface SfxMark {
   cue: SfxCue;
-  at: Anchor;
+  at: CueSpot;
   /** Sequence frames: where the sound starts (its hit lands on the cue) and where it ends. */
   startF: number;
   endF: number;

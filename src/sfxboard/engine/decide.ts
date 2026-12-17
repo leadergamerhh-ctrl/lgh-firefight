@@ -4,7 +4,7 @@
  */
 import { uid, type Clip, type Project } from "../../edit/model";
 import type { RejectReason, SfxCue, SfxProject } from "../types";
-import { anchor, cuesOf, isGuarded, sfxOf, srcF } from "./board";
+import { anchor, cuesOf, isFree, isGuarded, sfxOf, srcF } from "./board";
 import type { Idea } from "./suggest";
 import { CINEMATIC_CATS } from "./palette";
 
@@ -72,6 +72,12 @@ export function nudge(p: Project, cueId: string, frames: number): Project {
   const s = sfxOf(p);
   const cue = s.cues.find((q) => q.id === cueId);
   if (!cue) return p;
+  if (isFree(cue)) {
+    // A sound pinned to the timeline moves by sequence frames (never before 0).
+    const sf = Math.max(0, (cue.seqF ?? 0) + frames);
+    if (sf === cue.seqF) return p;
+    return withSfx(p, (x) => ({ ...x, cues: x.cues.map((q) => (q.id === cueId ? { ...q, seqF: sf } : q)) }));
+  }
   const at = anchor(p, cue.mediaKey, cue.srcF);
   if (!at) return p;
   const f = Math.max(at.clip.inF, Math.min(at.clip.outF - 1, cue.srcF + frames));

@@ -45,9 +45,65 @@ export function anchor(p: Project, mediaKey: string, srcF: number): Anchor | nul
   return null;
 }
 
+/** A sound pinned to a timeline time (2.6 Drag Anywhere) rather than to a recording frame. */
+export const isFree = (q: Pick<SfxCue, "anchor">) => q.anchor === "sequence";
+
+/** Where a sound sits on the sequence now: its frame, and the footage under it (none on a gap). */
+export interface CueSpot {
+  seqF: number;
+  seqMs: number;
+  clip: Clip | null;
+  media: Media | null;
+}
+
+const layouts = new WeakMap<Project["seq"], ReturnType<typeof layout>>();
+const layoutOf = (p: Project) => {
+  let L = layouts.get(p.seq);
+  if (!L) layouts.set(p.seq, (L = layout(p)));
+  return L;
+};
+
+/** The kept clip under a sequence frame (null on a gap or past the end). */
+export function footageAt(p: Project, seqF: number): Anchor | null {
+  for (const pl of layoutOf(p)) {
+    if (pl.start > seqF) break;
+    if (pl.end <= seqF || pl.item.kind !== "clip") continue;
+    const c = pl.item.clip;
+    const media = p.media.find((m) => m.key === c.mediaKey);
+    return media ? { clip: c, media, seqF, seqMs: f2ms(seqF, p.seq.fps) } : null;
+  }
+  return null;
+}
+
+/** The recording frame under a sequence frame (for anchoring a dropped sound to its footage). */
+export function srcFrameAt(p: Project, seqF: number): { clip: Clip; media: Media; srcF: number } | null {
+  for (const pl of layoutOf(p)) {
+    if (pl.start > seqF) break;
+    if (pl.end <= seqF || pl.item.kind !== "clip") continue;
+    const c = pl.item.clip;
+    const media = p.media.find((m) => m.key === c.mediaKey);
+    if (!media) return null;
+    const ratio = fpsValue(media.fps) / fpsValue(p.seq.fps);
+    return { clip: c, media, srcF: Math.max(c.inF, Math.min(c.outF - 1, c.inF + Math.round((seqF - pl.start) * ratio))) };
+  }
+  return null;
+}
+
+/**
+ * Where a decided sound plays now (the one mapping the SFX lane, playback and every exporter share). On footage: the
+ * first kept clip that covers its recording frame, or null when that footage was cut (Orphaned). Free: its timeline
+ * frame, which stays put through edits, as sequence markers do in this app.
+ */
+export function resolveCuePosition(p: Project, q: SfxCue): CueSpot | null {
+  if (!isFree(q)) return anchor(p, q.mediaKey, q.srcF);
+  const seqF = Math.max(0, q.seqF ?? 0);
+  const under = footageAt(p, seqF);
+  return { seqF, seqMs: f2ms(seqF, p.seq.fps), clip: under?.clip ?? null, media: under?.media ?? null };
+}
+
 /** Cues that belong to this clip now (their frame is inside it), plus its "clean" decision. */
 export function cuesOf(p: Project, c: Clip): SfxCue[] {
-  return sfxOf(p).cues.filter((q) => (q.mediaKey === c.mediaKey && q.srcF >= c.inF && q.srcF < c.outF) || (q.status === "clean" && q.clipId === c.id));
+  return sfxOf(p).cues.filter((q) => (isFree(q) ? q.status === "approved" && resolveCuePosition(p, q)?.clip?.id === c.id : (q.mediaKey === c.mediaKey && q.srcF >= c.inF && q.srcF < c.outF) || (q.status === "clean" && q.clipId === c.id)));
 }
 
 export type ClipState = "needs" | "approved" | "clean" | "guarded" | "rejected";
@@ -72,22 +128,30 @@ export function funnyClips(p: Project): Clip[] {
   return out;
 }
 
-/** Approved cues that still sit on a kept clip, with their sequence time; orphans are left out (never exported). */
+/**
+ * Approved cues that still sit somewhere on the sequence, with their sequence time; orphans are left out (never
+ * exported). A free sound on a gap has no clip under it (`at.clip` null).
+ */
 export interface Placed {
   cue: SfxCue;
-  at: Anchor;
+  at: CueSpot;
 }
+const placedOf = new WeakMap<Project, Placed[]>();
 export function approvedPlaced(p: Project): Placed[] {
-  const out: Placed[] = [];
+  let out = placedOf.get(p);
+  if (out) return out;
+  out = [];
   for (const cue of sfxOf(p).cues) {
     if (cue.status !== "approved") continue;
-    const at = anchor(p, cue.mediaKey, cue.srcF);
+    const at = resolveCuePosition(p, cue);
     if (at) out.push({ cue, at });
   }
-  return out.sort((a, b) => a.at.seqF - b.at.seqF || (a.cue.id < b.cue.id ? -1 : 1));
+  out.sort((a, b) => a.at.seqF - b.at.seqF || (a.cue.id < b.cue.id ? -1 : 1));
+  placedOf.set(p, out);
+  return out;
 }
 
-export const orphaned = (p: Project): SfxCue[] => sfxOf(p).cues.filter((q) => q.status === "approved" && !anchor(p, q.mediaKey, q.srcF));
+export const orphaned = (p: Project): SfxCue[] => sfxOf(p).cues.filter((q) => q.status === "approved" && !isFree(q) && !anchor(p, q.mediaKey, q.srcF));
 
 /** Approved sounds in use (for repeat, family and density rules). `except` leaves one cue out (when replacing it). */
 export function usesOf(p: Project, except?: string): Use[] {

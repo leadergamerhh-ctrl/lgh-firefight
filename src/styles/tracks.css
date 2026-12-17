@@ -304,3 +304,32 @@
 
 .tracks-head { display: flex; align-items: baseline; gap: 6px; }
 .tracks-head h3 { margin-right: 0; }
+
+/* 2.6 SFX lane: the collapse button in the lane's header (the label itself is drawn on the canvas). */
+.tl-sfx-fold {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  z-index: 3;
+}
+.tl-sfx-fold:hover {
+  color: var(--gold);
+  border-color: var(--hairline-strong);
+}
+.tl-sfx-fold:active {
+  background: var(--surface-active);
+}
+.tl-sfx-fold:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.tl-sfx-fold svg {
+  width: 12px;
+  height: 12px;
+}

@@ -146,6 +146,19 @@ export interface SfxCue {
   licence: string;
   createdAt: number;
   decidedAt: number | null;
+  /**
+   * 2.6 Drag Anywhere (all optional, written only when Hayden drags, moves or pins a sound, so older cues and
+   * files stay byte-identical). Where the sound lives: on the recording's frame (`mediaKey` + `srcF`, the default)
+   * or at a timeline time (`seqF`, sequence frames) — a "free" sound on a gap, or one Hayden pinned to the timeline.
+   */
+  anchor?: "source" | "sequence";
+  seqF?: number;
+  /** Where in the sound file playback stops (trimmed tail); absent = the end of the file. */
+  soundEndMs?: number;
+  /** How it got onto the timeline; absent = suggested by SFX Board (2.5 and earlier). */
+  placedBy?: "suggested" | "swipe" | "drag" | "library";
+  /** Hayden moved it away from where it was suggested. */
+  moved?: boolean;
 }
 
 /** Per-project SFX Board data (project format 5). */
@@ -214,6 +227,9 @@ export interface SfxPrefs {
   triggerWords: string[];
   /** 2.5 Swipe Picks settings, read through pickPrefsOf (missing = defaults). */
   picks?: unknown;
+  /** 2.6 the SFX lane under V1: shown (default on) and collapsed to a thin strip. */
+  lane?: boolean;
+  laneCollapsed?: boolean;
 }
 
 export const DEFAULT_PREFS: SfxPrefs = {

@@ -20,6 +20,7 @@ import { nextNeedingDecision } from "./sfxboard/SfxPanel";
 import { useCallout } from "../state/callout";
 import { sfx } from "./sfx";
 import { usePickFor } from "../sfxboard/swipepicks/commands";
+import { removeBlock, selectedBlock, useLane } from "../sfxboard/drag/laneActions";
 import { previewApi, setWorkspace, useCinematic } from "../cinematic/store";
 import { buildIntro, lockSelected, shuffleAll, shuffleSelected } from "../cinematic/commands";
 
@@ -370,8 +371,12 @@ export function run(a: Action) {
       }
       return;
     }
-    case "lift":
+    case "lift": {
+      // A selected SFX lane block: Delete takes that sound off (the clip stays).
+      const blk = selectedBlock();
+      if (blk) return removeBlock(blk.id);
       return removeClips(targets(), false);
+    }
     case "rippleDelete":
       if (s.inF !== null && s.outF !== null && s.outF > s.inF) return removeRange(s.inF, s.outF);
       return removeClips(targets(), true);
@@ -396,6 +401,7 @@ export function run(a: Action) {
     case "selectAll":
       return set({ sel: ops.allClips(s.h.present).map((c) => c.id) });
     case "deselectAll":
+      useLane.setState({ sel: null });
       return set({ sel: [] });
     case "zoomIn":
       return zoomBy(1.5);

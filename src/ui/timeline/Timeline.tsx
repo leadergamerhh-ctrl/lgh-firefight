@@ -19,7 +19,7 @@ import { cueMarks, type CueMark } from "../../sfxboard/queue";
 import { addSoundHere, openSfxFor } from "../../sfxboard/jump";
 import { pickPrefs } from "../../sfxboard/swipepicks/commands";
 import { backend } from "../../backend";
-import { frameOf, geo, laneAt, rows, snapFrame, xOf, type Geo } from "./geometry";
+import { frameOf, geo, laneAt, rows, sfxLanePx, snapFrame, xOf, type Geo } from "./geometry";
 import { TrackHeaders } from "./TrackHeaders";
 import { TrackBanner } from "./TrackBanner";
 import { setWaveListener } from "./waves";
@@ -27,7 +27,12 @@ import { clipEnd, clipFrames, clipsOn, deleteClips, moveClips, razorAudio, setCl
 import { NO_TRACKS } from "../../tracks/trackTable";
 import type { AudioClip } from "../../edit/model";
 import { saidIn } from "../../state/callout";
-import { Filter, Magnet, MousePointer2, Scissors, Swords } from "lucide-react";
+import { AudioLines, ChevronDown, ChevronRight, Filter, Magnet, MousePointer2, Scissors, Swords } from "lucide-react";
+import { laneBlocks, laneRowCount, type LaneBlock } from "../../sfxboard/drag/laneLayout";
+import { duplicateBlock, pinBlock, playFromBlock, previewBlock, removeBlock, selectBlock, useLane } from "../../sfxboard/drag/laneActions";
+import { isFree, resolveCuePosition, sfxOf } from "../../sfxboard/engine/board";
+import { setSfxPrefs, useSfx, useSfxPrefs } from "../../sfxboard/store";
+import { blockAt } from "./sfxLane";
 import { Ic } from "../Icon";
 
 type Drag =
@@ -38,7 +43,8 @@ type Drag =
   | { kind: "trim"; id: string; side: "in" | "out"; x0: number; delta: number; placed: Placed }
   | { kind: "aPress"; id: string; x0: number; y0: number }
   | { kind: "aMove"; id: string; x0: number; df: number; toTrack: string | null }
-  | { kind: "aTrim"; id: string; side: "in" | "out"; x0: number; df: number };
+  | { kind: "aTrim"; id: string; side: "in" | "out"; x0: number; df: number }
+  | { kind: "sPress"; id: string; x0: number };
 
 interface Menu {
   x: number;
@@ -55,6 +61,13 @@ interface AMenu {
 }
 
 const toBin = (t: HTMLElement) => !!t.dataset.drop?.startsWith("bin:");
+const NO_BLOCKS: LaneBlock[] = [];
+
+interface SMenu {
+  x: number;
+  y: number;
+  id: string;
+}
 
 
 /** Mock builds only: every draw's cost in ms, read by the performance test (tests/e2e/perf.spec.ts). */
@@ -71,6 +84,7 @@ export const Timeline = memo(function Timeline() {
   useCustom((s) => s.rev); // labels and colours changed: draw again
   const [menu, setMenu] = useState<Menu | null>(null);
   const [aMenu, setAMenu] = useState<AMenu | null>(null);
+  const [sMenu, setSMenu] = useState<SMenu | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; clip: Clip; ms: number } | null>(null);
   const h = useApp((s) => s.h);
   const zoom = useApp((s) => s.zoom);
@@ -83,8 +97,15 @@ export const Timeline = memo(function Timeline() {
   const fightReel = usePlay((s) => s.fightReel);
   const p = h?.present;
   const L = useMemo(() => (p ? layout(p) : []), [p]);
+  // 2.6 SFX lane: shown under V1 when the project has a kept sound (and Hayden hasn't hidden it).
+  const sp = useSfxPrefs();
+  const blocks = p && backend.sfx ? laneBlocks(p) : NO_BLOCKS;
+  const laneOn = sp.lane !== false;
+  const laneCollapsed = !!sp.laneCollapsed;
+  const laneShown = !!backend.sfx && laneOn && blocks.length > 0;
+  const sfxH = laneShown ? sfxLanePx(laneRowCount(blocks), laneCollapsed, scale) : 0;
   // Vertical scroll is clamped to the tracks' height (V1 stays pinned).
-  const g0: Geo | null = p ? geo(size.w, size.h, scale, zoom, scrollX, p.seq.fps, 0) : null;
+  const g0: Geo | null = p ? { ...geo(size.w, size.h, scale, zoom, scrollX, p.seq.fps, 0), sfx: sfxH } : null;
   const maxY = g0 ? rows(g0, tracks).maxScrollY : 0;
   const scrollY = Math.max(0, Math.min(maxY, scrollY0));
   const g: Geo | null = g0 ? { ...g0, scrollY } : null;
@@ -155,6 +176,7 @@ export const Timeline = memo(function Timeline() {
       keep: filterActive(s.filter) ? (c) => matches(c, s.filter, saidIn) : null,
       aSel: new Set(s.aSel),
       aDrag: d?.kind === "aMove" ? { id: d.id, kind: "move", df: d.df, toTrack: d.toTrack } : d?.kind === "aTrim" ? { id: d.id, kind: d.side, df: d.df, toTrack: null } : null,
+      sfx: laneShown ? { blocks, sel: useLane.getState().sel, collapsed: laneCollapsed, playing: useLane.getState().previewing, byHash: useSfx.getState().byHash } : null,
     };
     const t0 = performance.now();
     draw(ctx, g, ds);
@@ -204,11 +226,15 @@ export const Timeline = memo(function Timeline() {
       st.current.fx.push(f);
       kick();
     });
+    const lane = useLane.subscribe(kick);
+    const lib = useSfx.subscribe((n, o) => n.byHash !== o.byHash && kick());
     const S = st.current;
     return () => {
       a();
       b();
       c();
+      lane();
+      lib();
       cancelAnimationFrame(S.raf);
       S.raf = 0;
     };
@@ -272,6 +298,8 @@ export const Timeline = memo(function Timeline() {
     const edgePx = Math.min(7, (b - a) / 4);
     return { clip: c, edge: x - a < edgePx ? "in" : b - x < edgePx ? "out" : null, trackId: l.t.id };
   };
+  /** A kept sound's block on the SFX lane under the mouse. */
+  const hitBlock = (x: number, y: number): LaneBlock | null => (laneShown ? blockAt(g, R, { blocks, collapsed: laneCollapsed, sel: useLane.getState().sel }, x, y) : null);
   const scrollBy = (dy: number) => useApp.setState({ scrollY: Math.max(0, Math.min(maxY, useApp.getState().scrollY + dy)) });
   const seekTo = (f: number) => {
     void engine.seek(f).then(engine.grain);
@@ -289,6 +317,14 @@ export const Timeline = memo(function Timeline() {
       return;
     }
     if (x < g.head) return;
+    const blk = tool === "select" && !e.altKey ? hitBlock(x, y) : null;
+    if (blk) {
+      setSMenu(null);
+      selectBlock(blk.cue.id);
+      S.drag = { kind: "sPress", id: blk.cue.id, x0: x };
+      return;
+    }
+    if (useLane.getState().sel) useLane.setState({ sel: null });
     const fh = hitFree(x, y);
     const lane = laneAt(R, y);
     if (fh || (lane?.t.kind === "free" && (tool === "razor" || e.altKey))) {
@@ -352,6 +388,17 @@ export const Timeline = memo(function Timeline() {
     S.mouseX = x;
     const d = S.drag;
     if (!d) {
+      const blk = hitBlock(x, y);
+      if (blk) {
+        canvas.current!.style.cursor = "pointer";
+        canvas.current!.title = `${blk.cue.override ? "🛡 " : ""}${blk.cue.soundName ?? "Sound"}: click to select, double-click to play from here, right-click for more`;
+        setTip(null);
+        if (S.hover) {
+          S.hover = null;
+          kick();
+        }
+        return;
+      }
       const fh = hitFree(x, y);
       if (fh) {
         canvas.current!.style.cursor = tool === "razor" ? "crosshair" : fh.edge ? "ew-resize" : "grab";
@@ -410,7 +457,7 @@ export const Timeline = memo(function Timeline() {
       kick();
       return;
     }
-    if (d.kind === "aPress") return;
+    if (d.kind === "aPress" || d.kind === "sPress") return;
     if (d.kind === "scrub") seekTo(snap(frameOf(g, x)));
     else if (d.kind === "overview") centreOn(overviewFrame(g, x, total));
     else if (d.kind === "press" && Math.abs(x - d.x0) > 5) S.drag = { kind: "move", id: d.id, x0: d.x0, x, to: dropIndex(x) };
@@ -443,7 +490,7 @@ export const Timeline = memo(function Timeline() {
       kick();
       return;
     }
-    if (d.kind === "aPress") return kick();
+    if (d.kind === "aPress" || d.kind === "sPress") return kick();
     if (d.kind === "move" && dnd.dropTargetAt(e.clientX, e.clientY)?.dataset.drop?.startsWith("bin:")) {
       const ids = useApp.getState().sel.includes(d.id) ? useApp.getState().sel : [d.id];
       const cs = ids.map((id) => ops.findClip(p, id)).filter((c): c is Clip => !!c);
@@ -493,6 +540,14 @@ export const Timeline = memo(function Timeline() {
   const onContext = (e: React.MouseEvent) => {
     e.preventDefault();
     const { x, y } = pos(e);
+    const blk = hitBlock(x, y);
+    if (blk) {
+      setMenu(null);
+      setAMenu(null);
+      selectBlock(blk.cue.id);
+      return setSMenu({ x: e.clientX, y: e.clientY, id: blk.cue.id });
+    }
+    setSMenu(null);
     const fh = hitFree(x, y);
     if (fh) {
       setMenu(null);
@@ -507,6 +562,8 @@ export const Timeline = memo(function Timeline() {
 
   const onDouble = (e: React.MouseEvent) => {
     const { x, y } = pos(e);
+    const blk = hitBlock(x, y);
+    if (blk) return playFromBlock(blk.cue.id);
     const hit = hitClip(x, y);
     if (hit) {
       engine.stop();
@@ -536,6 +593,11 @@ export const Timeline = memo(function Timeline() {
         <button className={`btn small ${fightReel ? "on" : ""}`} onClick={() => run("fightReel")} title="Fight reel: play only fights (F)" aria-pressed={fightReel}>
           <Ic i={Swords} /> Fight reel
         </button>
+        {backend.sfx ? (
+          <button className={`btn small ${laneOn ? "on" : ""}`} onClick={() => setSfxPrefs({ lane: !laneOn })} title="SFX lane: your kept sounds as blocks under the picture" aria-pressed={laneOn} data-testid="sfx-lane-toggle">
+            <Ic i={AudioLines} /> SFX lane
+          </button>
+        ) : null}
         <button className={`btn small ${showFilter || filterOn ? "on" : ""}`} onClick={() => setShowFilter(!showFilter)} title="Filter: dim clips that don't match a label, tag or note" aria-pressed={showFilter} data-testid="timeline-filter-toggle">
           <Ic i={Filter} /> Filter{filterOn ? " ●" : ""}
         </button>
@@ -595,6 +657,12 @@ export const Timeline = memo(function Timeline() {
         {tip && !menu ? <ClipTip {...tip} /> : null}
         {menu ? <ClipMenu menu={menu} close={() => setMenu(null)} /> : null}
         {aMenu ? <AudioClipMenu menu={aMenu} close={() => setAMenu(null)} /> : null}
+        {sMenu ? <SfxBlockMenu menu={sMenu} close={() => setSMenu(null)} /> : null}
+        {R.sfx ? (
+          <button className="tl-sfx-fold" style={{ top: R.sfx.y + Math.max(0, (R.sfx.h - 16 * scale) / 2), left: g.head - 22 * scale, width: 18 * scale, height: Math.min(R.sfx.h, 16 * scale) }} onClick={() => setSfxPrefs({ laneCollapsed: !laneCollapsed })} title={laneCollapsed ? "Show the SFX lane full size" : "Collapse the SFX lane to a thin strip"} aria-label={laneCollapsed ? "Expand SFX lane" : "Collapse SFX lane"} aria-expanded={!laneCollapsed} data-testid="sfx-lane-fold">
+            <Ic i={laneCollapsed ? ChevronRight : ChevronDown} />
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -651,6 +719,64 @@ function AudioClipMenu({ menu, close }: { menu: AMenu; close: () => void }) {
         edit((q) => deleteClips(q, ids), ids.length === 1 ? "Delete audio clip" : `Delete ${ids.length} audio clips`);
         useApp.setState({ aSel: [] });
       }, "aclip-delete", true)}
+    </div>
+  );
+}
+
+/** Right-click on a kept sound's block on the SFX lane. */
+function SfxBlockMenu({ menu, close }: { menu: SMenu; close: () => void }) {
+  const p = project();
+  const q = sfxOf(p).cues.find((x) => x.id === menu.id && x.status === "approved");
+  const at = q ? resolveCuePosition(p, q) : null;
+  useEffect(() => {
+    const h = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest(".menu")) close();
+    };
+    const k = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("pointerdown", h);
+    window.addEventListener("keydown", k);
+    return () => {
+      window.removeEventListener("pointerdown", h);
+      window.removeEventListener("keydown", k);
+    };
+  }, [close]);
+  if (!q || !at) return null;
+  const item = (label: string, f: () => void, testId: string, key?: string, danger = false, disabled = false, title?: string) => (
+    <button
+      className={`menu-item ${danger ? "danger" : ""}`}
+      disabled={disabled}
+      title={title}
+      onClick={() => {
+        close();
+        f();
+      }}
+      data-testid={testId}
+    >
+      <span>{label}</span>
+      {key ? <kbd>{key}</kbd> : null}
+    </button>
+  );
+  const free = isFree(q);
+  const where = !at.clip ? "On a gap, pinned to the timeline" : free ? "Pinned to the timeline time" : "Pinned to the footage";
+  return (
+    <div className="menu" style={{ left: Math.min(window.innerWidth - 270, menu.x), top: Math.min(window.innerHeight - 300, menu.y) }} role="menu" data-testid="sfx-block-menu">
+      <div className="menu-label faint">
+        {q.override ? "🛡 " : ""}
+        {q.soundName ?? "Sound"} · {q.gainDb > 0 ? "+" : ""}
+        {q.gainDb.toFixed(1)} dB
+      </div>
+      <div className="menu-label faint" data-testid="sfx-block-where">
+        {where}
+      </div>
+      {item("Preview the sound", () => previewBlock(q.id), "sblk-preview")}
+      {item("Play from here", () => playFromBlock(q.id), "sblk-play", "Double-click")}
+      <div className="menu-sep" />
+      {free
+        ? item("Pin to footage", () => pinBlock(q.id, "footage"), "sblk-pin-footage", undefined, false, !at.clip, at.clip ? "It moves with this moment when you edit." : "No footage under this sound to pin it to.")
+        : item("Pin to timeline time", () => pinBlock(q.id, "timeline"), "sblk-pin-timeline", undefined, false, false, "It stays at this time when you edit the clips under it.")}
+      {item("Duplicate", () => duplicateBlock(q.id), "sblk-duplicate")}
+      <div className="menu-sep" />
+      {item("Remove the sound", () => removeBlock(q.id), "sblk-remove", "Del", true)}
     </div>
   );
 }

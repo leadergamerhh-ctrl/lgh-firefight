@@ -4,7 +4,7 @@
  * version: the app's store changes far more often than the project does.
  */
 import { layout, type Clip, type Project } from "../edit/model";
-import { anchor, approvedPlaced, clipState, cuesOf, funnyClips, sfxOf, type ClipState } from "./engine/board";
+import { resolveCuePosition, approvedPlaced, clipState, cuesOf, funnyClips, sfxOf, type ClipState } from "./engine/board";
 import { needsDecision } from "./engine/ideas";
 import { FUNNY_CATEGORIES } from "./types";
 
@@ -79,8 +79,9 @@ export function cueMarks(p: Project): CueMark[] {
         continue;
       }
       if (q.status !== "approved" && q.status !== "pending") continue;
-      const a = anchor(p, q.mediaKey, q.srcF);
-      if (!a) continue;
+      const a = resolveCuePosition(p, q);
+      // A free sound on a gap has no clip to mark: its block on the SFX lane shows it.
+      if (!a?.clip) continue;
       const label = [q.soundName ?? "Sound", q.category ?? "", `${q.gainDb > 0 ? "+" : ""}${q.gainDb} dB`].filter(Boolean).join(" · ");
       r.push({ clipId: a.clip.id, frame: a.seqF, kind: q.status, cueId: q.id, label: q.status === "pending" ? `${label} (pending)` : label });
     }
