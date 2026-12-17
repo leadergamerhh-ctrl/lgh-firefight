@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from "../analysis/presets";
 import { legacyTable } from "../tracks/trackTable";
 import { DEFAULT_TAGS, uid, type Media, type Project, type TagDef } from "./model";
 import { TAG_DEFAULTS } from "../theme/palette";
+import { stripHands } from "../sfxboard/swipepicks/strip";
 
 export const FORMAT = "lgh-firefight-project";
 export const VERSION = 5;
@@ -77,7 +78,9 @@ export function resolveRelative(projectPath: string, rel: string): string {
   return parts.join(sep);
 }
 
-export function serialise(p: Project, projectPath: string | null): string {
+export function serialise(p0: Project, projectPath: string | null): string {
+  // The Swipe Picks hand is screen state (kept in the project only for undo); the file holds decisions.
+  const p = stripHands(p0);
   const media = p.media.map((m) => ({ ...m, relPath: projectPath ? relativePath(projectPath, m.path) : (m.relPath ?? null) }));
   const audioFiles = (p.audioFiles ?? []).map((f) => ({ ...f, relPath: projectPath ? relativePath(projectPath, f.path) : (f.relPath ?? null) }));
   return JSON.stringify({ format: FORMAT, savedAt: new Date().toISOString(), ...p, version: VERSION, media, audioFiles });

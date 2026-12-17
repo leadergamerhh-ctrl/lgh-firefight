@@ -6,6 +6,7 @@ import { uid, type Clip, type Project } from "../../edit/model";
 import type { RejectReason, SfxCue, SfxProject } from "../types";
 import { anchor, cuesOf, isGuarded, sfxOf, srcF } from "./board";
 import type { Idea } from "./suggest";
+import { CINEMATIC_CATS } from "./palette";
 
 const withSfx = (p: Project, f: (s: SfxProject) => SfxProject): Project => ({ ...p, sfx: f(sfxOf(p)) });
 
@@ -38,10 +39,13 @@ export function cueFromIdea(p: Project, clip: Clip, idea: Idea, now: number): Sf
 
 export class GuardedError extends Error {}
 
-/** Approve an idea. Refused on a protected clip unless Hayden allowed comedy on it. Clears "Leave it clean". */
-export function approve(p: Project, clip: Clip, idea: Idea, now = Date.now()): Project {
+/**
+ * Approve an idea. Refused on a protected clip unless Hayden allowed comedy on it (Swipe Picks may still put a
+ * cinematic sound there: `cinematicOk`). Clears "Leave it clean".
+ */
+export function approve(p: Project, clip: Clip, idea: Idea, now = Date.now(), opts: { cinematicOk?: boolean } = {}): Project {
   const s = sfxOf(p);
-  if (isGuarded(clip, s)) throw new GuardedError("Protected clip");
+  if (isGuarded(clip, s) && !(opts.cinematicOk && CINEMATIC_CATS.includes(idea.sound.category))) throw new GuardedError("Protected clip");
   const cue: SfxCue = { ...cueFromIdea(p, clip, idea, now), status: "approved", decidedAt: now, override: s.overrides.includes(clip.id) || undefined };
   const drop = new Set(cuesOf(p, clip).filter((q) => q.status === "clean" || (q.status === "pending" && q.soundHash === idea.sound.hash)).map((q) => q.id));
   return withSfx(p, (x) => ({ ...x, cues: [...x.cues.filter((q) => !drop.has(q.id)), cue] }));

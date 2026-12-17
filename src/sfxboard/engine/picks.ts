@@ -74,7 +74,11 @@ export function picksFor(p: Project, clip: Clip, ctx: IdeaCtx, prefs: PickPrefs,
   });
   const corrected = opts.intent !== undefined ? opts.intent : intentFor(p, clip);
   const intents = detectIntents(c, prefs.words, corrected);
-  const pool = rankPool({ sounds: ctx.sounds, ctx: c, intents, palette: prefs.palette, uses: usesOf(p), seqMs, prefs: ctx.prefs, taste: ctx.taste, rejected: rejectedFor(p, clip), threshold: prefs.threshold });
+  // A sound turned down here is never dealt again for this clip, and nor is another sound of its family.
+  const rejected = rejectedFor(p, clip);
+  const fams = new Set(ctx.sounds.filter((x) => rejected.has(x.hash) && x.family).map((x) => x.family));
+  if (fams.size) for (const x of ctx.sounds) if (fams.has(x.family)) rejected.add(x.hash);
+  const pool = rankPool({ sounds: ctx.sounds, ctx: c, intents, palette: prefs.palette, uses: usesOf(p), seqMs, prefs: ctx.prefs, taste: ctx.taste, rejected, threshold: prefs.threshold });
   const want = wantedCats(c, intents, prefs.palette);
   const none = pool.length ? null : `None of your sounds fit this moment yet. Tag more sounds as ${want.slice(0, 3).join(" / ") || "a fitting category"} in Settings → SFX Board.`;
   return { cues, cueIdx, ctx: c, intents, pool, none, want };

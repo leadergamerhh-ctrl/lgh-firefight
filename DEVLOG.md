@@ -568,6 +568,51 @@ Each entry gives what changed and why.
       `/^New project(?! from)/` (same item, nothing checked less).
     - **Not done (Hayden can ask):** remapping every swipe direction; managing OBS layouts in Settings.
 
+43. **2.4 (branch `v2.4`, not released).** Hayden's "Build 2.4 extras".
+    - **Every swipe direction can be remapped** (Settings → Swipe): each of → ← ↑ ↓ can keep, cut, star, later or add
+      a tag; Swipe review's keys, drag, stamps and totals follow (`DirMap` in `src/swipe/deck.ts`).
+    - **OBS layouts managed in Settings → Tracks** (rename, delete, see which tracks each one sets).
+    - **Auto-analyse switch** (Settings → Defaults, on by default): off means a new recording only gets its playable
+      copy, audio and proxy; Analysis and Shots wait for "Analyse" (Bin, per recording or all). Rust test
+      `auto_analyse.rs` proves the queue skips exactly those two jobs and that Analyse adds each once.
+    - **Cache folder choice: back end only** (`paths::cache_dir_for`, `check_cache_folder`, `restart_app`). The
+      Settings UI for it is not built yet; the 2-hour 8+4-track performance run is not done. Both are open.
+
+44. **SFX Board · Swipe Picks (2.5, on top of 2.4; `docs/SFX_SWIPE_PICKS_PROGRESS.md`).** "Give me three options;
+    if I don't like one, replace it with another one. If I don't like all three, let me re-roll. But the sound effect
+    has to make sense for the clip."
+    - **Starting state A** (SFX Board built): Swipe Picks reuses the library, cue finder, guards, taste, `SfxCue`,
+      preview, Replace browser and every export. Real names: the prompt's `score/guards/why/gain` live in
+      `suggest.ts`/`fit.ts`; `rejectedSoundIds` is `sfx.picks[clipId].rejected` (sound content hashes, which
+      survive rescans); the SFX Board key is `G`, next clip `Shift+G`, re-roll `Shift+R` (plain `R` is Swipe review).
+      A Hype / win category was added (additive; "airhorn", "victory", "fanfare"… auto-tag to it).
+    - **M2 matcher** (`src/sfxboard/engine/{palette,context,fit,picks}.ts`): intent from tags, the cue type, words
+      ±3 s and game audio → palette → hard filters (contradictions, comedy on protected clips and next to them, the
+      SFX Board guards, rejected sounds and their family) → fit 0–100 → threshold (45). Why-lines are built only from
+      the evidence strings the analysis produced. One addition to the prompt's contradiction list: no Stop/pause
+      sounds on Hype / win (a record stop on a win is a joke at Hayden's expense, the same reason fails get none).
+    - **M3 the hand** (`src/sfxboard/swipepicks/{deal,session,directions,commands,strip}.ts`,
+      `src/ui/sfxboard/swipepicks/*`). Dealing walks the ranked pool: never a seen sound until all were seen (then
+      "You've seen them all; showing the best again"), one card per family (kept cards count), two categories when
+      the pool allows, never padded. Skip never empties a slot (with nothing else to deal, the card stays).
+      **Where the hand lives:** in the project, `sfx.picks[clipId].hand`, so keep / replace / skip / re-roll /
+      leave-clean are each exactly one step in the shared undo history (Ctrl+Z puts a replaced card back in its
+      slot, or the hand before a re-roll). `serialise()` strips it (`strip.ts`), so the file holds only decisions;
+      a project nobody swiped in saves byte-for-byte as before. Dealing a hand stores nothing.
+      **Directions:** by default the 2.4 clip swipe map: keep → Keep, cut → Replace this one, star → Keep + ★
+      favourite, later → Skip; a direction mapped to a tag in clip review skips (it has no sound meaning and must
+      never approve). "Use my clip swipe directions" off uses the separate sound directions (settings in M4).
+      **Approval:** only Keep calls `decide.approve` (new `cinematicOk` option: a cinematic sound may go on a
+      protected clip without the comedy override; comedy still needs it). Density: a comedy keep inside the
+      density window asks "Keep anyway?" on the card, like the List view's Approve.
+      **Panel:** "SFX Board · Swipe Picks" with a Swipe / List toggle (saved); List is the 2.4 view, unchanged.
+      Swipe also deals for protected clips (cinematic only) and, after `G`, for a selected clip that isn't tagged
+      Funny. **Gesture:** `useCardSwipe` wraps `swipe/gestures.ts` (same 30 % threshold and tilt); touch and pen come
+      in as pointer events. **Test edits (spec-mandated):** the four SFX Board panel e2e tests click "List" first
+      (Swipe is the new default view); nothing they check changed.
+      **Risk:** the hand rides along in undo snapshots (a few hundred bytes per clip); the mock library has only 4
+      sounds that fit the e2e clip, so the e2e flow also exercises the "seen them all" path.
+
 ## Blockers (only Hayden can clear these)
 
 - **Cinematic Open checks on the SER8** (2.1): (1) the sketch moment and comic burst should each render in ≤ 20 s,

@@ -19,6 +19,7 @@ import { fx } from "./fx";
 import { nextNeedingDecision } from "./sfxboard/SfxPanel";
 import { useCallout } from "../state/callout";
 import { sfx } from "./sfx";
+import { usePickFor } from "../sfxboard/swipepicks/commands";
 import { previewApi, setWorkspace, useCinematic } from "../cinematic/store";
 import { buildIntro, lockSelected, shuffleAll, shuffleSelected } from "../cinematic/commands";
 
@@ -557,7 +558,10 @@ export function runBulk(k: ops.BulkKind) {
 /** SFX Board panel, focused so its keys (P, Enter, Shift+Backspace, Alt+E, , and .) work at once. */
 export function openSfxBoard() {
   useCallout.setState({ tab: "sfx" });
-  requestAnimationFrame(() => (document.querySelector("[data-testid=sfx-clip]") as HTMLElement | null)?.focus());
+  // Swipe Picks deals cards for the selected clip even when it isn't tagged Funny (Hayden asked for them).
+  const sel = useApp.getState().sel;
+  usePickFor.setState({ clipId: sel.length === 1 ? sel[0]! : null });
+  requestAnimationFrame(() => (document.querySelector("[data-testid=sp], [data-testid=sfx-clip]") as HTMLElement | null)?.focus());
 }
 
 /** Starts a new project, first warning when the open one has work that isn't saved to a file. */

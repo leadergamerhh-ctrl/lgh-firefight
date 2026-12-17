@@ -74,6 +74,12 @@ async function selectTalk(page: Page, nth: number) {
   await selectClip(page, "TALK", nth);
 }
 
+/** 2.5: Swipe Picks is the panel's default view; these tests cover the List view (the 2.4 cards), one click away. */
+async function listView(page: Page) {
+  await page.getByTestId("sp-view-list").click();
+  await expect(page.getByTestId("sp-view-list")).toHaveAttribute("aria-pressed", "true");
+}
+
 async function addLibrary(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
@@ -88,6 +94,7 @@ test("SFX Board panel: G opens ideas for a Funny clip; approve, reject with a re
   await selectTalk(page, 0);
   await page.keyboard.press("2"); // Funny
   await page.keyboard.press("g");
+  await listView(page);
   await expect(page.getByTestId("tab-sfx")).toHaveAttribute("aria-selected", "true");
   // No library yet: one clear next step.
   await page.getByTestId("sfx-open-settings").click();
@@ -145,6 +152,7 @@ test("SFX Board: protected clips need Hayden's say-so; Replace picks any sound; 
   await page.keyboard.press("2"); // Funny
   await page.keyboard.press("5"); // Cinematic
   await page.keyboard.press("g");
+  await listView(page);
   await expect(page.getByTestId("sfx-guarded")).toContainText("Cinematic");
   await expect(page.getByTestId("sfx-idea")).toHaveCount(0);
   await page.getByTestId("sfx-allow").click();
@@ -190,6 +198,7 @@ test("Export: SFX Board section, sound markers in the XML, optional SFX track, E
   await selectTalk(page, 0);
   await page.keyboard.press("2");
   await page.keyboard.press("g");
+  await listView(page);
   const sound = (await page.getByTestId("sfx-idea").first().getAttribute("data-sound"))!;
   await page.getByTestId("sfx-idea").first().getByTestId("sfx-approve").click();
   await expect(page.getByTestId("sfx-approved")).toContainText(sound);
@@ -283,6 +292,7 @@ test("SFX Board polish: density line, hear toggle, timeline diamond opens the cl
   await selectTalk(page, 0);
   await page.keyboard.press("2");
   await page.keyboard.press("g");
+  await listView(page);
   await expect(page.getByTestId("sfx-idea").first()).toBeVisible();
   const name = await page.getByTestId("sfx-idea").first().getAttribute("data-sound");
   await page.getByTestId("sfx-clip").focus();

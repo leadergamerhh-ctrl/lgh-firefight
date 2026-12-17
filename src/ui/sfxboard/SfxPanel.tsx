@@ -23,6 +23,8 @@ import { runtimeMs } from "../../edit/ops";
 import type { CueCandidate } from "../../sfxboard/engine/cues";
 import { previewSound, stopPreview, usePreview } from "../../sfxboard/preview";
 import { Wave } from "./LibrarySettings";
+import { SwipePicks } from "./swipepicks/SwipePicks";
+import { setPickPrefs, usePickFor, usePickPrefs } from "../../sfxboard/swipepicks/commands";
 
 /** Plays the program around a cue with the sound on top: 1.5 s before to 2 s after. */
 export function previewInContext(p: Project, seqMs: number, s: Pick<Sound, "id" | "attackMs" | "headMs">, gainDb: number, startMs: number) {
@@ -117,7 +119,7 @@ function IdeaCard({ p, clip, idea, focused, onFocus, idx }: { p: Project; clip: 
   );
 }
 
-function Approved({ p, cue }: { p: Project; cue: SfxCue }) {
+export function Approved({ p, cue }: { p: Project; cue: SfxCue }) {
   const s = useSfx((x) => (cue.soundHash ? x.byHash.get(cue.soundHash) : undefined));
   const at = anchor(p, cue.mediaKey, cue.srcF);
   return (
@@ -159,7 +161,7 @@ function Approved({ p, cue }: { p: Project; cue: SfxCue }) {
 }
 
 /** Replace: any sound from the library (search), placed at the best moment. */
-function Replace({ p, clip, onDone, atMs }: { p: Project; clip: Clip; onDone: () => void; atMs?: number }) {
+export function Replace({ p, clip, onDone, atMs, only }: { p: Project; clip: Clip; onDone: () => void; atMs?: number; only?: Category[] }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<Category | "all">("all");
   const sounds = useSfx((s) => s.sounds);
@@ -170,8 +172,8 @@ function Replace({ p, clip, onDone, atMs }: { p: Project; clip: Clip; onDone: ()
   const cue = atMs !== undefined ? here(atMs, "You placed it") : base.ideas[0]?.cue ?? (media ? here((f2ms(clip.inF, media.fps) + f2ms(clip.outF, media.fps)) / 2, "Middle of the clip") : undefined);
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return sounds.filter((s) => !s.offline && (cat === "all" || s.category === cat) && words.every((w) => `${s.name} ${s.tags.join(" ")}`.toLowerCase().includes(w))).slice(0, 60);
-  }, [sounds, q, cat]);
+    return sounds.filter((s) => !s.offline && (cat === "all" ? !only?.length || only.includes(s.category) : s.category === cat) && words.every((w) => `${s.name} ${s.tags.join(" ")}`.toLowerCase().includes(w))).slice(0, 60);
+  }, [sounds, q, cat, only]);
   if (!cue) return <p className="dim">No moment found in this clip.</p>;
   return (
     <div className="sfx-replace" data-testid="sfx-replace">
@@ -179,7 +181,7 @@ function Replace({ p, clip, onDone, atMs }: { p: Project; clip: Clip; onDone: ()
       <div className="row sfx-replace-bar">
         <input className="input small grow" autoFocus placeholder="Search your sounds" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search your sounds" />
         <select className="input small" value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} aria-label="Category">
-          <option value="all">All</option>
+          <option value="all">{only?.length ? "Fits this moment" : "All"}</option>
           {CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {CATEGORY_NAME[c]}
@@ -320,6 +322,49 @@ function ClipBoard({ p, clip }: { p: Project; clip: Clip }) {
   );
 }
 
+/** Swipe Picks for a clip, with the library browser ("Browse library", Alt+E) and "Add sound here…" around it. */
+function SwipeBoard({ p, clip }: { p: Project; clip: Clip }) {
+  const manual = useManualCue((s) => (s.at?.clipId === clip.id ? s.at.srcMs : undefined));
+  const [browsing, setBrowsing] = useState<Category[] | null>(null);
+  useEffect(() => setBrowsing(null), [clip.id]);
+  const mine = cuesOf(p, clip);
+  const inHand = new Set((sfxOf(p).picks?.[clip.id]?.hand?.slots ?? []).flatMap((x) => (x.cueId ? [x.cueId] : [])));
+  const outside = mine.filter((q) => q.status === "approved" && !inHand.has(q.id));
+  if (browsing || manual !== undefined)
+    return (
+      <Replace
+        p={p}
+        clip={clip}
+        atMs={manual}
+        only={browsing ?? undefined}
+        onDone={() => {
+          useManualCue.setState({ at: null });
+          setBrowsing(null);
+        }}
+      />
+    );
+  return (
+    <div
+      onKeyDown={(e) => {
+        if ((e.key === "e" || e.key === "E") && e.altKey) {
+          e.preventDefault();
+          setBrowsing([]);
+        }
+      }}
+    >
+      <SwipePicks
+        p={p}
+        clip={clip}
+        preview={(seqMs, s, gainDb, startMs) => previewInContext(p, seqMs, s, gainDb, startMs)}
+        next={nextNeedingDecision}
+        browse={(cats) => setBrowsing(cats)}
+        approvedOutside={outside}
+        renderApproved={(q) => <Approved key={q.id} p={p} cue={q} />}
+      />
+    </div>
+  );
+}
+
 export function nextNeedingDecision(): void {
   const st = useApp.getState();
   const p = st.h?.present;
@@ -341,6 +386,8 @@ export function SfxPanel() {
   const lib = useSfx((s) => s.lib);
   const count = useSfx((s) => s.sounds.length);
   const manualFor = useManualCue((s) => s.at?.clipId);
+  const pickFor = usePickFor((s) => s.clipId);
+  const view = usePickPrefs().view;
   useEffect(() => {
     void startSfx();
   }, []);
@@ -355,9 +402,19 @@ export function SfxPanel() {
   const density = densityText(p, runtimeMs(p));
   return (
     <>
-      <div className="panel-head">
-        <h2>SFX Board</h2>
+      <div className="panel-head sfx-head">
+        <h2>{view === "swipe" ? "SFX Board · Swipe Picks" : "SFX Board"}</h2>
         <span className="grow" />
+        {backend.sfx ? (
+          <span className="seg sp-view" role="group" aria-label="Cards">
+            <button className={`btn small ghost ${view === "swipe" ? "on" : ""}`} aria-pressed={view === "swipe"} onClick={() => void setPickPrefs({ view: "swipe" })} data-testid="sp-view-swipe" title="Cards: Swipe">
+              Swipe
+            </button>
+            <button className={`btn small ghost ${view === "list" ? "on" : ""}`} aria-pressed={view === "list"} onClick={() => void setPickPrefs({ view: "list" })} data-testid="sp-view-list" title="Cards: List">
+              List
+            </button>
+          </span>
+        ) : null}
         <span className="faint" data-testid="sfx-count">
           {waiting ? `${waiting} funny clip${waiting === 1 ? "" : "s"} to decide` : "All decided"} · {placed} approved
         </span>
@@ -396,15 +453,22 @@ export function SfxPanel() {
             ) : null}
             <p className="faint">{count} sounds in your library.</p>
           </div>
-        ) : !isFunny(clip, s) && manualFor !== clip.id && !cuesOf(p, clip).some((q) => q.status === "approved") ? (
+        ) : !isFunny(clip, s) && manualFor !== clip.id && !cuesOf(p, clip).some((q) => q.status === "approved") && !(view === "swipe" && (pickFor === clip.id || protectedTag(clip, s) !== null)) ? (
           <div>
             <p className="dim">This clip isn't tagged {p.tags.find((t) => t.id === s.funnyTag)?.name ?? "Funny"}. SFX Board only suggests sounds for funny clips.</p>
+            {view === "swipe" ? (
+              <button className="btn small" onClick={() => usePickFor.setState({ clipId: clip.id })} data-testid="sp-anyway">
+                Pick sounds for it anyway (G)
+              </button>
+            ) : null}
             {waiting ? (
               <button className="btn small" onClick={nextNeedingDecision}>
                 Next funny clip (Shift+G)
               </button>
             ) : null}
           </div>
+        ) : view === "swipe" ? (
+          <SwipeBoard p={p} clip={clip} />
         ) : (
           <ClipBoard p={p} clip={clip} />
         )}

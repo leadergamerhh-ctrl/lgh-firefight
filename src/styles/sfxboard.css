@@ -455,3 +455,245 @@ tr:hover .sfx-wave path,
   margin: 0;
   font-size: 12px;
 }
+
+/* ---- Swipe Picks (2.5): three sound cards, swipe to keep or replace ---- */
+.panel-head.sfx-head {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  height: auto;
+  min-height: calc(32px * var(--scale));
+  padding-block: var(--space-1);
+}
+.panel-head.sfx-head h2 {
+  white-space: nowrap;
+}
+.sp-view {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: var(--space-2);
+}
+.sp-view .btn.on {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.sp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  outline: none;
+}
+.sp:focus-visible {
+  box-shadow: 0 0 0 1px var(--gold-glow);
+  border-radius: var(--radius-md);
+}
+.sp-moment {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.sp-hand {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+.sp.big .sp-hand {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.sp-slot {
+  position: relative;
+  min-width: 0;
+  min-height: 150px;
+}
+.sp.big .sp-slot {
+  min-height: 210px;
+}
+.sp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  padding: var(--space-3);
+  background: var(--panel-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+}
+.sp-card:hover {
+  background: var(--surface-hover);
+}
+.sp-card:active {
+  cursor: grabbing;
+}
+.sp-card.on {
+  border-color: var(--gold);
+}
+/* Leaning while dragged: towards gold for keep, the cut hint for replace (as clip swipes do). */
+.sp-card.lean-keep,
+.sp-card.lean-star {
+  border-color: color-mix(in srgb, var(--gold) calc(var(--lean, 0) * 100%), var(--hairline));
+  box-shadow: 0 0 calc(var(--lean, 0) * 18px) var(--gold-glow);
+}
+.sp-card.lean-replace {
+  border-color: color-mix(in srgb, var(--danger) calc(var(--lean, 0) * 100%), var(--hairline));
+}
+.sp-card.lean-skip {
+  border-color: color-mix(in srgb, var(--label-quiet) calc(var(--lean, 0) * 100%), var(--hairline));
+}
+.sp-card.deal {
+  /* backwards, not both: once dealt, the drag's inline transform must win over the animation. */
+  animation: sp-deal 220ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+}
+@keyframes sp-deal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sp.reduce .sp-card {
+  animation: fade 100ms linear;
+}
+.sp-card.ghost {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: var(--shadow-float);
+}
+.sp-card.kept {
+  border-color: var(--gold);
+  background: linear-gradient(90deg, var(--gold) 0 4px, var(--panel-raised) 4px);
+  cursor: default;
+  animation: sp-snap 240ms var(--ease-out);
+}
+@keyframes sp-snap {
+  from {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 6px var(--gold-glow);
+  }
+  to {
+    transform: none;
+    box-shadow: none;
+  }
+}
+.sp.reduce .sp-card.kept {
+  animation: none;
+}
+.sp-card.sp-empty {
+  align-items: flex-start;
+  justify-content: center;
+  border-style: dashed;
+  cursor: default;
+}
+.sp-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sp-n {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+.sp-card.on .sp-n {
+  color: var(--gold);
+}
+.sp-name {
+  flex: 1;
+  min-width: 0;
+  font: 600 13px var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sp-tick {
+  color: var(--gold);
+  font-weight: 700;
+}
+.chip.sp-kept-chip {
+  color: var(--on-gold);
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.sp-fit {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.sp-fit i {
+  display: block;
+  width: 4px;
+  background: var(--text-muted);
+  opacity: 0.45;
+  border-radius: 1px;
+}
+.sp-fit i:nth-child(1) {
+  height: 5px;
+}
+.sp-fit i:nth-child(2) {
+  height: 8px;
+}
+.sp-fit i:nth-child(3) {
+  height: 12px;
+}
+.sp-fit i.on {
+  background: var(--gold);
+  opacity: 1;
+}
+.sp-meta,
+.sp-actions,
+.sp-tune,
+.sp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sp-meta {
+  font-size: 11px;
+}
+.sp-wave .sfx-wave path {
+  stroke: var(--text-muted);
+}
+.sp-wave.playing .sfx-wave path,
+.sp-card.on .sp-wave .sfx-wave path {
+  stroke: var(--gold);
+}
+.sp-why {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+}
+.sp-actions {
+  margin-top: auto;
+}
+.sp-count {
+  font-size: 11px;
+}
+.sp-note {
+  margin: 0;
+  color: var(--gold);
+}
+.sp-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-size: 11px;
+}
+.sp-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}

@@ -394,19 +394,29 @@ async function soundAndIntroPhase() {
     const nSounds = await waitFor("the library scan", async () => { const n = await sel('[data-testid="sfx-sound"]'); return n > 10 ? n : 0; }, 60000);
     await keys("Escape");
     step(`SFX Board read ${nSounds} sounds from the chosen folder (in place)`);
-    // A clip → Funny (2) → ideas (G) → approve (Enter on the panel).
+    // A clip → Funny (2) → Swipe Picks (G): a hand of cards; nothing is approved until Keep.
     await js("document.activeElement && document.activeElement.blur()");
     await keys("Tab");
     await sleep(300);
     await keys("2");
     await keys("g");
-    await find("sfx-idea", 20000);
-    const ideas = await sel('[data-testid="sfx-idea"]');
-    const why = (await text("sfx-why")).split(" | ")[0];
-    await click("sfx-approve");
-    await waitFor("the approved sound", async () => (await sel('[data-testid="sfx-approved"]')) > 0, 10000);
-    const approved = (await text("sfx-approved")).replace(/\s+/g, " ").trim();
-    step(`Tagged a clip Funny: ${ideas} ideas ("${why.trim()}"); approved → ${approved}`);
+    await find("sp-card", 20000);
+    const cards = await sel('[data-testid="sp-card"]');
+    const why = (await text("sp-why")).split(" | ")[0];
+    if (await sel('[data-testid="sp-kept"]')) throw new Error("a card was kept before Hayden chose one");
+    // Swipe left (Replace) on the first card: it is banned for this clip and a different sound takes its place.
+    const firstSound = await js(`return document.querySelector('[data-testid="sp-card"]')?.dataset.sound ?? ''`);
+    await click("sp-replace");
+    await waitFor("the replaced card to go", async () => js(`return ![...document.querySelectorAll('[data-testid="sp-card"]')].some(c => c.dataset.sound === arguments[0])`, [firstSound]), 10000);
+    // Swipe right (Keep) on the first card: the only way a sound is approved.
+    await click("sp-keep");
+    await waitFor("the kept card", async () => (await sel('[data-testid="sp-kept"]')) === 1, 10000);
+    const approved = (await js(`return document.querySelector('[data-testid="sp-kept"]').textContent`)).replace(/\s+/g, " ").trim();
+    // Re-roll: the kept card stays, the others are new.
+    await click("sp-reroll");
+    await sleep(500);
+    if ((await sel('[data-testid="sp-kept"]')) !== 1) throw new Error("re-roll lost the kept card");
+    step(`Tagged a clip Funny: Swipe Picks dealt ${cards} cards ("${why.trim()}"); replaced one, kept → ${approved}; re-roll kept it`);
     // The main edit's Premiere XML carries it as an SFX marker.
     await keys("Control", "e");
     await find("export-dialog");

@@ -170,6 +170,30 @@ export interface SfxProject {
 export interface ClipPicksRecord {
   rejected?: string[];
   intent?: import("./engine/palette").Intent;
+  /**
+   * The Swipe Picks hand on screen (in memory only: kept here so every swipe is one step in the shared undo
+   * history, and stripped when the project is saved, so the file only holds decisions).
+   */
+  hand?: PicksHand;
+}
+
+/** One card slot: a pending sound (by content hash), a kept one (with its approved cue), or empty (hash null). */
+export interface PicksSlot {
+  hash: string | null;
+  cueId?: string;
+}
+
+export interface PicksHand {
+  /** Which cue candidate the hand was dealt for. */
+  cueIdx: number;
+  slots: PicksSlot[];
+  /** Every sound dealt for this clip in this session (never dealt again until all fitting sounds were seen). */
+  seen: string[];
+  /** Swapped without counting as a dislike. */
+  skipped: string[];
+  rerolls: number;
+  /** "You've seen them all; showing the best again", after a deal had to start over. */
+  note: string | null;
 }
 
 /** App-wide SFX Board preferences (settings.json → sfxBoard). */
