@@ -245,3 +245,25 @@ smoke now also checks the real WAV job end to end: 4 WAVs in `<project>_audio`, 
 the XML. `editor.spec.ts` "bulk action… never touches fights" saw 5 fights instead of 4 once; it passed 6 of 6 on
 repeat and touches nothing M3 changed, so it is a timing flake and was left unchanged (never weakening a test).
 
+
+## M4 · Final verification — DONE-NEEDS-HAYDEN-CHECK (the Premiere import itself)
+
+- [x] **Too-full drive is caught before anything is written.** `writeWavs` asks the Rust side for the space the WAVs
+      need (reused WAVs count nothing) and stops with "Not enough free space on that drive: these WAVs need X and it
+      has Y free (Eclipse Slash keeps Z spare)…" shown in the dialog, with "Pick another folder" and "Use only the parts
+      I used". Nothing is written.
+- [x] **Cancel stops the WAVs.** While the job runs, the footer button reads "Cancel export" and cancels the job; the
+      dialog stays open, the toast says "Cancelled. Nothing was exported", and no XML is written.
+- [x] **Keyboard only:** arrow keys between the mode radios, Space on "Only the parts I used", Enter on Export (e2e).
+- [x] **All three SFX layouts** exported from the real dialog (e2e loops over overlaps / per kind / single).
+- [x] **Speed (release build, this container's CPU):** 1 hour × 4 stereo streams → first export **52.7 s**
+      (4.15 GB of WAV; target ≤ 120 s), cached re-export **0.00 s** (target ≤ 5 s). Test:
+      `cargo test --release --test septracks -- --ignored one_hour` (ignored by default: it builds a 1-hour file).
+- [x] Test folders now clean themselves up (`Tmp` guard in `src-tauri/tests/septracks.rs`); earlier runs left ~400 MB
+      each in /tmp.
+- [x] No change to EDL, CSV or cue-sheet output from this work (`git log` on those exporters shows only Drag Anywhere M1).
+- [x] README: "Separate tracks (2.6)" under "Export to Premiere Pro".
+- [ ] **Hayden:** import one WAV-mode XML into Premiere Pro and confirm each track is its own lane
+      (PREMIERE_IMPORT_CHECK.md). Only Premiere can confirm that; nothing here claims it.
+
+The version bump to 2.6.0 is done once, at the end of Drag Anywhere M4 (it covers both prompts).

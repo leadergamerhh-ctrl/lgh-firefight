@@ -18,11 +18,30 @@ fn tools() -> &'static Tools {
     T.get_or_init(Tools::find)
 }
 
-fn tmp(name: &str) -> PathBuf {
+/// A scratch folder for one test, removed again when the test ends (passed or failed), so runs don't pile up.
+struct Tmp(PathBuf);
+impl std::ops::Deref for Tmp {
+    type Target = PathBuf;
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+impl AsRef<Path> for Tmp {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+impl Drop for Tmp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn tmp(name: &str) -> Tmp {
     let d = std::env::temp_dir().join(format!("firefight-septracks-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    d
+    Tmp(d)
 }
 
 /// A recording like OBS writes: tiny video, then one AAC stream per entry of `layout` (1 = mono, 2 = stereo), each
@@ -366,4 +385,27 @@ fn a_split_channel_is_its_own_mono_wav_sample_for_sample() {
     let bad = Source { item: WavItem { channel: Some(2), ..item(1, "r_A2_X.wav") }, path: rec };
     let rep = run(&d.join("bad"), &[bad]);
     assert!(rep.items[0].skipped.as_deref().is_some_and(|m| m.contains("no channel 3")), "{:?}", rep.items[0].skipped);
+}
+
+/// §8.8 performance: 1 hour × 4 stereo streams (OBS-like AAC) to 4 WAVs, then the re-export reusing them.
+/// Ignored by default (it writes ~4 GB): `cargo test --release --test septracks -- --ignored --nocapture one_hour`.
+#[test]
+#[ignore]
+fn one_hour_of_four_streams_in_under_two_minutes_and_a_cached_re_export_in_five_seconds() {
+    let dir = tmp("hour");
+    let rec = recording(&dir, "hour.mp4", &[2, 2, 2, 2], 3600, 600, None);
+    let out = dir.join("out");
+    let src = sources(&rec, 4);
+    let t0 = std::time::Instant::now();
+    let r = run(&out, &src);
+    let first = t0.elapsed().as_secs_f64();
+    assert_eq!(r.items.iter().filter(|i| i.skipped.is_none()).count(), 4);
+    let t1 = std::time::Instant::now();
+    let again = run(&out, &src);
+    let second = t1.elapsed().as_secs_f64();
+    assert!(again.items.iter().all(|i| i.reused), "the re-export should reuse every WAV");
+    let bytes: u64 = (0..4).map(|s| std::fs::metadata(out.join(&src[s].item.file_name)).unwrap().len()).sum();
+    println!("PERF 1 h × 4 stereo streams: first export {first:.1} s ({:.2} GB of WAV), cached re-export {second:.2} s", bytes as f64 / 1e9);
+    assert!(first <= 120.0, "first export took {first:.1} s (budget 120 s)");
+    assert!(second <= 5.0, "cached re-export took {second:.2} s (budget 5 s)");
 }

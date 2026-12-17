@@ -51,7 +51,7 @@ export function channelsLabel(p: Project, t: TimelineTrack): string {
   return mono && st ? "mono + stereo" : mono ? "mono" : "stereo";
 }
 
-const gbText = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+export const gbText = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
 
 /** "4 tracks × 52 min ≈ 3.4 GB, about 40 s". The time is measured on this kind of job (every stream of a
  *  recording read in one pass at roughly 80× real time); "about" because the SER8's disk sets the real pace. */

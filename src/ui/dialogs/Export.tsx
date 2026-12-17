@@ -16,7 +16,7 @@ import { runtimeMs } from "../../edit/ops";
 import { closeDialog, edit, toast, useApp } from "../../state/store";
 import { mixTracks, sepChoice, type SepChoice } from "../../export/septracks/choice";
 import { wavPlan } from "../../export/septracks/wavPlan";
-import { folderOf, writeWavs } from "../../state/septracks";
+import { folderOf, NoSpaceError, writeWavs } from "../../state/septracks";
 import { SeparateTracks } from "../septracks/SeparateTracks";
 import type { TimelineTrack } from "../../edit/model";
 import { Modal } from "./Modal";
@@ -64,6 +64,9 @@ export function ExportDialog() {
   const setChoice = (patch: Partial<SepChoice>) => edit((q) => ({ ...q, exportAudio: { ...sepChoice(q), ...patch } }), "Export audio choice");
   const [exclude, setExclude] = useState<string[]>(() => (choice.mix ? [] : mixTracks(p, p.tracks ? tracksOf(p) : []).map((t) => t.id)));
   const [progress, setProgress] = useState<number | null>(null);
+  // The running WAV job (Cancel stops it) and a too-full drive (shown in the dialog, nothing written).
+  const [wavJob, setWavJob] = useState<string | null>(null);
+  const [noSpace, setNoSpace] = useState<string | null>(null);
   const [skipEmpty, setSkipEmpty] = useState(false);
   const [stereo, setStereo] = useState<"stereo" | "mono">("stereo");
   const [sfxMarkers, setSfxMarkers] = useState(true);
@@ -104,6 +107,7 @@ export function ExportDialog() {
     const path = await backend.saveAs({ title: `Export ${k.name}`, defaultPath: kind === "cues" ? `${base}_sound_cues.csv` : `${base}.${k.ext}`, ext: k.ext, name: k.filter });
     if (!path) return;
     setBusy(true);
+    setNoSpace(null);
     try {
       if (kind === "render") {
         const segments = ev.map((e) => {
@@ -127,7 +131,7 @@ export function ExportDialog() {
         if (kind === "xml" && wav) {
           // Every audio track as its own WAV next to the XML, then the XML points each Premiere track at its WAV.
           setProgress(0);
-          const done = await writeWavs(p, planFor(folderOf(path)), (j) => setProgress(j.progress));
+          const done = await writeWavs(p, planFor(folderOf(path)), (j) => setProgress(j.progress), setWavJob);
           audio = { mode: "wav", wavs: done.wavs };
           notes.push(...done.notes);
         }
@@ -150,10 +154,12 @@ export function ExportDialog() {
       }
       closeDialog();
     } catch (e) {
-      toast(`Couldn't export: ${e instanceof Error ? e.message : e}`, "bad", undefined, 9000);
+      if (e instanceof NoSpaceError) setNoSpace(e.message);
+      else toast(`Couldn't export: ${e instanceof Error ? e.message : e}`, "bad", undefined, 9000);
     } finally {
       setBusy(false);
       setProgress(null);
+      setWavJob(null);
     }
   };
 
@@ -168,8 +174,9 @@ export function ExportDialog() {
           <span className="dim" style={{ marginRight: "auto" }}>
             {ev.length} clip{ev.length === 1 ? "" : "s"} · {hms(runtimeMs(p))}
           </span>
-          <button className="btn" onClick={closeDialog}>
-            Cancel
+          {/* While WAVs are being written, Cancel stops that job (partial WAVs are removed; nothing else is touched). */}
+          <button className="btn" onClick={wavJob ? () => void backend.jobAction(wavJob, "cancel") : closeDialog} data-testid="export-cancel">
+            {wavJob ? "Cancel export" : "Cancel"}
           </button>
           <button className="btn primary" onClick={() => void go()} disabled={!ev.length || busy} data-testid="export-go">
             {busy ? (progress !== null ? `Writing WAVs… ${Math.round(progress * 100)}%` : "Exporting…") : kind === "render" ? "Render…" : "Export…"}
@@ -230,6 +237,28 @@ export function ExportDialog() {
           plan={planFor("")}
           web={WEB}
         />
+      ) : null}
+      {kind === "xml" && noSpace ? (
+        <div className="warnbox orange" role="alert" data-testid="export-wav-space">
+          ⚠ {noSpace}
+          <div className="row">
+            <button className="btn small" onClick={() => void go()} data-testid="export-wav-space-folder">
+              Pick another folder
+            </button>
+            {!choice.onlyUsed ? (
+              <button
+                className="btn small"
+                onClick={() => {
+                  setChoice({ onlyUsed: true });
+                  setNoSpace(null);
+                }}
+                data-testid="export-wav-space-used"
+              >
+                Use only the parts I used
+              </button>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       {kind === "xml" && xt.off.length ? (
         <div className="warnbox orange" data-testid="export-tracks-off">

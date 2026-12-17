@@ -214,6 +214,15 @@ test("Export: SFX Board section, sound markers in the XML, optional SFX track, E
   expect(xml).toContain("<name>SFX 1</name>");
   // The sound is read from Hayden's own folder (the mock library lives under the picked folder).
   expect(xml).toMatch(/<pathurl>file:\/\/localhost\/E%3A\/VIDEO%20DIRECTOR\/Recordings\/\w+\/[^<]+\.wav<\/pathurl>/);
+  // The other layouts: one track per kind ("SFX · Comedy"…) and one single track ("SFX"); remembered per project.
+  for (const [layout, re] of [["kind", /<name>SFX · [A-Z][a-z]+<\/name>/], ["single", /<name>SFX<\/name>/]] as const) {
+    await page.keyboard.press("Control+e");
+    await page.getByTestId("export-sfx-layout").selectOption(layout);
+    await page.getByTestId("export-go").click();
+    await expect(page.getByTestId("export-dialog")).toHaveCount(0, { timeout: 15_000 });
+    expect(await latest(".xml")).toMatch(re);
+    expect(await state<string>(page, "p.exportAudio.sfxLayout")).toBe(layout);
+  }
   // Switched off in the track map: markers only, remembered for the project.
   await page.keyboard.press("Control+e");
   await page.getByTestId("export-track-sfx-0").uncheck();

@@ -434,6 +434,26 @@ All of this is saved in the project file (`.eclipse`, or `.firefight` for projec
   tracks, or send stereo tracks as two mono tracks. (The EDL carries 2 audio tracks; use the XML for all of them.)
 - Label colours, notes and markers come across.
 
+**Separate tracks (2.6).** By default every audio track arrives in Premiere on **its own track, with only its own
+sound**: Mix, Mic, Game and Party never get merged into one, and nor do your sound effects.
+- **Separate WAV per track** (recommended, the default): Eclipse Slash copies each audio track of each recording you
+  used into its own WAV (lossless 24-bit, same sample rate) in a `<project>_audio` folder next to the XML, lined up
+  with the video to the sample. The XML points each Premiere track at its own WAV, linked to the picture. The Export
+  screen shows the space and time first ("4 tracks × 52 min ≈ 3.1 GB, about 40 s") and warns before starting if the
+  drive is too full. Your recordings are only read, never changed. Exporting again reuses WAVs that haven't changed,
+  so it takes seconds. **Only the parts I used** makes the WAVs smaller (just the clips plus 2 s either side); leave
+  it off to keep whole tracks for re-cutting in Premiere. **Cancel** stops it and removes half-written WAVs.
+- **Link to the original recording**: no extra files; Premiere reads the recording's tracks itself. Use it once
+  you've checked it imports separated on your PC.
+- **Sound effects** go on their own **SFX 1, SFX 2…** tracks after all the others (a second one only when two sounds
+  overlap), or one track per kind (SFX · Comedy, SFX · Impact…), or one single SFX track. Cinematic Open's intro
+  sounds go on **SFX · Intro**. Markers are still added.
+- The track table shows exactly what goes to Premiere (V1, A1 Mix, A2 Mic…). The **Mix** track has everything mixed
+  together: switch it off if you only want the separate tracks. Your choices are remembered per project and can be
+  saved in an export preset.
+- Premiere may show its own track names (Audio 1, Audio 2…): the marker at 0:00 lists the map, and every WAV and
+  audio clip name says its track.
+
 **MKV:** Premiere's MKV support is patchy, so the export offers to make a lossless **MP4 copy** first. It is a remux,
 not a re-encode. The copy goes next to the original, with the same name and `.mp4`. Eclipse Slash never overwrites an
 existing file: if one is already there, it picks a new name.

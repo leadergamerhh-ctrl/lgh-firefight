@@ -4,6 +4,7 @@
 import { backend } from "../backend";
 import type { Job, WavReport } from "../backend/types";
 import type { Project } from "../edit/model";
+import { gbText } from "../export/septracks/choice";
 import { parseWavReport, wavSummary } from "../export/septracks/report";
 import { wavItems, type WavPlan, type WavRef } from "../export/septracks/wavPlan";
 import { useApp } from "./store";
@@ -35,10 +36,27 @@ export function waitJob(id: string, onProgress?: (j: Job) => void): Promise<Job>
   });
 }
 
-export async function writeWavs(p: Project, plan: WavPlan, onProgress?: (j: Job) => void): Promise<WavsDone> {
+/** The drive is too full for this export's WAVs: checked before anything is written. */
+export class NoSpaceError extends Error {
+  constructor(
+    readonly needBytes: number,
+    readonly freeBytes: number,
+    readonly spareBytes: number,
+  ) {
+    super(`Not enough free space on that drive: these WAVs need ${gbText(needBytes)} and it has ${gbText(Math.max(0, freeBytes))} free (Eclipse Slash keeps ${gbText(spareBytes)} spare). Pick another folder, or switch on "Only the parts I used". Nothing was written.`);
+  }
+}
+
+/** Called with the WAV job's id as soon as it starts, so the dialog can cancel it. */
+export async function writeWavs(p: Project, plan: WavPlan, onProgress?: (j: Job) => void, onStart?: (id: string) => void): Promise<WavsDone> {
   if (!plan.refs.length) return { wavs: [], report: null, notes: [] };
-  const id = await backend.exportWavs({ outDir: plan.dir, items: wavItems(p, plan) });
+  const params = { outDir: plan.dir, items: wavItems(p, plan) };
+  // Reused WAVs cost nothing: the backend counts only what it would write.
+  const space = await backend.exportWavSpace(params);
+  if (space.needBytes > space.freeBytes - space.spareBytes) throw new NoSpaceError(space.needBytes, space.freeBytes, space.spareBytes);
+  const id = await backend.exportWavs(params);
   if (!id) throw new Error("WAVs for this export are already being written. Wait for that job to finish (Jobs).");
+  onStart?.(id);
   const job = await waitJob(id, onProgress);
   if (job.status.state === "cancelled") throw new Error("Cancelled. Nothing was exported, and any earlier export in that folder is as it was.");
   if (job.status.state === "failed") throw new Error("detail" in job.status ? job.status.detail : "The WAVs couldn't be written.");

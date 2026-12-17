@@ -184,3 +184,15 @@ runs only while words are being written down, then exits.
   Firefight in Task Manager while a project is open.
 
 These go in the table above when Hayden sends them.
+
+## Separate tracks (2.6): WAV per track
+
+Measured in a release build on the development container (not the SER8):
+
+| Job | Result | Target |
+| --- | --- | --- |
+| 1 hour × 4 stereo audio streams → 4 × 24-bit WAV (4.15 GB) | 52.7 s | ≤ 120 s |
+| Same export again (WAVs reused) | 0.00 s | ≤ 5 s |
+
+Run it with `cargo test --release --test septracks -- --ignored --nocapture one_hour` (it builds a 1-hour test file
+first, which takes several minutes). On the SER8 the write speed of the export drive will matter most.

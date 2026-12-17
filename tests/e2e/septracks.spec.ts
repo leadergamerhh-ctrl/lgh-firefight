@@ -66,3 +66,51 @@ test("Separate tracks: a WAV per track by default, the track map, link mode and 
   await expect(page.getByTestId("export-mix-hint").locator("xpath=ancestor::tr").getByRole("checkbox")).not.toBeChecked();
   expect(offsite(urls)).toEqual([]);
 });
+
+test("Separate tracks: a too-full drive is caught before writing, Cancel stops the WAVs, and it all works from the keyboard", async ({ page }) => {
+  await openSession(page);
+  // Drive too full: nothing is written, the dialog says what's needed and offers the two ways out.
+  await page.evaluate(() => ((window as unknown as { __ff: { wavFreeBytes: number } }).__ff.wavFreeBytes = 100e6));
+  await page.keyboard.press("Control+e");
+  await page.getByTestId("export-go").click();
+  const warn = page.getByTestId("export-wav-space");
+  await expect(warn).toContainText(/these WAVs need [\d.]+ [MG]B and it has 100 MB free/);
+  await expect(warn).toContainText("Nothing was written");
+  expect(await ff<unknown[] | undefined>(page, "g.wavs")).toBeUndefined();
+  expect(await ff<number>(page, "Object.keys(g.exports).filter((k) => k.endsWith('.xml')).length")).toBe(0);
+  await warn.getByTestId("export-wav-space-used").click();
+  await expect(warn).toHaveCount(0);
+  await expect(page.getByTestId("export-only-used")).toBeChecked();
+  expect(await state<boolean>(page, "p.exportAudio.onlyUsed")).toBe(true);
+
+  // Cancel while the WAVs are being written: the job stops, no XML is written, the dialog stays open.
+  await page.evaluate(() => {
+    const g = (window as unknown as { __ff: { wavFreeBytes: number; jobsSpeed: number } }).__ff;
+    g.wavFreeBytes = 500e9;
+    g.jobsSpeed = 0;
+  });
+  await page.getByTestId("export-go").click();
+  await expect(page.getByTestId("export-go")).toHaveText(/Writing WAVs… \d+%/);
+  await page.getByTestId("export-cancel").click();
+  await expect(page.getByTestId("toast").last()).toContainText("Cancelled. Nothing was exported");
+  await expect(page.getByTestId("export-cancel")).toHaveText("Cancel");
+  await expect(page.getByTestId("export-dialog")).toBeVisible();
+  expect(await ff<number>(page, "Object.keys(g.exports).filter((k) => k.endsWith('.xml')).length")).toBe(0);
+  expect(await ff<string>(page, "g.wavs.length ? 'asked' : 'none'")).toBe("asked");
+  await page.evaluate(() => ((window as unknown as { __ff: { jobsSpeed: number } }).__ff.jobsSpeed = 1));
+
+  // Keyboard only: arrow between the two modes, Space for a switch, Enter to export.
+  await page.getByTestId("export-audio-wav").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("export-audio-link")).toBeChecked();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByTestId("export-audio-wav")).toBeChecked();
+  await page.getByTestId("export-only-used").focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("export-only-used")).not.toBeChecked();
+  await page.getByTestId("export-go").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("export-dialog")).toHaveCount(0, { timeout: 15_000 });
+  expect(await latestXml(page)).toContain('<file id="wfile-1">');
+  expect(await state<boolean>(page, "p.exportAudio.onlyUsed")).toBe(false);
+});
