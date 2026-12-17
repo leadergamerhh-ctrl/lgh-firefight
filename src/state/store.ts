@@ -63,6 +63,8 @@ export interface MediaRt {
   error?: string;
   safety?: Safety;
   analysing?: boolean;
+  /** Added (or reopened) with auto-analyse off: waits for "Analyse". */
+  notAnalysed?: boolean;
   /** Filmstrip: `sheets` JPEG sprite sheets (thumbs_000.jpg, thumbs_001.jpg…) of cols×rows thumbnails at `times` (ms). */
   thumbs?: { times: number[]; sheets: number; cols: number; rows: number; w: number; h: number };
 }
@@ -360,6 +362,8 @@ export async function save(as = false): Promise<boolean> {
 let autosaveTimer: number | null = null;
 /** How long after the last change autosave runs (Settings → Defaults sets it; 1 s by default). */
 export const autosaveDelay = { ms: 1000 };
+/** Settings → Defaults, "analyse recordings as soon as they're added" (kept here so the store needn't import settings). */
+export const autoAnalyse = { on: true };
 /** Hooks for "Make it yours" (src/settings/store.ts) without the store importing it: a new project's starting point. */
 export const projectHooks: { fresh: (p: Project, tpl?: string | null) => Project; detection: (presetId: string, cur: AnalysisSettings) => { name: string; s: AnalysisSettings } | null } = { fresh: (p) => p, detection: () => null };
 
@@ -412,16 +416,19 @@ export async function importPaths(paths: string[]) {
   const temp = paths.map((p) => `reading:${p}`);
   set((s) => ({ media: { ...s.media, ...Object.fromEntries(temp.map((k) => [k, { view: null, reading: true }])) } }));
   try {
-    const r = await backend.importMedia(paths);
+    const analyse = autoAnalyse.on;
+    const r = await backend.importMedia(paths, { analyse });
     set((s) => {
       const media = { ...s.media };
       for (const k of temp) delete media[k];
-      for (const v of r.media) media[v.key] = { ...media[v.key], view: v, reading: false };
+      for (const v of r.media) media[v.key] = { ...media[v.key], view: v, reading: false, notAnalysed: !analyse && !v.done.analysis && !!v.probe.video };
       return { media };
     });
     // Audio files (no picture) dropped or picked with recordings go on Hayden's own tracks.
     const audioOnly = r.media.filter((v) => !v.probe.video && v.probe.audio.length);
     if (audioOnly.length) placeAudio(audioOnly);
+    // Hayden's own audio is small and needs its waveform: it's read whatever the auto-analyse setting.
+    if (!analyse && audioOnly.length) void backend.analyseMedia(audioOnly.map((v) => v.key));
     r.media = r.media.filter((v) => !audioOnly.includes(v));
     const known = new Set(project().media.map((m) => m.key));
     const added = r.media.filter((v) => !known.has(v.key));
@@ -442,6 +449,7 @@ export async function importPaths(paths: string[]) {
         toast(`Using your “${d.name}” detection preset for this OBS layout.`, "info", undefined, 5000);
       }
       for (const v of added) void maybeAnalyse(v.key);
+      if (!analyse && added.some((v) => !v.done.analysis)) toast("Added without analysing (Settings → Defaults). Press Analyse on a recording when you want its clips.", "info", undefined, 6000);
     }
     if (r.failed.length) toast(r.failed.map((f) => f.message).join(" "), "bad", undefined, 9000);
     if (r.skipped.length) toast(`Skipped ${r.skipped.length} file${r.skipped.length === 1 ? "" : "s"} that aren't recordings.`, "warn");
@@ -470,8 +478,9 @@ async function attachMedia(m: Media, projectPath: string | null) {
     const [ok] = await backend.pathsExist([alt]);
     if (ok) path = alt;
   }
-  const v = await backend.ensureMedia(m.key, path).catch(() => null);
-  set((s) => ({ media: { ...s.media, [m.key]: { ...s.media[m.key], view: v ?? { key: m.key, contentId: m.contentId, path: m.path, name: m.name, probe: { container: m.container, durationMs: m.durationMs, size: 0, video: null, audio: [] }, done: { playable: null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null }, offline: true }, reading: false } } }));
+  const analyse = autoAnalyse.on;
+  const v = await backend.ensureMedia(m.key, path, { analyse }).catch(() => null);
+  set((s) => ({ media: { ...s.media, [m.key]: { ...s.media[m.key], notAnalysed: !!v && !analyse && !v.done.analysis && !!v.probe.video, view: v ?? { key: m.key, contentId: m.contentId, path: m.path, name: m.name, probe: { container: m.container, durationMs: m.durationMs, size: 0, video: null, audio: [] }, done: { playable: null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null }, offline: true }, reading: false } } }));
   if (v && v.path !== m.path) quiet((p) => ({ ...p, media: p.media.map((x) => (x.key === m.key ? { ...x, path: v.path } : x)) }));
   if (v) void maybeAnalyse(m.key);
   if (v) hooks.attached(m.key);
@@ -488,6 +497,34 @@ async function attachAudio(f: AudioFile, projectPath: string | null) {
   }
   const v = await backend.ensureMedia(f.key, path).catch(() => null);
   set((s) => ({ media: { ...s.media, [f.key]: { ...s.media[f.key], view: v ?? { key: f.key, contentId: f.contentId, path: f.path, name: f.name, probe: { container: "", durationMs: f.durationMs, size: 0, video: null, audio: [] }, done: { playable: null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null }, offline: true }, reading: false } } }));
+}
+
+/** "Analyse" / "Analyse all" (auto-analyse off): queues the analysis for these recordings. */
+export async function analyseRecordings(keys: string[]) {
+  if (!keys.length) return;
+  set((s) => ({ media: Object.fromEntries(Object.entries(s.media).map(([k, v]) => [k, keys.includes(k) ? { ...v, notAnalysed: false } : v])) }));
+  try {
+    const n = await backend.analyseMedia(keys);
+    if (n < keys.length) toast(`${keys.length - n} recording${keys.length - n === 1 ? " is" : "s are"} offline: relink ${keys.length - n === 1 ? "it" : "them"} first.`, "warn");
+    else toast(n === 1 ? "Analysing. The clips appear when it's done." : `Analysing ${n} recordings, one at a time.`, "info");
+  } catch (e) {
+    toast(`Couldn't start the analysis: ${e instanceof Error ? e.message : e}`, "bad", undefined, 8000);
+  }
+}
+
+/** Recordings in this project still waiting for "Analyse". */
+export function waitingForAnalyse(): string[] {
+  const s = get();
+  return (s.h?.present.media ?? []).map((m) => m.key).filter((k) => {
+    const rt = s.media[k];
+    return !!rt?.view && !rt.view.offline && !rt.view.done.analysis && notAnalysedNow(k);
+  });
+}
+
+function notAnalysedNow(key: string): boolean {
+  const s = get();
+  const busy = s.jobs.some((j) => j.key === key && j.kind === "analysis" && ["running", "queued", "held", "paused", "failed"].includes(j.status.state));
+  return !!s.media[key]?.notAnalysed && !busy;
 }
 
 /** Loads a recording's analysis into the worker (once) and classifies it. */
@@ -677,11 +714,15 @@ export function chips(key: string): { text: string; tone: "busy" | "ok" | "bad" 
   const ready = d.analysis && (d.proxy || !!d.playable || !rt.view.probe.video);
   const pj = job("proxy");
   if (pj) out.push({ text: pj.status.state === "held" ? "PROXY · waiting" : pj.status.state === "paused" ? "PROXY · paused" : `PROXY ${Math.round(pj.progress * 100)}%`, tone: "busy", pct: pj.progress });
-  const aj = job("analysis") ?? job("audio");
+  // With auto-analyse off the track audio is still read (playback needs it), shown as AUDIO, not ANALYSING.
+  const aj = rt.notAnalysed && !job("analysis") ? undefined : (job("analysis") ?? job("audio"));
+  const audioOnlyJob = aj ? undefined : job("audio");
   if (aj) out.push({ text: `ANALYSING ${Math.round((aj.kind === "audio" ? aj.progress * 0.2 : 0.2 + aj.progress * 0.8) * 100)}%`, tone: "busy", pct: aj.progress });
+  if (audioOnlyJob) out.push({ text: `AUDIO ${Math.round(audioOnlyJob.progress * 100)}%`, tone: "busy", pct: audioOnlyJob.progress });
   // The shot finder is optional: a recording it can't read is skipped (listed in Cinematic Open), not a PROBLEM.
   const failed = s.jobs.find((j) => j.key === key && j.status.state === "failed" && j.kind !== "shots");
   if (failed) out.push({ text: "PROBLEM", tone: "bad" });
+  if (rt.notAnalysed && !d.analysis && !aj && !failed) out.push({ text: "NOT ANALYSED", tone: "dim" });
   if (ready && !pj && !aj && !failed) out.unshift({ text: "READY", tone: "ok" });
   else if (d.playable || d.proxy) out.unshift({ text: "PLAYABLE", tone: "ok" });
   return out;

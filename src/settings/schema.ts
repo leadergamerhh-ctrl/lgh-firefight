@@ -122,6 +122,8 @@ export interface Defaults {
   targetMin: number;
   /** Tags new projects start with (null: the app's eight + Emotional). */
   tags: TagDef[] | null;
+  /** 2.4: analyse recordings as soon as they're added (off: only the playable copy is made; "Analyse" starts the rest). */
+  autoAnalyse: boolean;
 }
 
 export interface Custom {
@@ -152,7 +154,7 @@ export const BUILT_IN_WORKSPACES: WorkspaceLayout[] = [
 export const DEFAULT_LOOK: Look = { accent: null, transcriptPx: 15, clipThumbs: true, clipText: true };
 export const DEFAULT_SWIPE: SwipePrefs = { up: "star", dirs: { right: "keep", left: "cut", up: "star", down: "later" }, card: "m", speed: 1, deck: "suggested", order: "timeline" };
 export const DEFAULT_TRACK_PREFS: TrackPrefs = { template: null, roleColours: {}, syncLock: true };
-export const DEFAULT_DEFAULTS: Defaults = { autosaveSec: 1, backups: 20, targetMin: 12, tags: null };
+export const DEFAULT_DEFAULTS: Defaults = { autosaveSec: 1, backups: 20, targetMin: 12, tags: null, autoAnalyse: true };
 export const ALL_FILES_OFF: Record<ExtraFile, boolean> = { xml: false, edl: false, csv: false, srt: false, txt: false, mp4: false };
 
 export const DEFAULT_CUSTOM: Custom = {

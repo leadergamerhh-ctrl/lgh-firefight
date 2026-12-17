@@ -10,7 +10,7 @@ import { ROLE_COLOURS } from "../theme/palette";
 import { applyAccent } from "../theme/accent";
 import { ROLE_COLOUR, NEW_TRACK } from "../tracks/trackTable";
 import { backend } from "../backend";
-import { autosaveDelay, projectHooks, saveSettings, useApp } from "../state/store";
+import { autoAnalyse, autosaveDelay, projectHooks, saveSettings, useApp } from "../state/store";
 import { freshProject, withDetection } from "./apply";
 import { customOf } from "./migrate";
 import { DEFAULT_CUSTOM, type Custom } from "./schema";
@@ -28,6 +28,7 @@ export function applyLive(c: Custom) {
   for (const r of Object.keys(ROLE_COLOURS) as (keyof typeof ROLE_COLOURS)[]) ROLE_COLOUR[r] = c.tracks.roleColours[r] ?? ROLE_COLOURS[r];
   if (typeof document !== "undefined") document.documentElement.style.setProperty("--transcript-size", `${c.look.transcriptPx}px`);
   autosaveDelay.ms = c.defaults.autosaveSec * 1000;
+  autoAnalyse.on = c.defaults.autoAnalyse;
   void backend.backupsKeep?.(c.defaults.backups).catch(() => {});
 }
 

@@ -214,9 +214,12 @@ export interface Backend {
   /** Cinematic Open's music (analysis, Hayden's music folder); null where songs can't be read (the browser edition). */
   readonly cinematic: import("../cinematic/backend").CinematicBackend | null;
   appInfo(): Promise<AppInfo>;
-  importMedia(paths: string[]): Promise<{ media: MediaView[]; failed: { path: string; message: string }[]; skipped: string[] }>;
+  /** `analyse: false` (Settings → Defaults) queues only what playback needs; `analyseMedia` starts the rest later. */
+  importMedia(paths: string[], opts?: { analyse?: boolean }): Promise<{ media: MediaView[]; failed: { path: string; message: string }[]; skipped: string[] }>;
   mediaViews(keys: string[]): Promise<(MediaView | null)[]>;
-  ensureMedia(key: string, path: string): Promise<MediaView | null>;
+  ensureMedia(key: string, path: string, opts?: { analyse?: boolean }): Promise<MediaView | null>;
+  /** Queues everything still missing (audio, analysis, shots) for these recordings; resolves how many were found. */
+  analyseMedia(keys: string[]): Promise<number>;
   jobs(): Promise<Job[]>;
   onJobs(cb: (jobs: Job[]) => void): () => void;
   jobAction(id: string, action: "pause" | "resume" | "cancel" | "retry"): Promise<void>;

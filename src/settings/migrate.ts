@@ -237,6 +237,7 @@ export function customOf(raw: unknown): Custom {
       backups: Math.round(num(df.backups, 3, 100, DEFAULT_DEFAULTS.backups)),
       targetMin: num(df.targetMin, 3, 30, DEFAULT_DEFAULTS.targetMin),
       tags: tags(df.tags),
+      autoAnalyse: df.autoAnalyse !== false,
     },
   };
 }

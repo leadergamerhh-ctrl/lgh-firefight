@@ -62,8 +62,57 @@ pub fn portable_root(exe_dir: &Path) -> Option<PathBuf> {
     exe_dir.join("portable").is_file().then(|| exe_dir.join(migrate::NEW_PORTABLE_DIR))
 }
 
+/// The folder Eclipse Slash makes inside a cache folder Hayden picks (Settings → Storage), so nothing else in the
+/// folder he picked is ever written to or cleared.
+pub const CACHE_SUBDIR: &str = "Eclipse Slash cache";
+
+/// Where the cache goes for these settings: `cacheFolder` (an absolute folder Hayden picked) + `CACHE_SUBDIR`, or the
+/// data folder's own `cache`.
+pub fn cache_dir_for(settings: &serde_json::Value, root: &Path) -> PathBuf {
+    match settings.get("cacheFolder").and_then(|v| v.as_str()).map(str::trim) {
+        Some(f) if !f.is_empty() && Path::new(f).is_absolute() => PathBuf::from(f).join(CACHE_SUBDIR),
+        _ => root.join("cache"),
+    }
+}
+
+/// The cache folder in use. Decided once per run: a new choice takes effect after a restart, so no job ever has its
+/// files split between two folders. (Tests and the CLI, with `FIREFIGHT_HOME`, read it fresh each time.)
 pub fn cache_dir() -> PathBuf {
-    root().join("cache")
+    if std::env::var("FIREFIGHT_HOME").is_ok() {
+        return usable_cache_dir().0;
+    }
+    CACHE
+        .get_or_init(|| {
+            let (dir, missing) = usable_cache_dir();
+            if let Some(m) = missing {
+                let _ = CACHE_MISSING.set(m);
+            }
+            dir
+        })
+        .clone()
+}
+static CACHE: OnceLock<PathBuf> = OnceLock::new();
+static CACHE_MISSING: OnceLock<PathBuf> = OnceLock::new();
+
+/// The picked folder if it's there; when it isn't (a drive that's unplugged) the default, plus the missing folder.
+fn usable_cache_dir() -> (PathBuf, Option<PathBuf>) {
+    let root = root();
+    let want = cache_dir_for(&crate::project::read_settings(), &root);
+    let default = root.join("cache");
+    if want != default && !want.parent().map(Path::is_dir).unwrap_or(false) {
+        return (default, Some(want));
+    }
+    (want, None)
+}
+
+/// A picked cache folder that wasn't there when this run started (the default cache is used meanwhile).
+pub fn cache_dir_missing() -> Option<PathBuf> {
+    CACHE_MISSING.get().cloned()
+}
+
+/// The cache folder the saved settings ask for (differs from `cache_dir()` until the restart).
+pub fn cache_dir_next() -> PathBuf {
+    cache_dir_for(&crate::project::read_settings(), &root())
 }
 pub fn backups_dir() -> PathBuf {
     root().join("backups")
@@ -81,11 +130,11 @@ pub fn session_lock() -> PathBuf {
     root().join("session.lock")
 }
 
-/// True when `p` is inside one of Firefight's own folders (the only places it may delete files).
+/// True when `p` is inside one of Firefight's own folders (the only places it may delete files): the data folder, or
+/// the `Eclipse Slash cache` folder it made inside a cache folder Hayden picked. Never the folders themselves.
 pub fn is_own(p: &std::path::Path) -> bool {
-    let r = root();
-    let (Ok(p), Ok(r)) = (dunce(p), dunce(&r)) else { return false };
-    p.starts_with(&r) && p != r
+    let Ok(p) = dunce(p) else { return false };
+    [root(), cache_dir()].iter().any(|base| dunce(base).map(|b| p.starts_with(&b) && p != b).unwrap_or(false))
 }
 
 fn dunce(p: &std::path::Path) -> std::io::Result<PathBuf> {
@@ -184,6 +233,16 @@ mod tests {
         assert_eq!(portable_root(d.path()), None);
         std::fs::write(d.path().join("portable"), "").unwrap();
         assert_eq!(portable_root(d.path()), Some(d.path().join("Eclipse Slash data")));
+    }
+    #[test]
+    fn a_picked_cache_folder_gets_its_own_subfolder() {
+        let root = Path::new("/data/es");
+        assert_eq!(cache_dir_for(&serde_json::json!({}), root), root.join("cache"));
+        assert_eq!(cache_dir_for(&serde_json::json!({ "cacheFolder": null }), root), root.join("cache"));
+        assert_eq!(cache_dir_for(&serde_json::json!({ "cacheFolder": "  " }), root), root.join("cache"));
+        assert_eq!(cache_dir_for(&serde_json::json!({ "cacheFolder": "relative/dir" }), root), root.join("cache"), "only an absolute folder");
+        let picked = if cfg!(windows) { "E:\\Cache" } else { "/mnt/e/Cache" };
+        assert_eq!(cache_dir_for(&serde_json::json!({ "cacheFolder": picked }), root), Path::new(picked).join(CACHE_SUBDIR));
     }
     #[test]
     fn refuses_to_delete_outside_own_folders() {

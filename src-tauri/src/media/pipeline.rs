@@ -71,6 +71,13 @@ pub fn import(tools: &Tools, path: &Path) -> Result<cache::Entry, String> {
 
 /// Queues whatever this recording still needs.
 pub fn enqueue(q: &Queue, e: &cache::Entry) {
+    enqueue_with(q, e, true);
+}
+
+/// Queues what's missing. With `analyse` false (Settings → Defaults, "analyse recordings as soon as they're added"
+/// off) only what playback needs is queued (playable copy, each track's audio, proxy); the analysis and the shot
+/// finder wait until Hayden asks (`analyse_media`).
+pub fn enqueue_with(q: &Queue, e: &cache::Entry, analyse: bool) {
     let key = &e.fp.key;
     let name = e.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let dur = e.probe.duration_ms;
@@ -80,13 +87,13 @@ pub fn enqueue(q: &Queue, e: &cache::Entry) {
     if !e.probe.audio.is_empty() && e.done.audio.len() != e.probe.audio.len() {
         q.push(Kind::Audio, key, &name, dur, serde_json::Value::Null);
     }
-    if !e.done.analysis {
+    if analyse && !e.done.analysis {
         q.push(Kind::Analysis, key, &name, dur, serde_json::Value::Null);
     }
     if e.probe.video.is_some() && !e.done.proxy {
         q.push(Kind::Proxy, key, &name, dur, serde_json::Value::Null);
     }
-    if e.probe.video.is_some() && !e.done.shots {
+    if analyse && e.probe.video.is_some() && !e.done.shots {
         q.push(Kind::Shots, key, &name, dur, serde_json::Value::Null);
     }
 }

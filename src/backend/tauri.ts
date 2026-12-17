@@ -33,9 +33,10 @@ export function tauriBackend(): Backend {
       }
       return invoke<AppInfo>("app_info");
     },
-    importMedia: (paths) => invoke("import_media", { paths }),
+    importMedia: (paths, opts) => invoke("import_media", { paths, analyse: opts?.analyse ?? true }),
     mediaViews: (keys) => invoke("media_views", { keys }),
-    ensureMedia: (key, path) => invoke("ensure_media", { key, path }),
+    ensureMedia: (key, path, opts) => invoke("ensure_media", { key, path, analyse: opts?.analyse ?? true }),
+    analyseMedia: (keys) => invoke("analyse_media", { keys }),
     jobs: () => invoke("jobs"),
     onJobs(cb) {
       let un: (() => void) | null = null;

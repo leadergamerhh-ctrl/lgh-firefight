@@ -121,7 +121,8 @@ fn expand(paths: Vec<String>) -> (Vec<PathBuf>, Vec<PathBuf>) {
 }
 
 #[tauri::command]
-pub async fn import_media(st: State<'_, AppState>, paths: Vec<String>) -> Result<ImportResult, String> {
+pub async fn import_media(st: State<'_, AppState>, paths: Vec<String>, analyse: Option<bool>) -> Result<ImportResult, String> {
+    let analyse = analyse.unwrap_or(true);
     let tools = st.tools.clone();
     let queue = st.queue.clone();
     blocking(move || {
@@ -131,7 +132,7 @@ pub async fn import_media(st: State<'_, AppState>, paths: Vec<String>) -> Result
         for f in files {
             match pipeline::import(&tools, &f) {
                 Ok(e) => {
-                    pipeline::enqueue(&queue, &e);
+                    pipeline::enqueue_with(&queue, &e, analyse);
                     media.push(pipeline::view(&e));
                 }
                 Err(m) => failed.push(ImportFail { path: f, message: m }),
@@ -150,7 +151,8 @@ pub async fn media_views(keys: Vec<String>) -> Result<Vec<Option<pipeline::Media
 
 /// Re-imports a project's recording by path (opening a project): same key if unchanged, queues what's missing.
 #[tauri::command]
-pub async fn ensure_media(st: State<'_, AppState>, key: String, path: String) -> Result<Option<pipeline::MediaView>, String> {
+pub async fn ensure_media(st: State<'_, AppState>, key: String, path: String, analyse: Option<bool>) -> Result<Option<pipeline::MediaView>, String> {
+    let analyse = analyse.unwrap_or(true);
     let tools = st.tools.clone();
     let queue = st.queue.clone();
     blocking(move || {
@@ -162,15 +164,34 @@ pub async fn ensure_media(st: State<'_, AppState>, key: String, path: String) ->
             if p.exists() && e.path != p {
                 e = cache::update(&key, |e| e.path = p.clone()).unwrap_or(e);
             }
-            pipeline::enqueue(&queue, &e);
+            pipeline::enqueue_with(&queue, &e, analyse);
             return Ok(Some(pipeline::view(&e)));
         }
         if !p.exists() {
             return Ok(None);
         }
         let e = pipeline::import(&tools, &p)?;
-        pipeline::enqueue(&queue, &e);
+        pipeline::enqueue_with(&queue, &e, analyse);
         Ok(Some(pipeline::view(&e)))
+    })
+    .await
+}
+
+/// "Analyse" (auto-analyse off): queues everything still missing for these recordings. Unknown keys are skipped.
+#[tauri::command]
+pub async fn analyse_media(st: State<'_, AppState>, keys: Vec<String>) -> Result<usize, String> {
+    let queue = st.queue.clone();
+    blocking(move || {
+        let mut n = 0;
+        for k in keys {
+            if let Some(e) = cache::load(&k) {
+                if e.path.exists() {
+                    pipeline::enqueue(&queue, &e);
+                    n += 1;
+                }
+            }
+        }
+        Ok(n)
     })
     .await
 }
@@ -207,9 +228,36 @@ pub fn set_open_keys(st: State<'_, AppState>, keys: Vec<String>) {
 pub async fn cache_stats() -> Result<serde_json::Value, String> {
     blocking(|| {
         let s = cache::stats();
-        Ok(serde_json::json!({ "bytes": s.bytes, "entries": s.recordings, "free": s.free_bytes, "capBytes": cache_cap_bytes(), "dir": paths::cache_dir() }))
+        let next = paths::cache_dir_next();
+        let next = (next != paths::cache_dir() && paths::cache_dir_missing().as_ref() != Some(&next)).then_some(next);
+        Ok(serde_json::json!({ "bytes": s.bytes, "entries": s.recordings, "free": s.free_bytes, "capBytes": cache_cap_bytes(), "dir": paths::cache_dir(), "next": next, "missing": paths::cache_dir_missing() }))
     })
     .await
+}
+
+/// Settings → Storage, "Change…": can this folder hold the cache? Makes `Eclipse Slash cache` inside it (which
+/// proves Eclipse Slash can write there). Nothing else in the folder is touched.
+#[tauri::command]
+pub async fn check_cache_folder(path: String) -> Result<serde_json::Value, String> {
+    blocking(move || {
+        let p = PathBuf::from(path.trim());
+        if !p.is_absolute() || !p.is_dir() {
+            return Err("That folder isn't there.".into());
+        }
+        let dir = p.join(paths::CACHE_SUBDIR);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Eclipse Slash can't make a folder there ({e})."))?;
+        if std::fs::metadata(&dir).map(|m| m.permissions().readonly()).unwrap_or(true) {
+            return Err("That folder is read-only.".into());
+        }
+        Ok(serde_json::json!({ "dir": dir, "free": cache::free_space(&dir) }))
+    })
+    .await
+}
+
+/// "Restart now" after a change that needs a fresh start (the cache folder).
+#[tauri::command]
+pub fn restart_app(app: tauri::AppHandle) {
+    app.restart();
 }
 
 /// "Clear cache": deletes Firefight's cache folders except the open project's. Never touches recordings.

@@ -1035,8 +1035,15 @@ export function DefaultsSection() {
         <input type="checkbox" checked={auto} onChange={(e) => setCalloutSettings({ auto: e.target.checked })} />
         <span>Write down the words of every recording automatically (Callout)</span>
       </label>
+      <label className="setting check">
+        <input type="checkbox" checked={d.autoAnalyse} onChange={(e) => set({ autoAnalyse: e.target.checked })} data-testid="mk-auto-analyse" />
+        <span>Analyse recordings as soon as they're added</span>
+      </label>
       <p className="hint">
-        The cache limit and the cache folder are in Storage. Recordings are always analysed when they're added: that's what makes the clips (pause it any time from Jobs).
+        {d.autoAnalyse
+          ? "Analysing is what makes the clips. You can pause it any time from Jobs."
+          : "New recordings get a playable copy only. Press Analyse on a recording in the bin (or Analyse all) when you want its clips."}{" "}
+        The cache limit and the cache folder are in Storage.
       </p>
     </div>
   );

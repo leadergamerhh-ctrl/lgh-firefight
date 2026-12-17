@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { commit, start, undo } from "../edit/history";
 import { allClips, findClip } from "../edit/ops";
 import { projectWith, seg } from "../edit/testkit";
@@ -69,8 +69,13 @@ describe("swipe deck", () => {
     expect(c.kind === "done" && findClip(c.p, id)).toBeFalsy();
     expect(act(p, fight, "cut", null, 1000).kind).toBe("bounce");
     expect(act(p, fight, "cut", 1000, 1000 + FIGHT_BOUNCE_MS - 1).kind).toBe("done");
-    // Same result as the 2.2 directions for the out-of-the-box map.
-    expect(JSON.stringify(swipe(p, id, "left", null, 0))).toBe(JSON.stringify(act(p, id, "cut", null, 0)));
+    // Same result as the 2.2 directions for the out-of-the-box map (clock pinned: the cut is stamped with the time).
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_700_000_000_000 });
+    try {
+      expect(JSON.stringify(swipe(p, id, "left", null, 0))).toBe(JSON.stringify(act(p, id, "cut", null, 0)));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("2.4: stamps, the cutting direction and Enter's action follow the map", () => {

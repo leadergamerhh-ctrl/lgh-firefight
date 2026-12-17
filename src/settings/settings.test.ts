@@ -54,7 +54,8 @@ describe("Make it yours: the settings schema", () => {
       exports: [{ id: "e1", name: "Phone", pattern: "{project}_{date}", folder: "C:\\Exports", files: { xml: true, edl: false, csv: true, srt: true, txt: false, mp4: true }, stereo: "mono", skipEmpty: true, off: ["Party"], height: 480 }],
       defaultExport: "e1",
       // 2.3: a tag's chosen quick key travels with the default tags.
-      defaults: { autosaveSec: 15, backups: 40, targetMin: 8, tags: [{ id: 1, name: "Hype", color: "#ff0000" }, { id: 2, name: "Clutch", color: "#00ff00", key: 4 }] },
+      // 2.4: auto-analyse off survives the round trip.
+      defaults: { autosaveSec: 15, backups: 40, targetMin: 8, tags: [{ id: 1, name: "Hype", color: "#ff0000" }, { id: 2, name: "Clutch", color: "#00ff00", key: 4 }], autoAnalyse: false },
     });
     const back = customOf(JSON.parse(JSON.stringify(c)));
     expect(back.look).toEqual(c.look);
@@ -72,6 +73,9 @@ describe("Make it yours: the settings schema", () => {
     expect(back.detection[0]!.s.mergeMs).toBe(15000);
     // A damaged quick key is dropped (the tag then follows its place in the list); the tag itself is kept.
     const bad = customOf({ defaults: { tags: [{ id: 1, name: "Hype", color: "#ff0000", key: 99 }, { id: 2, name: "X", color: "#ff0000", key: "1" }] } });
+    // Older settings files (no autoAnalyse) keep analysing as before; only an explicit false turns it off.
+    expect(customOf({ defaults: {} }).defaults.autoAnalyse).toBe(true);
+    expect(customOf({ defaults: { autoAnalyse: "no" } }).defaults.autoAnalyse).toBe(true);
     expect(bad.defaults.tags).toEqual([{ id: 1, name: "Hype", color: "#ff0000" }, { id: 2, name: "X", color: "#ff0000" }]);
   });
 

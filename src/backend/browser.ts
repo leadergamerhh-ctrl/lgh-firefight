@@ -350,10 +350,12 @@ export function browserBackend(): Backend {
     persist(e);
     return e;
   };
-  const queueWork = (e: Entry) => {
+  // With auto-analyse off (Settings → Defaults) the recording is only indexed for playback; "Analyse" queues the rest.
+  let autoAnalyse = true;
+  const queueWork = (e: Entry, analyse = autoAnalyse) => {
     const ms = e.view.probe.durationMs;
     if (!e.indexed) push("audio", e.view.key, e.view.name, ms);
-    if (!e.view.done.analysis) push("analysis", e.view.key, e.view.name, ms);
+    if (analyse && !e.view.done.analysis) push("analysis", e.view.key, e.view.name, ms);
   };
   /** After a pick, quietly reconnects any other offline recordings among the picked files (matched by content). */
   const relinkOthers = async (fresh: string[]) => {
@@ -396,7 +398,8 @@ export function browserBackend(): Backend {
         platform: "web",
       };
     },
-    async importMedia(paths) {
+    async importMedia(paths, opts) {
+      autoAnalyse = opts?.analyse ?? true;
       const media: MediaView[] = [];
       const failed: { path: string; message: string }[] = [];
       const skipped: string[] = [];
@@ -428,7 +431,8 @@ export function browserBackend(): Backend {
         return e ? copy(e) : null;
       });
     },
-    async ensureMedia(key, path) {
+    async ensureMedia(key, path, opts) {
+      autoAnalyse = opts?.analyse ?? true;
       let e = entries.get(key);
       if (!e) {
         const v = await idbGet<MediaView>(`v/${key}`);
@@ -450,6 +454,17 @@ export function browserBackend(): Backend {
         queueWork(e);
       }
       return copy(e);
+    },
+    async analyseMedia(keys) {
+      let n = 0;
+      for (const k of keys) {
+        const e = entries.get(k);
+        if (e && !e.view.offline) {
+          queueWork(e, true);
+          n++;
+        }
+      }
+      return n;
     },
     async jobs() {
       return jobs.map((j) => ({ ...j }));

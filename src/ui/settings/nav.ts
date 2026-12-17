@@ -13,7 +13,7 @@ export const NAV: { id: SettingsTab; name: string; words: string }[] = [
   { id: "tracks", name: "Tracks", words: "track template sync lock role colours colors obs layouts music sfx voiceover" },
   { id: "exports", name: "Export presets", words: "export preset premiere xml edl csv srt txt mp4 folder name pattern ctrl shift e render quality stereo mono" },
   { id: "keys", name: "Keyboard", words: "keys shortcuts keymap hotkeys bind import export" },
-  { id: "defaults", name: "Defaults", words: "autosave backups target length transcribe new project" },
+  { id: "defaults", name: "Defaults", words: "autosave backups target length transcribe new project analyse analyze automatically auto" },
   { id: "cache", name: "Storage", words: "cache storage disk space clear limit folder" },
   { id: "backup", name: "Backup & move", words: "backup move export import settings file another pc" },
   { id: "sfx", name: "SFX Board", words: "sfx sound effects library folder" },

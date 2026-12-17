@@ -258,3 +258,43 @@ test("2.4: OBS layouts can be renamed, edited and forgotten in Settings → Trac
   await expect.poll(async () => Object.keys(await layouts()).length).toBe(before - 1);
   expect((await layouts())[key]).toBeUndefined();
 });
+
+test("2.4: with auto-analyse off, recordings wait for Analyse", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __ff: object }).__ff = { files: {}, exports: {}, jobsSpeed: 4, settings: { introSeen: true, custom: { defaults: { autoAnalyse: false } } }, deleted: [] };
+  });
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("new-project").click();
+  await page.getByTestId("add-recordings").click();
+  await page.getByTestId("tracks-dialog").waitFor();
+  await page.getByTestId("tracks-ok").click();
+  await expect(page.getByTestId("recording")).toHaveCount(3);
+  const chipTexts = () => page.getByTestId("chips").allTextContents();
+  // Playable, never analysed: no clips appear by themselves.
+  await expect.poll(async () => (await chipTexts()).filter((t) => t.includes("NOT ANALYSED")).length, { timeout: 30_000 }).toBe(3);
+  await page.waitForTimeout(1500);
+  expect(await state<number>(page, "clips.length")).toBe(0);
+  expect((await chipTexts()).some((t) => t.includes("READY") || t.includes("ANALYSING"))).toBe(false);
+  await expect(page.getByTestId("analyse-all")).toHaveText("Analyse all (3)");
+
+  // One recording: only that one is analysed and gets clips.
+  await page.getByTestId("recording").nth(0).getByTestId("analyse-one").click();
+  await expect.poll(async () => (await chipTexts())[0], { timeout: 30_000 }).toContain("READY");
+  await expect.poll(() => state<number>(page, "clips.length"), { timeout: 15_000 }).toBeGreaterThan(0);
+  expect((await chipTexts()).filter((t) => t.includes("NOT ANALYSED")).length).toBe(2);
+  await expect(page.getByTestId("analyse-all")).toHaveText("Analyse all (2)");
+
+  // The rest at once; the button goes when nothing is waiting.
+  await page.getByTestId("analyse-all").click();
+  await expect.poll(async () => (await chipTexts()).filter((t) => t.includes("READY")).length, { timeout: 30_000 }).toBe(3);
+  await expect(page.getByTestId("analyse-all")).toHaveCount(0);
+  await expect(page.getByTestId("analyse-one")).toHaveCount(0);
+
+  // The switch is in Settings → Defaults, and turning it on is saved.
+  const dlg = await openSettings(page, "defaults");
+  const box = dlg.getByTestId("mk-auto-analyse");
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ff: { settings: { custom?: { defaults?: { autoAnalyse?: boolean } } } } }).__ff.settings.custom?.defaults?.autoAnalyse)).toBe(true);
+});

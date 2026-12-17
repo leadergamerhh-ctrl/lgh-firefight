@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { LABEL_INFO, type Label } from "../core/types";
 import { f2ms, hms, layout, ms2f, type Clip, type Project, type Subclip } from "../edit/model";
 import * as ops from "../edit/ops";
-import { chips, edit, openDialog, toast, useApp, importDialog, doUndo } from "../state/store";
+import { analyseRecordings, chips, edit, openDialog, toast, useApp, importDialog, doUndo, waitingForAnalyse } from "../state/store";
 import { scrollIntoView } from "./commands";
 import { backend } from "../backend";
 import { matches } from "../edit/filter";
@@ -93,8 +93,17 @@ function Recordings({ p }: { p: Project }) {
         </button>
       </div>
     );
+  const waiting = waitingForAnalyse();
   return (
     <div className="list">
+      {waiting.length > 1 ? (
+        <div className="row list-head">
+          <span className="dim grow">{waiting.length} recordings not analysed yet</span>
+          <button className="btn small primary" onClick={() => void analyseRecordings(waiting)} data-testid="analyse-all">
+            Analyse all ({waiting.length})
+          </button>
+        </div>
+      ) : null}
       {reading.map(([k]) => (
         <div key={k} className="rec">
           <div className="rec-name">{k.slice(8).split(/[\\/]/).pop()}</div>
@@ -142,6 +151,11 @@ function Recordings({ p }: { p: Project }) {
               {offline ? (
                 <button className="btn small danger" onClick={() => openDialog({ kind: "relink", key: m.key })}>
                   Relink…
+                </button>
+              ) : null}
+              {waiting.includes(m.key) ? (
+                <button className="btn small primary" onClick={() => void analyseRecordings([m.key])} title="Find the clips in this recording (auto-analyse is off in Settings → Defaults)" data-testid="analyse-one">
+                  Analyse
                 </button>
               ) : null}
               <button className="btn small" onClick={() => openDialog({ kind: "tracks", keys: [m.key] })}>

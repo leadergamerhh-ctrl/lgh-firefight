@@ -93,12 +93,13 @@ export function mockBackend(): Backend {
     emit();
     return id;
   };
-  const enqueue = (v: MediaView, full: MediaView) => {
+  // Like pipeline::enqueue_with: with `analyse` false only what playback needs is queued.
+  const enqueue = (v: MediaView, full: MediaView, analyse = true) => {
     if (!v.done.playable && full.done.playable && full.done.playable !== "source") push("playable", v.key, v.name);
     if (!v.done.audio.length && full.done.audio.length) push("audio", v.key, v.name);
-    if (!v.done.analysis) push("analysis", v.key, v.name);
+    if (analyse && !v.done.analysis) push("analysis", v.key, v.name);
     if (!v.done.proxy && full.done.proxy) push("proxy", v.key, v.name);
-    if (!v.done.shots && full.done.shots) push("shots", v.key, v.name);
+    if (analyse && !v.done.shots && full.done.shots) push("shots", v.key, v.name);
   };
   const saveSettings = () => {
     try {
@@ -114,7 +115,7 @@ export function mockBackend(): Backend {
     async appInfo() {
       return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows", ...(g.speech ? { speech: { engineOk: true, accurateOk: true, fastOk: true } } : {}) };
     },
-    async importMedia(paths) {
+    async importMedia(paths, opts) {
       const fx = await all();
       const media: MediaView[] = [];
       const failed: { path: string; message: string }[] = [];
@@ -127,7 +128,7 @@ export function mockBackend(): Backend {
         const existing = views.get(f.view.key);
         const v: MediaView = existing ?? { ...f.view, done: { playable: f.view.done.playable === "source" ? "source" : null, audio: [], analysis: false, filmstrip: false, proxy: false, proxyChunks: [], proxyEncoder: null, transcript: null } };
         views.set(v.key, v);
-        enqueue(v, f.view);
+        enqueue(v, f.view, opts?.analyse ?? true);
         media.push({ ...v, done: { ...v.done } });
       }
       return { media, failed, skipped: [] };
@@ -144,6 +145,19 @@ export function mockBackend(): Backend {
       if (!f) return null;
       if (!views.has(f.view.key)) views.set(f.view.key, { ...f.view, done: { ...f.view.done } });
       return { ...views.get(f.view.key)! };
+    },
+    async analyseMedia(keys) {
+      const fx = await all();
+      let n = 0;
+      for (const k of keys) {
+        const v = views.get(k);
+        const full = [...Object.values(fx), ...extra.values()].find((f) => f.view.key === k)?.view;
+        if (v && full) {
+          enqueue(v, full);
+          n++;
+        }
+      }
+      return n;
     },
     async jobs() {
       return jobs.map((j) => ({ ...j }));
