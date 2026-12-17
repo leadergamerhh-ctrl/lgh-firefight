@@ -4,7 +4,7 @@ import type { Media, Project } from "../edit/model";
 import { emptyProject, media } from "../edit/testkit";
 import { parseProject, serialise } from "../edit/projectfile";
 import { applyChoice, AUTO } from "./apply";
-import { describeKey, guessLayout, saveLayout } from "./layouts";
+import { describeKey, guessLayout, keyTracks, removeLayout, saveLayout, updateLayout } from "./layouts";
 import { audible, legacyTable, missingStreams, placeStreams, syncTable } from "./trackTable";
 
 function rec(key: string, roles: Role[], titles?: string[]): Media {
@@ -119,5 +119,35 @@ describe("saved OBS layouts", () => {
   it("pre-1.2 remembered layouts (roles only, with ignore) still apply", () => {
     const tracks = [0, 1].map((index) => ({ index }));
     expect(guessLayout(tracks, { layouts: { "2:|": ["mix", "ignore"] } }).roles).toEqual(["mix", "other"]);
+  });
+});
+
+describe("2.4: managing OBS layouts in Settings", () => {
+  const key = "4:mix|mic|game|";
+  const tracks = keyTracks(key).map((title, index) => ({ index, title: title || undefined }));
+  const s = { obsLayouts: { [key]: { name: "Squads", roles: ["mix", "mic", "game", "party"] as Role[], include: [true, true, true, false], names: ["Mix", "Me", "Game", "Party"], savedAt: 1, detection: "d1" } }, layouts: { [key]: ["mix", "mic", "game", "party"] as Role[] } };
+
+  it("reads the OBS track names back out of the key", () => {
+    expect(keyTracks(key)).toEqual(["mix", "mic", "game", ""]);
+    expect(keyTracks("3:")).toEqual(["", "", ""]);
+  });
+
+  it("edits apply to recordings added from then on, and keep the detection preset", () => {
+    const o = updateLayout(s, key, { name: "  Duos ", roles: ["mix", "mic", "game", "music"], include: [true, true, true, true], names: ["Mix", "Hayden", "Game", "Spotify"] });
+    expect(o[key]).toMatchObject({ name: "Duos", detection: "d1", savedAt: 1 });
+    const g = guessLayout(tracks as never, { obsLayouts: o });
+    expect(g).toMatchObject({ roles: ["mix", "mic", "game", "music"], include: [true, true, true, true], trackNames: ["Mix", "Hayden", "Game", "Spotify"], layoutName: "Duos" });
+    // A blank name keeps the old one; arrays are fitted to the track count.
+    const b = updateLayout(s, key, { name: "  ", roles: ["mix"] });
+    expect(b[key]!.name).toBe("Squads");
+    expect(b[key]!.roles).toEqual(["mix", "other", "other", "other"]);
+    expect(updateLayout(s, "9:nope", { name: "x" })).toEqual(s.obsLayouts);
+  });
+
+  it("deleting forgets the named and the pre-1.2 entry, so the next recording is guessed afresh", () => {
+    const r = removeLayout(s, key);
+    expect(r.obsLayouts).toEqual({});
+    expect(r.layouts).toEqual({});
+    expect(guessLayout(tracks as never, r).how).not.toBe("remembered");
   });
 });

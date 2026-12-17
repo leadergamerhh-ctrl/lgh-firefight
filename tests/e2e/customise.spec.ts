@@ -230,3 +230,31 @@ test("2.3: settings come back after the app restarts", async ({ page }) => {
   await dlg.getByTestId("settings-tab-app").click();
   await expect(dlg.getByTestId("mk-accent-ok")).toBeVisible();
 });
+
+test("2.4: OBS layouts can be renamed, edited and forgotten in Settings → Tracks", async ({ page }) => {
+  await openSession(page);
+  const layouts = () => ff<Record<string, { name: string; roles: string[]; include: boolean[]; names: string[] }>>(page, "g.settings.obsLayouts || {}");
+  const before = Object.keys(await layouts()).length;
+  expect(before).toBeGreaterThan(0);
+  const dlg = await openSettings(page, "tracks");
+  const box = dlg.getByTestId("mk-layout-0");
+  await box.locator("summary").click();
+  const key = Object.keys(await layouts())[0]!;
+  await dlg.getByTestId("mk-layout-name-0").fill("Squads");
+  await dlg.getByTestId("mk-layout-name-0").blur();
+  await dlg.getByTestId("mk-layout-0-role-1").selectOption("music");
+  await dlg.getByTestId("mk-layout-0-in-0").uncheck();
+  await dlg.getByTestId("mk-layout-0-name-1").fill("Spotify");
+  await dlg.getByTestId("mk-layout-0-name-1").blur();
+  await expect.poll(async () => (await layouts())[key]).toMatchObject({ name: "Squads" });
+  const l = (await layouts())[key]!;
+  expect(l.roles[1]).toBe("music");
+  expect(l.include[0]).toBe(false);
+  expect(l.names[1]).toBe("Spotify");
+  await expect(box.locator("summary")).toContainText("Squads");
+
+  await dlg.getByTestId("mk-layout-forget-0").click();
+  await dlg.getByTestId("mk-layout-forget-ok-0").click();
+  await expect.poll(async () => Object.keys(await layouts()).length).toBe(before - 1);
+  expect((await layouts())[key]).toBeUndefined();
+});

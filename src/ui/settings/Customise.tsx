@@ -5,10 +5,11 @@
  */
 import { useRef, useState, type ReactNode } from "react";
 import { backend } from "../../backend";
-import { LABEL_DEFAULT, LABEL_INFO, LABELS, ROLES, ROLE_NAME, type Label } from "../../core/types";
+import { LABEL_DEFAULT, LABEL_INFO, LABELS, ROLES, ROLE_NAME, type Label, type Role } from "../../core/types";
 import { MAX_TAGS, type TagDef } from "../../edit/model";
 import { setSlot, slotOf, tagForSlot, TAG_SLOTS } from "../../edit/tagKeys";
-import { describeKey } from "../../tracks/layouts";
+import { describeKey, keyTracks, removeLayout, updateLayout } from "../../tracks/layouts";
+import type { ObsLayout } from "../../backend/types";
 import { ROLE_COLOURS, TAG_COLOURS, TRACK_SWATCHES } from "../../theme/palette";
 import { ACCENT_PRESETS, accentWarnings } from "../../theme/accent";
 import { T } from "../../theme/tokens";
@@ -723,7 +724,7 @@ export function TracksSection() {
             <span />
           </label>
         ))}
-        <p className="hint">Tracks already on a timeline keep their colours. Saved OBS layouts: {layouts ? Object.keys(layouts).length : 0} (manage them in a recording's Tracks dialog).</p>
+        <p className="hint">Tracks already on a timeline keep their colours.</p>
       </div>
       <div className="col">
         <h3 className="sub">Track templates</h3>
@@ -767,6 +768,116 @@ export function TracksSection() {
         )}
         <p className="hint">Swatches: {TRACK_SWATCHES.length} ready colours in each track's right-click menu.</p>
       </div>
+      <ObsLayouts layouts={layouts} />
+    </div>
+  );
+}
+
+/** 2.4: saved OBS layouts, managed here as well as in a recording's Tracks dialog. */
+function ObsLayouts({ layouts }: { layouts: Record<string, ObsLayout> | undefined }) {
+  const legacy = useApp((s) => s.settings.layouts);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const entries = Object.entries(layouts ?? {});
+  const older = Object.keys(legacy ?? {}).filter((k) => !layouts?.[k]);
+  const save = (key: string, patch: Parameters<typeof updateLayout>[2]) => void saveSettings({ obsLayouts: updateLayout({ obsLayouts: layouts }, key, patch) });
+  const forget = (key: string) => {
+    void saveSettings(removeLayout({ obsLayouts: layouts, layouts: legacy }, key));
+    setConfirm(null);
+    toast("Layout forgotten. The next recording with these tracks will be guessed afresh.", "good");
+  };
+  return (
+    <div className="col span-all" data-testid="mk-obs-layouts">
+      <h3 className="sub">OBS layouts</h3>
+      <p className="dim">
+        What each of your OBS audio tracks is, whether it comes in, and its timeline name. A recording with the same tracks gets its layout automatically. Changes apply to recordings you add from now on; recordings already in a project keep theirs (change those in their Tracks dialog).
+      </p>
+      {entries.length ? null : <p className="faint">No saved OBS layouts yet. Save one from a recording&apos;s Tracks dialog (“Save this layout as…”).</p>}
+      {entries.map(([key, l], i) => {
+        const obs = keyTracks(key);
+        const noFights = !l.roles.some((r, j) => (r === "game" || r === "mix") && l.include[j] !== false);
+        return (
+          <details key={key} className="mk-preset" data-testid={`mk-layout-${i}`}>
+            <summary>
+              <b>{l.name}</b>
+              <span className="faint small">{describeKey(key)}</span>
+              <span className="faint small">{l.include.filter((x) => x !== false).length} of {obs.length} come in</span>
+            </summary>
+            <label className="setting">
+              <span>Name</span>
+              <input type="text" defaultValue={l.name} maxLength={40} onBlur={(e) => e.target.value.trim() !== l.name && save(key, { name: e.target.value })} aria-label="Layout name" data-testid={`mk-layout-name-${i}`} />
+              <span />
+            </label>
+            <div className="table-wrap">
+              <table className="mk-table">
+                <thead>
+                  <tr>
+                    <th>OBS track</th>
+                    <th>What it is</th>
+                    <th>Comes in</th>
+                    <th>Timeline name</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {obs.map((t, j) => (
+                    <tr key={j} data-testid={`mk-layout-${i}-track-${j}`}>
+                      <td>
+                        {j + 1}. {t || <span className="faint">untitled</span>}
+                      </td>
+                      <td>
+                        <select value={l.roles[j] === "ignore" || !l.roles[j] ? "other" : l.roles[j]} onChange={(e) => save(key, { roles: obs.map((_, k) => (k === j ? (e.target.value as Role) : (l.roles[k] ?? "other"))) })} aria-label={`What track ${j + 1} is`} data-testid={`mk-layout-${i}-role-${j}`}>
+                          {ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_NAME[r]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <input type="checkbox" checked={l.include[j] !== false} onChange={(e) => save(key, { include: obs.map((_, k) => (k === j ? e.target.checked : l.include[k] !== false)) })} aria-label={`Track ${j + 1} comes in`} data-testid={`mk-layout-${i}-in-${j}`} />
+                      </td>
+                      <td>
+                        <input type="text" defaultValue={l.names[j] ?? ""} maxLength={32} onBlur={(e) => e.target.value !== (l.names[j] ?? "") && save(key, { names: obs.map((_, k) => (k === j ? e.target.value.trim() || `Track ${j + 1}` : (l.names[k] ?? `Track ${k + 1}`))) })} aria-label={`Timeline name for track ${j + 1}`} data-testid={`mk-layout-${i}-name-${j}`} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {noFights ? <p className="warnbox orange">No Game or Mix track comes in, so fights can&apos;t be found in recordings with this layout.</p> : null}
+            <div className="row">
+              {confirm === key ? (
+                <>
+                  <span>Forget “{l.name}”?</span>
+                  <button className="btn small danger" onClick={() => forget(key)} data-testid={`mk-layout-forget-ok-${i}`}>
+                    Forget it
+                  </button>
+                  <button className="btn small ghost" onClick={() => setConfirm(null)}>
+                    Keep it
+                  </button>
+                </>
+              ) : (
+                <button className="btn small ghost" onClick={() => setConfirm(key)} data-testid={`mk-layout-forget-${i}`}>
+                  Forget this layout…
+                </button>
+              )}
+            </div>
+          </details>
+        );
+      })}
+      {older.length ? (
+        <div className="mk-list">
+          <p className="dim">Remembered by an older version (roles only):</p>
+          {older.map((k) => (
+            <div key={k} className="mk-row" data-testid="mk-layout-older">
+              <span className="grow">{describeKey(k)}</span>
+              <span className="faint small">{(legacy?.[k] ?? []).map((r) => ROLE_NAME[r]).join(", ")}</span>
+              <button className="btn small ghost" onClick={() => forget(k)} aria-label={`Forget ${describeKey(k)}`}>
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

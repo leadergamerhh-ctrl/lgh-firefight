@@ -640,3 +640,27 @@ progress {
   height: calc(16px * var(--scale));
   flex: none;
 }
+
+/* 2.4: OBS layouts in Settings → Tracks (full width under the two columns). */
+.settings-grid > .span-all {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.table-wrap {
+  overflow-x: auto;
+  margin: 6px 0;
+}
+.mk-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.mk-table th,
+.mk-table td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.mk-table th {
+  color: var(--dim);
+  font-weight: 500;
+}
