@@ -6,7 +6,7 @@
 import { LABELS, ROLES, type Label, type Role } from "../core/types";
 import { DEFAULT_CLEANUP, type SoftFiller } from "../callout/core";
 import { DEFAULT_SETTINGS } from "../analysis/presets";
-import { FILTERS } from "../swipe/deck";
+import { DEFAULT_DIRS, FILTERS, type DirMap, type SwipeAct } from "../swipe/deck";
 import {
   BUILT_IN_WORKSPACES,
   CUSTOM_VERSION,
@@ -202,6 +202,7 @@ export function customOf(raw: unknown): Custom {
   const exports = uniqById(arr(raw.exports).map(exportPreset)).slice(0, 30);
   const templates = uniqById(arr(raw.templates).map(template)).slice(0, 30);
   const up = sw.up === "star" ? "star" : typeof sw.up === "number" && Number.isInteger(sw.up) ? sw.up : DEFAULT_SWIPE.up;
+  const dirs = swipeDirs(sw.dirs, up);
   return {
     v: Math.max(CUSTOM_VERSION, v),
     workspaces: workspaces(raw.workspaces),
@@ -216,7 +217,8 @@ export function customOf(raw: unknown): Custom {
     cleanup: uniqById(arr(raw.cleanup).map(cleanupPreset)).slice(0, 30),
     fillers: fillerList(raw.fillers),
     swipe: {
-      up,
+      up: dirs.up === "star" || typeof dirs.up === "number" ? dirs.up : up,
+      dirs,
       card: sw.card === "s" || sw.card === "l" ? sw.card : "m",
       speed: [0.5, 1, 1.5, 2, 3].includes(sw.speed as number) ? (sw.speed as number) : 1,
       deck: FILTERS.some((f) => f.id === sw.deck) ? (sw.deck as Custom["swipe"]["deck"]) : DEFAULT_SWIPE.deck,
@@ -237,4 +239,13 @@ export function customOf(raw: unknown): Custom {
       tags: tags(df.tags),
     },
   };
+}
+
+const isAct = (x: unknown): x is SwipeAct => x === "keep" || x === "cut" || x === "star" || x === "later" || (typeof x === "number" && Number.isInteger(x) && x >= 1);
+
+/** Each direction's action; a direction that's missing or damaged falls back to its 2.2/2.3 meaning (↑: `up`). */
+function swipeDirs(x: unknown, up: "star" | number): DirMap {
+  const d = isObj(x) ? x : {};
+  const base: DirMap = { ...DEFAULT_DIRS, up };
+  return { right: isAct(d.right) ? d.right : base.right, left: isAct(d.left) ? d.left : base.left, up: isAct(d.up) ? d.up : base.up, down: isAct(d.down) ? d.down : base.down };
 }

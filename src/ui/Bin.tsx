@@ -442,7 +442,7 @@ function ClipBin({ p, binId }: { p: Project; binId: string }) {
       {!all.length ? (
         <div className="empty">
           <h3>{bin.kind === "selects" ? "No selects yet" : "This bin is empty"}</h3>
-          <p>{bin.kind === "selects" ? "Star a clip (swipe up in Swipe review, or right-click → Star), give it the ★ Select tag (key 1), or drag it here." : "Drag clips here from the timeline, use “Add to bin” in the Inspector, or make a subclip in the Source monitor."}</p>
+          <p>{bin.kind === "selects" ? "Star a clip (↑ in Swipe review unless you changed it, or right-click → Star), give it the ★ Select tag (key 1), or drag it here." : "Drag clips here from the timeline, use “Add to bin” in the Inspector, or make a subclip in the Source monitor."}</p>
         </div>
       ) : all.length && !shown.length ? (
         <div className="empty">

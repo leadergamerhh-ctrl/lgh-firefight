@@ -5,7 +5,7 @@
  */
 import type { AnalysisSettings, Label, Role } from "../core/types";
 import type { CleanupOpts } from "../callout/core";
-import type { Filter } from "../swipe/deck";
+import type { DirMap, Filter } from "../swipe/deck";
 import type { TagDef } from "../edit/model";
 
 export const CUSTOM_VERSION = 1;
@@ -51,8 +51,10 @@ export interface CleanupPreset {
 }
 
 export interface SwipePrefs {
-  /** What ↑ (or a swipe up) does: star the clip, or keep it with this tag (tag id). */
+  /** What ↑ does, as 2.2/2.3 stored it (kept equal to `dirs.up` when it's star or a tag, for older versions). */
   up: "star" | number;
+  /** What each direction does (2.4): keep, cut, star, later, or keep and add a tag (tag id). */
+  dirs: DirMap;
   card: "s" | "m" | "l";
   /** Playback speed a card starts at. */
   speed: number;
@@ -148,7 +150,7 @@ export const BUILT_IN_WORKSPACES: WorkspaceLayout[] = [
 ];
 
 export const DEFAULT_LOOK: Look = { accent: null, transcriptPx: 15, clipThumbs: true, clipText: true };
-export const DEFAULT_SWIPE: SwipePrefs = { up: "star", card: "m", speed: 1, deck: "suggested", order: "timeline" };
+export const DEFAULT_SWIPE: SwipePrefs = { up: "star", dirs: { right: "keep", left: "cut", up: "star", down: "later" }, card: "m", speed: 1, deck: "suggested", order: "timeline" };
 export const DEFAULT_TRACK_PREFS: TrackPrefs = { template: null, roleColours: {}, syncLock: true };
 export const DEFAULT_DEFAULTS: Defaults = { autosaveSec: 1, backups: 20, targetMin: 12, tags: null };
 export const ALL_FILES_OFF: Record<ExtraFile, boolean> = { xml: false, edl: false, csv: false, srt: false, txt: false, mp4: false };

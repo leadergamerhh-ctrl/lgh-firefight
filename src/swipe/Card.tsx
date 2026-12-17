@@ -40,14 +40,14 @@ interface Props {
   playing?: boolean;
   progress?: number;
   rate?: number;
-  /** What ↑ does when it isn't ★ (a tag's name). */
-  upText?: string;
+  /** The stamp each direction shows (Settings → Swipe review decides what each does). */
+  stamps?: Record<Dir, { text: string; cls: string }>;
   onPointerDown?: (e: RPE<HTMLDivElement>) => void;
   onPointerMove?: (e: RPE<HTMLDivElement>) => void;
   onPointerUp?: (e: RPE<HTMLDivElement>) => void;
 }
 
-export function Card({ p, clip, media, player, role, drag, bounce, playing, progress, rate, upText, onPointerDown, onPointerMove, onPointerUp }: Props) {
+export function Card({ p, clip, media, player, role, drag, bounce, playing, progress, rate, stamps = STAMP, onPointerDown, onPointerMove, onPointerUp }: Props) {
   const slot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const s = slot.current;
@@ -73,8 +73,8 @@ export function Card({ p, clip, media, player, role, drag, bounce, playing, prog
         {!player?.video.getAttribute("src") ? <div className="card-wait">Getting this recording ready to play…</div> : null}
       </div>
       {role === "current" && drag?.dir ? (
-        <div className={`stamp ${STAMP[drag.dir].cls}`} style={{ opacity: Math.min(1, drag.amount) }}>
-          {drag.dir === "up" && upText ? upText : STAMP[drag.dir].text}
+        <div className={`stamp ${stamps[drag.dir].cls}`} style={{ opacity: Math.min(1, drag.amount) }} data-testid="swipe-stamp">
+          {stamps[drag.dir].text}
         </div>
       ) : null}
       <div className="card-top">

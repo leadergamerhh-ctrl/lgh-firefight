@@ -9,7 +9,7 @@ export const NAV: { id: SettingsTab; name: string; words: string }[] = [
   { id: "analysis", name: "Analysis", words: "sensitivity threshold merge join fight tail detection quiet loud" },
   { id: "detection", name: "Detection presets", words: "preset game fortnite warzone valorant obs layout import export" },
   { id: "callout", name: "Callout", words: "words transcript speech model clean up filler um uh pauses captions preset" },
-  { id: "swipe", name: "Swipe review", words: "swipe up star tag card size speed deck order autoplay words" },
+  { id: "swipe", name: "Swipe review", words: "swipe up down left right direction arrows keep cut later star tag card size speed deck order autoplay words" },
   { id: "tracks", name: "Tracks", words: "track template sync lock role colours colors obs layouts music sfx voiceover" },
   { id: "exports", name: "Export presets", words: "export preset premiere xml edl csv srt txt mp4 folder name pattern ctrl shift e render quality stereo mono" },
   { id: "keys", name: "Keyboard", words: "keys shortcuts keymap hotkeys bind import export" },

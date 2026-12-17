@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { commit, start, undo } from "../edit/history";
 import { allClips, findClip } from "../edit/ops";
 import { projectWith, seg } from "../edit/testkit";
-import { addTotal, buildDeck, emptyTotals, FIGHT_BOUNCE_MS, suggestedDir, swipe } from "./deck";
+import { act, addTotal, buildDeck, cutDir, emptyTotals, FIGHT_BOUNCE_MS, stampOf, suggestedAct, suggestedDir, swipe } from "./deck";
 import { PadReader } from "./gamepad";
 import { dragView, MAX_TILT, release } from "./gestures";
 import { COOLDOWN_MS, WheelSwipe } from "./trackpad";
@@ -53,6 +53,38 @@ describe("swipe deck", () => {
     expect(again?.kind === "done" && findClip(again.p, id)!.tags).toEqual([tag]);
     const gone = swipe(p, id, "up", null, 0, 9999);
     expect(gone.kind === "done" && findClip(gone.p, id)).toMatchObject({ starred: true });
+  });
+
+  it("2.4: every action works whatever direction it's on; a fight still needs a second cut", () => {
+    const p = session();
+    const id = allClips(p)[2]!.id;
+    const fight = allClips(p).find((c) => c.label === "FIGHT")!.id;
+    const k = act(p, id, "keep", null, 0);
+    expect(k.kind === "done" && findClip(k.p, id)).toMatchObject({ locked: true });
+    const l = act(p, id, "later", null, 0);
+    expect(l.kind === "done" && findClip(l.p, id)).toMatchObject({ later: true });
+    const t = act(p, id, p.tags[2]!.id, null, 0);
+    expect(t.kind === "done" && findClip(t.p, id)!.tags).toEqual([p.tags[2]!.id]);
+    const c = act(p, id, "cut", null, 0);
+    expect(c.kind === "done" && findClip(c.p, id)).toBeFalsy();
+    expect(act(p, fight, "cut", null, 1000).kind).toBe("bounce");
+    expect(act(p, fight, "cut", 1000, 1000 + FIGHT_BOUNCE_MS - 1).kind).toBe("done");
+    // Same result as the 2.2 directions for the out-of-the-box map.
+    expect(JSON.stringify(swipe(p, id, "left", null, 0))).toBe(JSON.stringify(act(p, id, "cut", null, 0)));
+  });
+
+  it("2.4: stamps, the cutting direction and Enter's action follow the map", () => {
+    const p = session();
+    expect(stampOf("cut", p.tags)).toEqual({ text: "CUT", cls: "cut" });
+    expect(stampOf(p.tags[1]!.id, p.tags).text).toBe(p.tags[1]!.name.toUpperCase());
+    expect(stampOf(9999, p.tags).text).toBe("★ STAR");
+    expect(cutDir({ right: "cut", left: "keep", up: "star", down: "later" })).toBe("right");
+    expect(cutDir({ right: "keep", left: "keep", up: "star", down: "later" })).toBeNull();
+    const fight = allClips(p).find((c) => c.label === "FIGHT")!;
+    expect(suggestedAct(fight)).toBe(suggestedDir(fight) === "left" ? "cut" : "keep");
+    let tot = addTotal(emptyTotals(), "cut", 5000);
+    tot = addTotal(tot, 3, 1000);
+    expect(tot).toMatchObject({ cut: 1, cutMs: 5000, kept: 1 });
   });
 
   it("← cuts with a ripple into the Cut pile", () => {

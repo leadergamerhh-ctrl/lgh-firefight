@@ -14,7 +14,7 @@ import { ACCENT_PRESETS, accentWarnings } from "../../theme/accent";
 import { T } from "../../theme/tokens";
 import { edit, saveSettings, setPrefs, setSettings, toast, useApp } from "../../state/store";
 import { setCalloutSettings, useCalloutSettings } from "../../state/callout";
-import { FILTERS } from "../../swipe/deck";
+import { DIR_ARROW, DIR_NAME, DIRS, FILTERS, type SwipeAct } from "../../swipe/deck";
 import { custom, resetSection, setCustom, useCustom } from "../../settings/store";
 import { applyWorkspace, moveWorkspace, removeWorkspace, renameWorkspace, saveWorkspace, updateWorkspace } from "../../settings/workspaces";
 import { applyTemplate, exportName, templateFrom, withDetection } from "../../settings/apply";
@@ -598,19 +598,45 @@ export function SwipeSection() {
   return (
     <div className="col" data-testid="mk-swipe">
       <SectionHead title="Swipe review" onReset={() => resetSection("swipe")} />
-      <label className="setting">
-        <span>↑ (swipe up) does</span>
-        <select value={String(sw.up)} onChange={(e) => set({ up: e.target.value === "star" ? "star" : Number(e.target.value) })} data-testid="mk-swipe-up">
-          <option value="star">★ Star and keep</option>
-          {(tags ?? []).map((t) => (
-            <option key={t.id} value={t.id}>
-              Keep and tag “{t.name}”
-            </option>
-          ))}
-          {typeof sw.up === "number" && !tags?.some((t) => t.id === sw.up) ? <option value={sw.up}>Keep and tag (tag {sw.up})</option> : null}
-        </select>
-        <span />
-      </label>
+      {DIRS.map((d) => (
+        <label className="setting" key={d}>
+          <span>
+            {DIR_ARROW[d]} (swipe {DIR_NAME[d]}) does
+          </span>
+          <select
+            value={String(sw.dirs[d])}
+            onChange={(e) => {
+              const v = e.target.value;
+              const a: SwipeAct = v === "keep" || v === "cut" || v === "star" || v === "later" ? v : Number(v);
+              const dirs = { ...sw.dirs, [d]: a };
+              set({ dirs, ...(d === "up" && (a === "star" || typeof a === "number") ? { up: a } : {}) });
+            }}
+            data-testid={`mk-swipe-${d}`}
+          >
+            <option value="keep">Keep</option>
+            <option value="cut">Cut</option>
+            <option value="star">★ Star and keep</option>
+            <option value="later">Later</option>
+            {(tags ?? []).map((t) => (
+              <option key={t.id} value={t.id}>
+                Keep and tag “{t.name}”
+              </option>
+            ))}
+            {typeof sw.dirs[d] === "number" && !tags?.some((t) => t.id === sw.dirs[d]) ? <option value={sw.dirs[d]}>Keep and tag (tag {sw.dirs[d]})</option> : null}
+          </select>
+          <span />
+        </label>
+      ))}
+      {!DIRS.some((d) => sw.dirs[d] === "cut") ? (
+        <p className="warnbox orange" data-testid="mk-swipe-nocut">
+          No direction cuts clips, so Swipe review can only keep them. Enter still does the suggestion, including cuts.
+        </p>
+      ) : null}
+      {!DIRS.some((d) => sw.dirs[d] !== "cut" && sw.dirs[d] !== "later") ? (
+        <p className="warnbox orange" data-testid="mk-swipe-nokeep">
+          No direction keeps clips. Enter still keeps a clip when that&apos;s the suggestion.
+        </p>
+      ) : null}
       <label className="setting">
         <span>Card size</span>
         <select value={sw.card} onChange={(e) => set({ card: e.target.value as Custom["swipe"]["card"] })} data-testid="mk-swipe-card">

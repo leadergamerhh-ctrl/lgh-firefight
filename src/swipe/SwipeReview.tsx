@@ -13,7 +13,7 @@ import { doUndo, edit, mediaOf, project, toast, useApp } from "../state/store";
 import { scrollIntoView, toggleTag, trimToAction } from "../ui/commands";
 import * as engine from "../ui/playback/engine";
 import { Card } from "./Card";
-import { addTotal, buildDeck, clipMs, emptyTotals, FIGHT_BOUNCE_MS, FILTERS, suggestedDir, swipe, type Dir, type Filter, type Totals } from "./deck";
+import { act, actName, addTotal, buildDeck, clipMs, cutDir, DIR_ARROW, DIR_NAME, DIRS, emptyTotals, FIGHT_BOUNCE_MS, FILTERS, stampOf, suggestedAct, type Dir, type Filter, type SwipeAct, type Totals } from "./deck";
 import { pollGamepads } from "./gamepad";
 import { dragView, exitTo, release, type DragView } from "./gestures";
 import { Pool } from "./preload";
@@ -38,6 +38,7 @@ interface UndoEntry {
 interface Ghost {
   id: number;
   dir: Dir;
+  stamp: { text: string; cls: string };
   snap: HTMLCanvasElement | null;
   clip: Clip;
   at: number;
@@ -58,9 +59,10 @@ export function SwipeReview() {
   const prefs = useApp((s) => s.prefs);
   const rtAll = useApp((s) => s.media);
   const p = h.present;
-  const upId = useCustom((s) => (typeof s.c.swipe.up === "number" ? s.c.swipe.up : null));
-  const upTag = upId === null ? null : (p.tags.find((t) => t.id === upId) ?? null);
   const prefsSw = useCustom((s) => s.c.swipe);
+  const dirs = prefsSw.dirs;
+  const stamps = useMemo(() => Object.fromEntries(DIRS.map((d) => [d, stampOf(dirs[d], p.tags)])) as Record<Dir, { text: string; cls: string }>, [dirs, p.tags]);
+  const cutsWith = cutDir(dirs);
   const [filter, setFilter] = useState<Filter | "callout">(() => (useApp.getState().swipeDeck ? "callout" : custom().swipe.deck));
   const [skipShort, setSkipShort] = useState(() => {
     try {
@@ -153,12 +155,16 @@ export function SwipeReview() {
     }
   };
 
-  const doSwipe = useCallback(
-    (dir: Dir) => {
+  /** A swipe in a direction does what Settings → Swipe review says; Enter does the suggestion (keep or cut). */
+  const doSwipe = (dir: Dir) => doAct(dirs[dir], dir);
+  const doAct = useCallback(
+    (a: SwipeAct, dirIn?: Dir) => {
       if (!current) return;
+      // The card flies the way of the direction that does this (Enter: wherever that action lives, else right/left).
+      const dir: Dir = dirIn ?? DIRS.find((d) => dirs[d] === a) ?? (a === "cut" ? "left" : "right");
       const now = performance.now();
       const q = project();
-      const r = swipe(q, current.id, dir, bounce?.id === current.id ? bounce.at : null, now, upTag?.id);
+      const r = act(q, current.id, a, bounce?.id === current.id ? bounce.at : null, now);
       if (r.kind === "missing") return setIndex((i) => i + 1);
       if (r.kind === "bounce") {
         setBounce({ id: current.id, at: now });
@@ -170,18 +176,19 @@ export function SwipeReview() {
       const before = totals;
       edit(() => r.p, `Swipe: ${r.what.toLowerCase()}`);
       undoStack.current.push({ index, totals: before, depth: useApp.getState().h!.past.length });
-      setTotals(addTotal(before, dir === "up" && upTag ? "right" : dir, ms));
+      const didAct: SwipeAct = typeof a === "number" && !q.tags.some((t) => t.id === a) ? "star" : a;
+      setTotals(addTotal(before, didAct, ms));
       setBounce(null);
       setDrag(null);
-      const g: Ghost = { id: ++ghostId.current, dir, snap: snapshot(), clip: current, at: now };
+      const g: Ghost = { id: ++ghostId.current, dir, stamp: stampOf(didAct, q.tags), snap: snapshot(), clip: current, at: now };
       setGhosts((x) => [...x.slice(-2), g]);
       window.setTimeout(() => setGhosts((x) => x.filter((y) => y.id !== g.id)), prefs.reduceMotion ? 140 : 240);
-      if (prefs.sfx) sfx(dir === "left" ? "chop" : dir === "up" ? "chime" : dir === "down" ? "later" : "whoosh", prefs.sfxVolume);
+      if (prefs.sfx) sfx(didAct === "cut" ? "chop" : didAct === "later" ? "later" : didAct === "keep" ? "whoosh" : "chime", prefs.sfxVolume);
       setIndex((i) => i + 1);
       setPlaying(true);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [current, bounce, totals, index, prefs, upTag],
+    [current, bounce, totals, index, prefs, dirs],
   );
 
   const undo = useCallback(() => {
@@ -231,7 +238,7 @@ export function SwipeReview() {
       else if (e.key === " ") setPlaying((x) => !x);
       else if (e.key === "j" || e.key === "J") seekRel(-2);
       else if (e.key === "l" || e.key === "L") seekRel(2);
-      else if (e.key === "Enter" && current) doSwipe(suggestedDir(current));
+      else if (e.key === "Enter" && current) doAct(suggestedAct(current));
       else if ((e.key === "t" || e.key === "T") && current) sideEdit(() => trimToAction([current.id]));
       else if (/^[1-8]$/.test(e.key) && current) {
         const t = tagForSlot(project().tags, Number(e.key));
@@ -403,7 +410,7 @@ export function SwipeReview() {
                 playing={playing}
                 progress={progress}
                 rate={rate}
-                upText={upTag ? upTag.name.toUpperCase() : undefined}
+                stamps={stamps}
                 onPointerDown={onDown}
                 onPointerMove={onMove}
                 onPointerUp={onUp}
@@ -414,7 +421,7 @@ export function SwipeReview() {
             ))}
             {showBounce ? (
               <div className="bounce-msg" role="alert" data-testid="fight-bounce">
-                This is a fight. Swipe left again to cut it.
+                {cutsWith ? `This is a fight. Swipe ${DIR_NAME[cutsWith]} again to cut it.` : "This is a fight. Do it again to cut it."}
               </div>
             ) : null}
           </div>
@@ -426,18 +433,11 @@ export function SwipeReview() {
 
       {prefs.swipeHints && !done && deck.length ? (
         <footer className="swipe-hints">
-          <span>
-            <kbd>←</kbd> cut
-          </span>
-          <span>
-            <kbd>→</kbd> keep
-          </span>
-          <span>
-            <kbd>↑</kbd> {upTag ? `tag “${upTag.name}”` : "star"}
-          </span>
-          <span>
-            <kbd>↓</kbd> later
-          </span>
+          {(["left", "right", "up", "down"] as Dir[]).map((d) => (
+            <span key={d} data-testid={`swipe-hint-${d}`}>
+              <kbd>{DIR_ARROW[d]}</kbd> {actName(dirs[d], p.tags)}
+            </span>
+          ))}
           <span>
             <kbd>Space</kbd> play
           </span>
@@ -484,8 +484,8 @@ function GhostCard({ g, reduce }: { g: Ghost; reduce: boolean }) {
   return (
     <div className="card ghost" ref={ref} style={{ ["--label" as string]: info.color }} aria-hidden>
       <div className="card-media" ref={holder} />
-      <div className={`stamp ${g.dir === "right" ? "keep" : g.dir === "left" ? "cut" : g.dir === "up" ? "star" : "later"}`} style={{ opacity: 1 }}>
-        {g.dir === "right" ? "KEEP" : g.dir === "left" ? "CUT" : g.dir === "up" ? "★ STAR" : "LATER"}
+      <div className={`stamp ${g.stamp.cls}`} style={{ opacity: 1 }}>
+        {g.stamp.text}
       </div>
     </div>
   );

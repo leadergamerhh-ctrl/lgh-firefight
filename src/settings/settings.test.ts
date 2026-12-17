@@ -48,7 +48,7 @@ describe("Make it yours: the settings schema", () => {
       detection: [{ id: "d1", name: "Warzone", s: { ...withDetection(DEFAULT_SETTINGS, { id: "x", name: "x", s: { ...DEFAULT_SETTINGS, mergeMs: 15000 } }), calibratedDb: undefined, preset: undefined } as never }],
       cleanup: [{ id: "c1", name: "Tight", opts: { ...DEFAULT_CLEANUP, scope: undefined, pauseMs: 600, extra: ["bruh"] } as never }],
       fillers: ["bruh", "literally"],
-      swipe: { up: 2, card: "l", speed: 1.5, deck: "talk", order: "longest" },
+      swipe: { up: 2, dirs: { right: "cut", left: "keep", up: 2, down: "star" }, card: "l", speed: 1.5, deck: "talk", order: "longest" },
       tracks: { template: "t1", roleColours: { mic: "#00FF00" }, syncLock: false },
       templates: [{ id: "t1", name: "Music + SFX", tracks: [{ kind: "free", name: "Music", colour: "#4ade80", syncLock: true, volumeDb: -6 }] }],
       exports: [{ id: "e1", name: "Phone", pattern: "{project}_{date}", folder: "C:\\Exports", files: { xml: true, edl: false, csv: true, srt: true, txt: false, mp4: true }, stereo: "mono", skipEmpty: true, off: ["Party"], height: 480 }],
@@ -73,6 +73,15 @@ describe("Make it yours: the settings schema", () => {
     // A damaged quick key is dropped (the tag then follows its place in the list); the tag itself is kept.
     const bad = customOf({ defaults: { tags: [{ id: 1, name: "Hype", color: "#ff0000", key: 99 }, { id: 2, name: "X", color: "#ff0000", key: "1" }] } });
     expect(bad.defaults.tags).toEqual([{ id: 1, name: "Hype", color: "#ff0000" }, { id: 2, name: "X", color: "#ff0000" }]);
+  });
+
+  it("2.4 swipe directions: a 2.2/2.3 file keeps its ↑; damaged directions fall back; ↑ stays readable by older versions", () => {
+    expect(customOf({ swipe: { up: 3 } }).swipe.dirs).toEqual({ right: "keep", left: "cut", up: 3, down: "later" });
+    expect(customOf({}).swipe.dirs).toEqual({ right: "keep", left: "cut", up: "star", down: "later" });
+    const c = customOf({ swipe: { up: "star", dirs: { right: "later", left: "bin it", up: 0, down: 4 } } });
+    expect(c.swipe.dirs).toEqual({ right: "later", left: "cut", up: "star", down: 4 });
+    expect(customOf({ swipe: { dirs: { up: 5 } } }).swipe.up).toBe(5);
+    expect(customOf({ swipe: { up: 5, dirs: { up: "cut" } } }).swipe.up).toBe(5);
   });
 
   it("built-in workspaces always exist and keep their names; a dangling template or export id is dropped", () => {
