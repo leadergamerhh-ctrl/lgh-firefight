@@ -404,7 +404,7 @@ export function restoreFrom(json: string) {
 
 export function mediaFromView(v: MediaView, s: Pick<AppSettings, "layouts" | "obsLayouts"> = {}): Media {
   const fps: Fps = v.probe.video ? [v.probe.video.fpsNum, v.probe.video.fpsDen] : [60, 1];
-  const tracks = v.probe.audio.map((a, i) => ({ index: i, codec: a.codec, channels: a.channels, title: a.title }));
+  const tracks = v.probe.audio.map((a, i) => ({ index: i, codec: a.codec, channels: a.channels, title: a.title, ...(a.sampleRate ? { sampleRate: a.sampleRate } : {}) }));
   const g = guessLayout(tracks, s);
   const include = tracks.map((_, i) => g.include?.[i] ?? true);
   return { key: v.key, contentId: v.contentId, path: v.path, name: v.name, durationMs: v.probe.durationMs, fps, width: v.probe.video?.width ?? 1920, height: v.probe.video?.height ?? 1080, container: v.probe.container, videoCodec: v.probe.video?.codec ?? null, tracks, roles: g.roles, rolesHow: g.how, gains: tracks.map(() => 1), include, ...(g.trackNames ? { trackNames: g.trackNames } : {}), addedAt: Date.now() };

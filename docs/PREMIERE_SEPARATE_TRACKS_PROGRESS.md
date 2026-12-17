@@ -10,7 +10,7 @@ Anywhere, in the unreleased 2.6 branch).
 |---|---|
 | M0 · Recon + diagnosis | DONE |
 | M1 · WAV extraction | DONE (full suite green: Rust all ok, vitest 508, ground truth 56, Playwright 69 + browser 3, real-app smoke 12+8+8 steps, recordings unchanged 13) |
-| M2 · XML in both modes + checker + golden files | NOT STARTED |
+| M2 · XML in both modes + checker + golden files | DONE (full suite green: vitest 518, ground truth 56, Rust all ok incl. 9 septracks, Playwright 69 + browser 3, real-app smoke, recordings unchanged 13) |
 | M3 · SFX tracks, names, Export dialog section (Stop point A) | NOT STARTED |
 | M4 · Final verification | NOT STARTED |
 
@@ -165,3 +165,35 @@ Decisions:
    ±0.5 ms by any program. Sync is exact to what the file says; the truth checks allow the container's 1 ms.
 3. **Not yet covered by a test:** the one-at-a-time fallback after a shared run fails (no FFmpeg-made fixture has a
    stream FFmpeg can't decode). The single-WAV path it uses is tested.
+
+## M2 · XML in both modes + checker + golden files — DONE
+
+`src/export/septracks/wavPlan.ts` (which WAVs, their names and folder, frame mapping) and `src/export/xmeml.ts`.
+
+- [x] **WAV mode** (`audio: {mode: "wav", wavs}`): each recording stream's clips read their own WAV (`<file id="wfile-N">`,
+      24-bit, the stream's own rate and channel count, `trackindex 1`), still linked to the video clip, which keeps
+      reading the recording. Same start/end; in/out the same for whole-stream WAVs.
+- [x] **Only the parts I used:** used ranges = every clip's in/out ± 2 s handles, merged; each audio clip's in/out
+      is mapped into the joined WAV (`wavFrame`), length unchanged.
+- [x] **Stereo split into mono:** one mono WAV per channel (`…_A1_Mix_L.wav`, `…_R.wav`); Rust's WAV job takes a
+      `channel` and copies that channel alone (`pan=mono|c0=cN`, tested sample for sample against the stereo WAV).
+- [x] **Missing WAV** (skipped: offline, foreign file in the way) → that stream stays on the recording, as in link
+      mode; nothing disappears.
+- [x] **Link mode fix:** every audio block of a file now declares its layout (FCP7 XML `<layout>` mono/stereo and one
+      `<audiochannel>` per channel with `sourcechannel` + `channellabel`) and the stream's real sample rate (probe;
+      older projects: 48 kHz). Link mode still depends on Premiere's own split of a multi-stream MP4: WAV mode is the
+      default from M3 because it doesn't.
+- [x] Link mode with stereo split keeps its channel-per-track description (unchanged; documented in DEVLOG).
+- [x] **Checker rule "no merged streams":** within each linked clip group, two tracks reading the same (file,
+      audio track) fail unless they are the L/R pair of a split stereo track; several tracks reading a file whose audio
+      is one block of more than 2 channels fail.
+- [x] Audio clip names in WAV mode carry the track ("FIGHT · rec.mp4 · Mic"); video clip names unchanged.
+- [x] Golden files: `tracks-wav-2/4/6/8.xml` new. `tracks-2/4/6/8.xml` and `tracks-free.xml` changed **only** in the
+      recording's/audio file's `<audio>` blocks (layout + audiochannel added). `rough-60.xml` (legacy project) is
+      byte-identical; EDL and CSV goldens unchanged.
+
+Tests (`src/export/export.test.ts`, "separate tracks as WAV files", 9 new): WAV mode for 2/4/6/8 streams (each
+track its own WAV, sourcetrack 1, in/out/start/end match V1, picture still the recording), names safe and unique,
+only-the-parts-used mapping, mono split L/R WAVs, missing WAV fallback, legacy bytes, and the checker refusing both
+kinds of merged streams (while allowing a split mono pair). Rust: `a_split_channel_is_its_own_mono_wav_sample_for_sample`.
+

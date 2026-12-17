@@ -11,6 +11,7 @@ import { LABEL_DEFAULT, type Label } from "../core/types";
 import { fpsValue, type AudioClip, type AudioFile, type Media, type Project, type TimelineTrack } from "../edit/model";
 import { dbToGain, legacyTable, streamOn, tracksOf } from "../tracks/trackTable";
 import { events, isNtsc, pathUrl, premierePath, timebase, xmlEscape as x, type Event } from "./common";
+import { refKey, wavFrame, type WavRef } from "./septracks/wavPlan";
 import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
 
 export const PREMIERE_LABEL: Record<Label, string> = { FIGHT: "Mango", TALK: "Caribbean", QUIET: "Lavender", DOWNTIME: "Tan", DEAD_AIR: "Brown", UNSURE: "Purple" };
@@ -24,6 +25,11 @@ export interface XmlOpts {
   stereo?: "stereo" | "mono";
   /** SFX Board: markers for approved sounds (on by default) and the optional SFX Board track. Nothing without approved cues. */
   sfx?: SfxExportOpts;
+  /**
+   * Separate tracks. "wav": each recording stream's clips read its own WAV (from `wavs`; a stream without one stays
+   * on the recording, as in link mode). "link" (the default here): the clips read the streams from the recording.
+   */
+  audio?: { mode: "wav" | "link"; wavs?: WavRef[] };
 }
 
 const rate = (fps: Media["fps"]) => `<rate><timebase>${timebase(fps)}</timebase><ntsc>${isNtsc(fps) ? "TRUE" : "FALSE"}</ntsc></rate>`;
@@ -48,7 +54,7 @@ export function exportTracks(p: Project, opts: XmlOpts = {}): { on: TimelineTrac
 }
 
 /** True while the project still exports the pre-1.2 bytes. */
-export const isLegacyExport = (p: Project, opts: XmlOpts = {}) => (p.tracksLegacy === true || !p.tracks) && !opts.exclude?.length && !opts.skipEmpty && (opts.stereo ?? "stereo") === "stereo";
+export const isLegacyExport = (p: Project, opts: XmlOpts = {}) => (p.tracksLegacy === true || !p.tracks) && !opts.exclude?.length && !opts.skipEmpty && (opts.stereo ?? "stereo") === "stereo" && opts.audio?.mode !== "wav";
 
 export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", opts: XmlOpts = {}): string {
   const legacy = isLegacyExport(p, opts);
@@ -89,8 +95,35 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
   };
   const aOn = seqTracks.map((st) => (st.t.kind === "source" ? ev.map((e) => streamOn(st.t, e.media.key)) : ev.map(() => null)));
 
-  const oneAudio = (c: number) => `<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>${c}</channelcount></audio>`;
-  const audioOf = (channels: number[]) => (mono ? channels.map((c) => new Array<string>(Math.max(1, c)).fill(oneAudio(1)).join("")).join("") : channels.map((c) => oneAudio(Math.max(1, c))).join(""));
+  // Each audio block says how many channels it has and how they're laid out (Apple's FCP7 XML: layout mono/stereo,
+  // one audiochannel per channel with its source channel and label), so Premiere never has to guess. Legacy exports
+  // keep their old bytes.
+  const chanDesc = (c: number) => {
+    const ch = (n: number, label: string) => `<audiochannel><sourcechannel>${n}</sourcechannel><channellabel>${label}</channellabel></audiochannel>`;
+    if (c === 1) return `<layout>mono</layout>${ch(1, "discrete")}`;
+    if (c === 2) return `<layout>stereo</layout>${ch(1, "left")}${ch(2, "right")}`;
+    return Array.from({ length: c }, (_, k) => ch(k + 1, "discrete")).join("");
+  };
+  const oneAudio = (c: number, sr = 48000, depth = 16) =>
+    legacy ? `<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>${c}</channelcount></audio>` : `<audio><samplecharacteristics><depth>${depth}</depth><samplerate>${sr}</samplerate></samplecharacteristics><channelcount>${c}</channelcount>${chanDesc(c)}</audio>`;
+  const audioOf = (channels: number[], rates: number[] = []) =>
+    mono ? channels.map((c, i) => new Array<string>(Math.max(1, c)).fill(oneAudio(1, rates[i])).join("")).join("") : channels.map((c, i) => oneAudio(Math.max(1, c), rates[i])).join("");
+  const srOf = (m: Media, s: number) => m.tracks[s]?.sampleRate ?? 48000;
+
+  // Separate tracks, WAV mode: one WAV per stream (or per channel when stereo is split), each its own <file>.
+  const wavMode = opts.audio?.mode === "wav";
+  const wavBy = new Map((wavMode ? (opts.audio?.wavs ?? []) : []).map((w) => [refKey(w.mediaKey, w.stream, w.channel), w]));
+  const wavOf = (m: Media, stream: number, part: 0 | 1 | null): WavRef | undefined => wavBy.get(refKey(m.key, stream, part !== null && chans(m, stream) >= 2 ? part : null));
+  const wavIds = new Map<string, string>();
+  const wavDef = (w: WavRef, m: Media): { id: string; xml: string } => {
+    const k = refKey(w.mediaKey, w.stream, w.channel);
+    const have = wavIds.get(k);
+    if (have) return { id: have, xml: `<file id="${have}"/>` };
+    const id = `wfile-${wavIds.size + 1}`;
+    wavIds.set(k, id);
+    const block = `<audio><samplecharacteristics><depth>24</depth><samplerate>${srOf(m, w.stream)}</samplerate></samplecharacteristics><channelcount>${w.channels}</channelcount>${chanDesc(w.channels)}</audio>`;
+    return { id, xml: `<file id="${id}"><name>${x(w.fileName)}</name><pathurl>${x(pathUrl(w.path))}</pathurl>${rate(m.fps)}<duration>${w.lengthF}</duration><media>${block}</media></file>` };
+  };
   const fileDef = (m: Media) => {
     const id = fileIds.get(m.key)!;
     if (first.has(id)) return `<file id="${id}"/>`;
@@ -98,7 +131,10 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
     const dur = Math.round((m.durationMs / 1000) * fpsValue(m.fps));
     const path = premierePath(m);
     const fname = path.split(/[\\/]/).pop()!;
-    return `<file id="${id}"><name>${x(fname)}</name><pathurl>${x(pathUrl(path))}</pathurl>${rate(m.fps)}<duration>${dur}</duration><timecode>${rate(m.fps)}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode><media><video><samplecharacteristics>${rate(m.fps)}<width>${m.width}</width><height>${m.height}</height><anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></video>${audioOf(m.tracks.map((t) => t.channels))}</media></file>`;
+    return `<file id="${id}"><name>${x(fname)}</name><pathurl>${x(pathUrl(path))}</pathurl>${rate(m.fps)}<duration>${dur}</duration><timecode>${rate(m.fps)}<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode><media><video><samplecharacteristics>${rate(m.fps)}<width>${m.width}</width><height>${m.height}</height><anamorphic>FALSE</anamorphic><pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></video>${audioOf(
+      m.tracks.map((t) => t.channels),
+      m.tracks.map((_, i) => srOf(m, i)),
+    )}</media></file>`;
   };
   const links = (i: number) => {
     const out = [`<link><linkclipref>clipitem-v-${i + 1}</linkclipref><mediatype>video</mediatype><trackindex>1</trackindex><clipindex>${i + 1}</clipindex></link>`];
@@ -142,6 +178,7 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
     const marker = fade ? `<marker><comment>${x(fade)}</comment><name>${x(fade)}</name><in>${inF}</in><out>-1</out></marker>` : "";
     return `<clipitem id="clipitem-a${ti + 1}-f${k + 1}"><masterclipid>masterclip-${def.id}</masterclipid><name>${x(f.name)}</name><enabled>TRUE</enabled><duration>${fr(f.durationMs)}</duration>${rate(seqFps)}<start>${c.seqStartFrames}</start><end>${c.seqStartFrames + len}</end><in>${inF}</in><out>${inF + len}</out>${def.xml}<sourcetrack><mediatype>audio</mediatype><trackindex>${st.part === null ? 1 : Math.min(st.part, Math.max(1, f.channels) - 1) + 1}</trackindex></sourcetrack>${levels(c.gainDb + st.t.volumeDb)}${marker}</clipitem>`;
   };
+  const side = (st: SeqTrack) => (st.part === null ? "" : st.part === 0 ? " L" : " R");
   const aTrack = (t: number) => {
     const st = seqTracks[t]!;
     if (st.t.kind === "free") return freeOf(st.t).map((c, k) => freeItem(c, st, t, k)).join("");
@@ -149,6 +186,14 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
       .map((e, i) => {
         const src = aOn[t]![i];
         if (src === null || src === undefined) return "";
+        const w = wavOf(e.media, src, st.part);
+        if (w) {
+          // WAV mode: the clip reads its own WAV (one stream, track 1), still linked to the video clip.
+          const def = wavDef(w, e.media);
+          const inF = wavFrame(w.frames, e.clip.inF);
+          const outF = inF + (e.clip.outF - e.clip.inF);
+          return `<clipitem id="clipitem-a${t + 1}-${i + 1}"><masterclipid>masterclip-${def.id}</masterclipid><name>${x(`${clipName(e)} · ${st.t.name}${side(st)}`)}</name><enabled>TRUE</enabled><duration>${w.lengthF}</duration>${rate(e.media.fps)}<start>${e.start}</start><end>${e.end}</end><in>${inF}</in><out>${outF}</out>${def.xml}<sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack>${levels(st.t.volumeDb)}${links(i)}<labels><label2>${labelOf(e)}</label2></labels></clipitem>`;
+        }
         return `<clipitem id="clipitem-a${t + 1}-${i + 1}"><masterclipid>masterclip-${fileIds.get(e.media.key)}</masterclipid><name>${x(clipName(e))}</name><enabled>TRUE</enabled><duration>${durOf(e.media)}</duration>${rate(e.media.fps)}<start>${e.start}</start><end>${e.end}</end><in>${e.clip.inF}</in><out>${e.clip.outF}</out><file id="${fileIds.get(e.media.key)}"/><sourcetrack><mediatype>audio</mediatype><trackindex>${srcIndex(e.media, src, st.part)}</trackindex></sourcetrack>${levels(st.t.volumeDb)}${links(i)}<labels><label2>${labelOf(e)}</label2></labels></clipitem>`;
       })
       .join("");
@@ -160,7 +205,6 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
     .join("");
   // One marker per approved sound: from where the sound starts to where it ends, inside the sequence.
   const sfxMarkers = opts.sfx?.markers === false ? "" : sx.marks.map((m) => `<marker><comment>${x(m.comment)}</comment><name>${x(m.name)}</name><in>${Math.min(m.startF, total - 1)}</in><out>${Math.min(m.endF, total)}</out></marker>`).join("");
-  const side = (st: SeqTrack) => (st.part === null ? "" : st.part === 0 ? " L" : " R");
   // Premiere may not show track names from XML, so a marker at 0 lists them (legacy exports keep their bytes).
   const nameMarker = legacy || !seqTracks.length ? "" : `<marker><comment>${x(seqTracks.map((st, i) => `A${i + 1} = ${st.t.name}${side(st)}`).join(", "))}</comment><name>Audio tracks</name><in>0</in><out>-1</out></marker>`;
   const isMono = (t: TimelineTrack) => {

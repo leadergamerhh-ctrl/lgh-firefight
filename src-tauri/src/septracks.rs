@@ -43,6 +43,10 @@ pub struct WavItem {
     pub fps_num: u32,
     #[serde(default)]
     pub fps_den: u32,
+    /// Only this channel of the stream, as a mono WAV (0 = left, 1 = right), when stereo is split into mono tracks.
+    /// None: every channel of the stream.
+    #[serde(default)]
+    pub channel: Option<u32>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug)]
@@ -87,6 +91,8 @@ struct Made {
     frames: Option<Vec<[u64; 2]>>,
     #[serde(default)]
     fps: [u32; 2],
+    #[serde(default)]
+    channel: Option<u32>,
     wav_bytes: u64,
     wav_mtime_ms: u64,
     channels: u32,
@@ -170,12 +176,30 @@ pub fn wav_bytes(samples: u64, channels: u32) -> u64 {
     samples * channels as u64 * 3 + 4096
 }
 
+/// The audio filter that lines sample 0 up with the first video frame, then (for a split channel) keeps only that
+/// channel as mono. `pan` with one exact input channel per output copies the samples unchanged.
+fn align_chain(item: &WavItem, v0: i64) -> String {
+    match item.channel {
+        Some(c) => format!("aresample=first_pts={v0},pan=mono|c0=c{c}"),
+        None => format!("aresample=first_pts={v0}"),
+    }
+}
+
+/// What the WAV will hold: the stream, or one channel of it.
+fn out_info(item: &WavItem, info: StreamInfo) -> StreamInfo {
+    if item.channel.is_some() {
+        StreamInfo { channels: 1, ..info }
+    } else {
+        info
+    }
+}
+
 /// FFmpeg's arguments for one WAV (the output path last).
 pub fn ffmpeg_args(src: &Path, item: &WavItem, info: &StreamInfo, out: &Path) -> Vec<String> {
     let sr = info.sample_rate;
     let v0 = ((info.video_start_ms / 1000.0) * sr as f64).round() as i64;
     // Sample 0 of the output = the first video frame: pad a late stream, trim anything before the video.
-    let align = format!("aresample=first_pts={v0}");
+    let align = align_chain(item, v0);
     let mut a: Vec<String> = vec!["-y".into(), "-nostdin".into(), "-copyts".into(), "-i".into(), src.display().to_string(), "-vn".into(), "-sn".into(), "-dn".into()];
     match item.frames.as_deref().filter(|r| !r.is_empty()) {
         None => {
@@ -216,7 +240,7 @@ pub fn group_args(src: &Path, outs: &[(&WavItem, &StreamInfo, &Path)]) -> Vec<St
     let mut a: Vec<String> = vec!["-y".into(), "-nostdin".into(), "-copyts".into(), "-i".into(), src.display().to_string()];
     for (item, info, out) in outs {
         let v0 = ((info.video_start_ms / 1000.0) * info.sample_rate as f64).round() as i64;
-        a.extend(["-map".into(), format!("0:a:{}", item.stream), "-af".into(), format!("aresample=first_pts={v0}")]);
+        a.extend(["-map".into(), format!("0:a:{}", item.stream), "-af".into(), align_chain(item, v0)]);
         a.extend(["-c:a".into(), "pcm_s24le".into(), "-rf64".into(), "auto".into(), "-f".into(), "wav".into(), out.display().to_string()]);
     }
     a
@@ -241,7 +265,7 @@ pub fn space_needed(tools: &Tools, out_dir: &Path, sources: &[Source]) -> (u64, 
     let need = sources
         .iter()
         .filter(|s| reusable(&record, out_dir, s).is_none())
-        .filter_map(|s| stream_info(tools, &s.path, s.item.stream).ok().map(|i| wav_bytes(samples_of(&s.item, &i), i.channels)))
+        .filter_map(|s| stream_info(tools, &s.path, s.item.stream).ok().map(|i| out_info(&s.item, i)).map(|i| wav_bytes(samples_of(&s.item, &i), i.channels)))
         .sum();
     let free = cache::free_space(if out_dir.exists() { out_dir } else { out_dir.parent().unwrap_or(out_dir) });
     (need, free)
@@ -259,6 +283,7 @@ fn reusable<'a>(record: &'a Record, dir: &Path, s: &Source) -> Option<&'a Made> 
         && m.stream == s.item.stream
         && m.frames == s.item.frames
         && m.fps == fps
+        && m.channel == s.item.channel
         && m.wav_bytes == wav.len()
         && m.wav_mtime_ms == mtime_ms(&wav))
     .then_some(m)
@@ -307,7 +332,11 @@ pub fn extract(tools: &Tools, out_dir: &Path, sources: &[Source], cancel: &Cance
             r.skipped = Some(if dest.exists() { format!("{} is already in the folder and Eclipse Slash didn't make it, so it was left alone. Move or rename it and export again.", s.item.file_name) } else { e });
         } else {
             match stream_info(tools, &s.path, s.item.stream) {
+                Ok(info) if s.item.channel.is_some_and(|c| c >= info.channels) => {
+                    r.skipped = Some(format!("Audio track {} of {} has no channel {}.", s.item.stream + 1, s.path.display(), s.item.channel.unwrap_or(0) + 1));
+                }
                 Ok(info) => {
+                    let info = out_info(&s.item, info);
                     r.channels = info.channels;
                     r.sample_rate = info.sample_rate;
                     todo.push(Todo { i, info, part: part_path(out_dir, &s.item.file_name), replace: dest.exists(), dest });
@@ -421,6 +450,7 @@ pub fn extract(tools: &Tools, out_dir: &Path, sources: &[Source], cancel: &Cance
                 stream: s.item.stream,
                 frames: s.item.frames.clone(),
                 fps,
+                channel: s.item.channel,
                 wav_bytes: wav.len(),
                 wav_mtime_ms: mtime_ms(&wav),
                 channels: t.info.channels,
@@ -506,7 +536,7 @@ mod tests {
 
     #[test]
     fn args_keep_the_file_timeline_and_the_stream_format() {
-        let item = WavItem { key: "k".into(), stream: 2, file_name: "r_A3_Game.wav".into(), frames: None, fps_num: 60, fps_den: 1 };
+        let item = WavItem { key: "k".into(), stream: 2, file_name: "r_A3_Game.wav".into(), frames: None, fps_num: 60, fps_den: 1, channel: None };
         let info = StreamInfo { channels: 2, sample_rate: 48000, duration_ms: 1000.0, video_start_ms: 0.0 };
         let a = ffmpeg_args(Path::new("rec.mkv"), &item, &info, Path::new("o.wav")).join(" ");
         let item1 = WavItem { stream: 0, ..item.clone() };
@@ -522,5 +552,9 @@ mod tests {
         assert!(b.contains("[i0]atrim=start_sample=480:end_sample=48480,asetpts=PTS-STARTPTS,apad=whole_len=48000[o0];"), "{b}");
         assert!(b.contains("[i1]atrim=start_sample=96480:end_sample=144480"), "{b}");
         assert!(b.contains("[o0][o1]concat=n=2:v=0:a=1[out]"), "{b}");
+        let right = WavItem { channel: Some(1), frames: None, ..item1.clone() };
+        let r = ffmpeg_args(Path::new("rec.mkv"), &right, &info, Path::new("r.wav")).join(" ");
+        assert!(r.contains("-map 0:a:0 -af aresample=first_pts=0,pan=mono|c0=c1 "), "the right channel alone: {r}");
+        assert_eq!(out_info(&right, info.clone()).channels, 1);
     }
 }

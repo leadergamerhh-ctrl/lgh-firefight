@@ -684,6 +684,12 @@ Each entry gives what changed and why.
       files. 8 real-FFmpeg tests: FFT separation (others < −60 dB), ±1-sample sync at start and end (late stream, MKV,
       10 min), ranges, reuse, cancel, foreign file, offline. 10 min × 4 streams in 7.5 s here. Found while testing: a
       hot AAC test tone decodes above full scale and clips in 24-bit; test tones now peak at −3 dBFS, decision recorded.
+    - **M2 · XML**: WAV mode (each stream's clips read their own 24-bit WAV, linked to the picture; only-the-parts-used
+      in/out mapping; one mono WAV per channel for stereo split), the link-mode fix (audio blocks declare layout,
+      channels and real sample rate), and the checker's "no merged streams" rule. Golden changes, each explained:
+      `tracks-2/4/6/8.xml` and `tracks-free.xml` gain `<layout>` + `<audiochannel>` in each `<audio>` block, nothing
+      else; `tracks-wav-2/4/6/8.xml` are new; `rough-60.xml` (legacy) unchanged. Link mode with stereo split keeps its
+      channel-per-track description, unchanged from before (not yet confirmed in Premiere); the new rule allows the L/R pair.
 
 ## Blockers (only Hayden can clear these)
 

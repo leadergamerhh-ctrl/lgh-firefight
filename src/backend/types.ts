@@ -42,6 +42,8 @@ export interface WavItem {
   stream: number;
   /** `<recording>_A<N>_<TrackName>.wav` */
   fileName: string;
+  /** null/absent: the whole stream; 0/1: only its left/right channel, as a mono WAV (stereo split into mono tracks). */
+  channel?: 0 | 1 | null;
   /** "Only the parts I used": video-frame ranges [start, end) joined one after another; null = the whole stream. */
   frames?: [number, number][] | null;
   fpsNum?: number;

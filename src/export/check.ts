@@ -99,5 +99,44 @@ export function checkXmeml(xml: string, parse: (s: string) => Document = (s) => 
       if (!back) out.push(`${ref} doesn't link back to ${id}.`);
     }
   }
+  // No merged streams: each audio track of a recording clip must read its own source. Two tracks reading the same
+  // audio of the same file (other than the L/R halves of a stereo track split into mono), or several tracks reading a
+  // file whose audio is one block of more than two channels, means Premiere ends up with streams merged together.
+  const groups = new Map<string, { track: number; file: string; idx: number }[]>();
+  for (const [, info] of ids) {
+    if (info.type !== "audio") continue;
+    const vlink = Array.from(info.el.children).find((x) => x.nodeName === "link" && txt(x, "mediatype") === "video");
+    const f = Array.from(info.el.children).find((x) => x.nodeName === "file");
+    const st = Array.from(info.el.children).find((x) => x.nodeName === "sourcetrack");
+    if (!vlink || !f || !st) continue;
+    const key = txt(vlink, "linkclipref");
+    (groups.get(key) ?? groups.set(key, []).get(key)!).push({ track: info.track, file: f.getAttribute("id") ?? "", idx: num(st, "trackindex") });
+  }
+  const exploded = (t: number) => a[t - 1]?.getAttribute("totalExplodedTrackCount") === "2";
+  const pair = (t1: number, t2: number) => Math.abs(t1 - t2) === 1 && exploded(t1) && exploded(t2) && a[t1 - 1]?.getAttribute("currentExplodedTrackIndex") !== a[t2 - 1]?.getAttribute("currentExplodedTrackIndex");
+  const merged = new Set<string>();
+  for (const items of groups.values()) {
+    for (let i = 0; i < items.length; i++)
+      for (let j = i + 1; j < items.length; j++) {
+        const x = items[i]!;
+        const y = items[j]!;
+        if (x.track === y.track || x.file !== y.file || x.idx !== y.idx || pair(x.track, y.track)) continue;
+        const msg = `A${Math.min(x.track, y.track)} and A${Math.max(x.track, y.track)} both read audio track ${x.idx} of ${x.file}: Premiere would play the same stream twice instead of separate tracks.`;
+        if (!merged.has(msg)) out.push(msg);
+        merged.add(msg);
+      }
+    const byFile = new Map<string, Set<number>>();
+    for (const it of items) (byFile.get(it.file) ?? byFile.set(it.file, new Set()).get(it.file)!).add(it.track);
+    for (const [fid, ts] of byFile) {
+      const fm = Array.from(files.get(fid)?.children ?? []).find((x) => x.nodeName === "media");
+      const blocks = fm ? Array.from(fm.children).filter((x) => x.nodeName === "audio") : [];
+      const c = blocks.length === 1 ? num(blocks[0], "channelcount") : NaN;
+      const msg = `${fid} has all its audio in one ${c}-channel block, read by ${ts.size} tracks: Premiere would merge the streams into one.`;
+      if (c > 2 && ts.size > 1 && !merged.has(msg)) {
+        out.push(msg);
+        merged.add(msg);
+      }
+    }
+  }
   return out;
 }

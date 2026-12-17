@@ -229,3 +229,120 @@ describe("Premiere XML: every audio track", () => {
     expect(checkXmeml(xml.replace("<trackindex>2</trackindex></sourcetrack>", "<trackindex>7</trackindex></sourcetrack>")).join(" ")).toMatch(/only has 2/);
   });
 });
+
+// ---- Separate tracks (septracks M2): every stream as its own WAV, and the "no merged streams" rule ----
+import { audioDir, safeName, usedRanges, wavFrame, wavItems, wavPlan } from "./septracks/wavPlan";
+
+const OUT = "E:\\VIDEO DIRECTOR\\Exports";
+const planOf = (p: Project, o: { stereo?: "stereo" | "mono"; onlyUsed?: boolean } = {}) => wavPlan(p, p.name, { exportDir: OUT, tracks: exportTracks(p).on, ...o });
+
+describe("Premiere XML: separate tracks as WAV files", () => {
+  for (const n of [2, 4, 6, 8]) {
+    it(`WAV mode: a ${n}-stream recording gives ${n} tracks, each reading its own WAV, still linked to the picture`, () => {
+      const p = sampleN(n);
+      const plan = planOf(p);
+      expect(plan.refs.map((r) => r.fileName)).toEqual(p.tracks!.map((t, i) => `2026-12-01 Squads #3_A${i + 1}_${t.name}.wav`));
+      expect(plan.dir).toBe("E:\\VIDEO DIRECTOR\\Exports\\Squads rough cut_audio");
+      const xml = toXmeml(p, undefined, { audio: { mode: "wav", wavs: plan.refs } });
+      expect(checkXmeml(xml)).toEqual([]);
+      const r = readXmeml(xml);
+      const v = r.clips.filter((c) => c.track === "V1");
+      expect(new Set(v.map((c) => c.file))).toEqual(new Set(["file://localhost/E%3A/VIDEO%20DIRECTOR/Recordings/2026-12-01%20Squads%20%233.mp4"]));
+      for (let a = 1; a <= n; a++) {
+        const on = r.clips.filter((c) => c.track === `A${a}`);
+        expect(on.length).toBe(v.length);
+        expect(new Set(on.map((c) => c.sourceTrack))).toEqual(new Set([1]));
+        expect(new Set(on.map((c) => c.file))).toEqual(new Set([pathUrl(plan.refs[a - 1]!.path)]));
+        expect(on.map((c) => [c.start, c.end, c.in, c.out])).toEqual(v.map((c) => [c.start, c.end, c.in, c.out]));
+      }
+      // 24-bit WAVs described as such; the recording's blocks say their layout.
+      expect(xml.match(/<file id="wfile-\d+">/g)!.length).toBe(n);
+      expect(xml).toContain("<depth>24</depth>");
+      expect(xml).toContain("<layout>stereo</layout>");
+      golden(`tracks-wav-${n}.xml`, xml);
+    });
+  }
+
+  it("names are safe, unique and say the stream and track", () => {
+    expect(safeName('a/b:c*?"<>|.  ')).toBe("a b c");
+    expect(safeName("   ")).toBe("Track");
+    expect(audioDir("/home/h/out/", "My: cut")).toBe("/home/h/out/My cut_audio");
+    const p = sampleN(4);
+    const t = p.tracks!.map((x, i) => (i === 3 ? { ...x, name: p.tracks![2]!.name } : x));
+    const names = wavPlan(p, p.name, { exportDir: OUT, tracks: t }).refs.map((r) => r.fileName);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(names.length);
+  });
+
+  it("only the parts used: each clip's in/out maps into the joined WAV exactly", () => {
+    const p = sampleN(2);
+    const ranges = usedRanges(p).get(p.media[0]!.key)!;
+    for (let i = 1; i < ranges.length; i++) expect(ranges[i]![0]).toBeGreaterThan(ranges[i - 1]![1]);
+    expect(wavFrame([[100, 200], [500, 600]], 100)).toBe(0);
+    expect(wavFrame([[100, 200], [500, 600]], 550)).toBe(150);
+    expect(wavFrame(null, 550)).toBe(550);
+    const plan = planOf(p, { onlyUsed: true });
+    expect(plan.refs[0]!.frames).toEqual(ranges);
+    expect(plan.refs[0]!.lengthF).toBe(ranges.reduce((n, [a, b]) => n + (b - a), 0));
+    const items = wavItems(p, plan);
+    expect(items[0]).toEqual(expect.objectContaining({ stream: 0, frames: ranges, fpsNum: 60, fpsDen: 1, channel: null }));
+    const xml = toXmeml(p, undefined, { audio: { mode: "wav", wavs: plan.refs } });
+    expect(checkXmeml(xml)).toEqual([]);
+    const r = readXmeml(xml);
+    const v = r.clips.filter((c) => c.track === "V1");
+    const a1 = r.clips.filter((c) => c.track === "A1");
+    a1.forEach((c, i) => {
+      expect(c.in).toBe(wavFrame(ranges, v[i]!.in));
+      expect(c.out - c.in).toBe(v[i]!.out - v[i]!.in);
+      expect(c.out).toBeLessThanOrEqual(plan.refs[0]!.lengthF);
+    });
+  });
+
+  it("stereo split into mono: one mono WAV per channel, L and R tracks each reading their own", () => {
+    const p = sampleN(2);
+    const plan = planOf(p, { stereo: "mono" });
+    expect(plan.refs.map((r) => [r.fileName, r.channel, r.channels])).toEqual([
+      ["2026-12-01 Squads #3_A1_Mix_L.wav", 0, 1],
+      ["2026-12-01 Squads #3_A1_Mix_R.wav", 1, 1],
+      ["2026-12-01 Squads #3_A2_Mic_L.wav", 0, 1],
+      ["2026-12-01 Squads #3_A2_Mic_R.wav", 1, 1],
+    ]);
+    const xml = toXmeml(p, undefined, { stereo: "mono", audio: { mode: "wav", wavs: plan.refs } });
+    expect(checkXmeml(xml)).toEqual([]);
+    const r = readXmeml(xml);
+    expect([1, 2, 3, 4].map((a) => [...new Set(r.clips.filter((c) => c.track === `A${a}`).map((c) => c.file))])).toEqual(plan.refs.map((w) => [pathUrl(w.path)]));
+    expect(xml).toContain("<layout>mono</layout>");
+    expect(xml).toContain("Mix R</name>");
+  });
+
+  it("a stream with no WAV (skipped) stays on the recording instead of disappearing", () => {
+    const p = sampleN(4);
+    const plan = planOf(p);
+    const xml = toXmeml(p, undefined, { audio: { mode: "wav", wavs: plan.refs.filter((w) => w.stream !== 2) } });
+    expect(checkXmeml(xml)).toEqual([]);
+    const r = readXmeml(xml);
+    const a3 = r.clips.filter((c) => c.track === "A3");
+    expect(a3.length).toBe(r.clips.filter((c) => c.track === "V1").length);
+    expect(new Set(a3.map((c) => [c.file, c.sourceTrack].join(" ")))).toEqual(new Set(["file://localhost/E%3A/VIDEO%20DIRECTOR/Recordings/2026-12-01%20Squads%20%233.mp4 3"]));
+  });
+
+  it("an old project in WAV mode gets the new layout; without WAV mode it keeps its old bytes", () => {
+    const old = { ...sample(), tracks: undefined, tracksLegacy: true };
+    expect(toXmeml(old)).toBe(toXmeml(sample()));
+    expect(toXmeml(old, undefined, { audio: { mode: "link" } })).toBe(toXmeml(sample()));
+    expect(toXmeml(old, undefined, { audio: { mode: "wav", wavs: [] } })).toContain("<layout>stereo</layout>");
+  });
+
+  it("the checker refuses merged streams: two tracks reading one stream, or one many-channel block read by several tracks", () => {
+    const xml = toXmeml(sampleN(2));
+    const same = xml.replace(/(<clipitem id="clipitem-a2-\d+">(?:(?!<\/clipitem>).)*?<trackindex>)2(<\/trackindex><\/sourcetrack>)/g, "$11$2");
+    expect(checkXmeml(same).join(" ")).toMatch(/A1 and A2 both read audio track 1/);
+    // A file described as one 4-channel block (Premiere's "everything in one").
+    const block = (c: number) => `<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>${c}</channelcount>`;
+    const one = xml.replace(/<audio><samplecharacteristics>(?:(?!<\/audio>).)*<\/audio><audio>(?:(?!<\/audio>).)*<\/audio><\/media><\/file>/, `${block(4)}</audio></media></file>`).replace(/<trackindex>2<\/trackindex><\/sourcetrack>/g, "<trackindex>1</trackindex></sourcetrack>");
+    expect(checkXmeml(one).join(" ")).toMatch(/one 4-channel block, read by 2 tracks/);
+    // Mono split L/R of a mono stream may read the same source (an exploded pair).
+    const mixedMono = { ...sampleN(2) };
+    mixedMono.media = [{ ...mixedMono.media[0]!, tracks: [{ index: 0, codec: "aac", channels: 2 }, { index: 1, codec: "aac", channels: 1 }] }];
+    expect(checkXmeml(toXmeml(mixedMono, undefined, { stereo: "mono" }))).toEqual([]);
+  });
+});

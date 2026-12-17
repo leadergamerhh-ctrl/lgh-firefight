@@ -53,7 +53,7 @@ fn recording(dir: &Path, name: &str, layout: &[u32], secs: u32, every: u32, late
 }
 
 fn item(stream: usize, name: &str) -> WavItem {
-    WavItem { key: "test".into(), stream, file_name: name.into(), frames: None, fps_num: 60, fps_den: 1 }
+    WavItem { key: "test".into(), stream, file_name: name.into(), frames: None, fps_num: 60, fps_den: 1, channel: None }
 }
 
 fn sources(rec: &Path, n: usize) -> Vec<Source> {
@@ -346,4 +346,24 @@ fn an_offline_recording_or_missing_stream_is_listed_not_dropped() {
     assert!(rep.items[0].skipped.as_deref().unwrap().contains("offline"));
     assert!(rep.items[1].skipped.as_deref().unwrap().contains("no audio track 4"), "{:?}", rep.items[1]);
     assert!(rep.items[2].written);
+}
+
+#[test]
+fn a_split_channel_is_its_own_mono_wav_sample_for_sample() {
+    let d = tmp("split");
+    let rec = recording(&d, "r.mkv", &[2, 2], 3, 2, None);
+    let whole = run(&d.join("whole"), &[Source { item: item(1, "r_A2.wav"), path: rec.clone() }]);
+    let (_, _, w) = read_wav(&whole.items[0].path);
+    let left = Source { item: WavItem { channel: Some(0), ..item(1, "r_A2_L.wav") }, path: rec.clone() };
+    let right = Source { item: WavItem { channel: Some(1), ..item(1, "r_A2_R.wav") }, path: rec.clone() };
+    let rep = run(&d.join("parts"), &[left, right]);
+    for (c, r) in rep.items.iter().enumerate() {
+        assert_eq!(r.channels, 1, "{}", r.file_name);
+        let (ch, sr, s) = read_wav(&r.path);
+        assert_eq!((ch, sr), (1, SR));
+        assert_eq!(s[0], w[c], "channel {c} copied unchanged and in sync");
+    }
+    let bad = Source { item: WavItem { channel: Some(2), ..item(1, "r_A2_X.wav") }, path: rec };
+    let rep = run(&d.join("bad"), &[bad]);
+    assert!(rep.items[0].skipped.as_deref().is_some_and(|m| m.contains("no channel 3")), "{:?}", rep.items[0].skipped);
 }

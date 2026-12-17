@@ -16,6 +16,8 @@ export interface MediaTrack {
   codec: string;
   channels: number;
   title?: string | null;
+  /** Samples per second (from the probe; older projects don't have it: 48 kHz assumed). */
+  sampleRate?: number;
 }
 
 export interface Media {
