@@ -26,7 +26,7 @@ function noise(c: AudioContext, secs: number): AudioBufferSourceNode {
   return s;
 }
 
-export type Sfx = "whoosh" | "chop" | "chime" | "bounce" | "later" | "pop" | "drop" | "shing";
+export type Sfx = "whoosh" | "chop" | "chime" | "bounce" | "later" | "pop" | "drop" | "shing" | "thwip";
 
 export function play(kind: Sfx, volume: number) {
   const c = ac();
@@ -35,6 +35,23 @@ export function play(kind: Sfx, volume: number) {
   const out = c.createGain();
   out.gain.value = volume * 0.5;
   out.connect(c.destination);
+  if (kind === "thwip") {
+    // Swipe Picks: a soft card "thwip" — a breath of noise through a band-pass sliding down, ~0.1 s.
+    const n = noise(c, 0.13);
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(2800, t);
+    bp.frequency.exponentialRampToValueAtTime(700, t + 0.1);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.3, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    n.connect(bp).connect(g).connect(out);
+    n.start(t);
+    n.stop(t + 0.13);
+    return;
+  }
   if (kind === "shing") {
     // Razor: a short, soft metallic "shing" — three inharmonic partials gliding up a touch, plus a whisper of
     // bright noise, all gone in ~0.22 s.

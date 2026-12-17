@@ -36,4 +36,25 @@ test("Swipe Picks screens", async ({ page }) => {
   await page.keyboard.press("g");
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/sp-4-protected.png` });
+  // The Moment chip's menu.
+  await selectClip(page, "TALK", 0);
+  await page.keyboard.press("g");
+  await page.getByTestId("sp-moment").click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/sp-5-moment.png` });
+  await page.keyboard.press("Escape");
+  // Settings → SFX Board → Swipe Picks.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
+  await page.getByTestId("sp-settings").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/sp-6-settings.png` });
+  await page.getByTestId("sp-set-palette").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/sp-7-settings-palette.png` });
+  // Big cards.
+  await page.getByTestId("sp-set-size-big").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("sp-overlay")).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/sp-8-big.png` });
 });

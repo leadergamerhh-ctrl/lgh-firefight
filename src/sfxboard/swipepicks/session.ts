@@ -12,7 +12,8 @@ import { cuesOf, sfxOf } from "../engine/board";
 import * as d from "../engine/decide";
 import type { Candidate } from "../engine/fit";
 import type { ClipPicks } from "../engine/picks";
-import { keepSlot, replaceSlot, reroll, resolveHand, skipSlot, unkeepSlot, type DealOpts } from "./deal";
+import { keepSlot, redeal, replaceSlot, reroll, resolveHand, skipSlot, unkeepSlot, type DealOpts } from "./deal";
+import type { Intent } from "../engine/palette";
 
 const withSfx = (p: Project, f: (s: SfxProject) => SfxProject): Project => ({ ...p, sfx: f(sfxOf(p)) });
 
@@ -88,5 +89,27 @@ export function unkeep(x: SwipeCtx, i: number): Project | null {
 
 /** Leave it clean (the existing decision); the hand stays as it was for when he changes his mind. */
 export const leaveClean = (x: SwipeCtx): Project => setHand(d.leaveClean(x.p, x.clip, x.now ?? Date.now()), x.clip.id, x.hand);
+
+/**
+ * Hayden says what the moment really is (or `null`: back to what Swipe Picks detected). The correction is
+ * remembered for the clip, and the cards that aren't kept are dealt again for it — one undo step. `next` is the
+ * clip's picks worked out with the new intent.
+ */
+export function correctMoment(x: SwipeCtx, intent: Intent | null, next: ClipPicks): Project | null {
+  const cur = sfxOf(x.p).picks?.[x.clip.id]?.intent ?? null;
+  if (cur === intent) return null;
+  const p1 = withRecord(x.p, x.clip.id, (r) => {
+    const rest = { ...r };
+    delete rest.intent;
+    return intent ? { ...rest, intent } : rest;
+  });
+  return setHand(p1, x.clip.id, redeal(x.hand, next.pool, x.hand.cueIdx, knownFamilies(x.p, x.clip, x.sounds)));
+}
+
+/** The cue switcher: another moment in the clip; the cards that aren't kept are dealt again for it (one undo step). */
+export function switchCue(x: SwipeCtx, next: ClipPicks): Project | null {
+  if (next.cueIdx === x.hand.cueIdx) return null;
+  return setHand(x.p, x.clip.id, redeal(x.hand, next.pool, next.cueIdx, knownFamilies(x.p, x.clip, x.sounds)));
+}
 
 export { stripHands } from "./strip";

@@ -245,6 +245,41 @@ level and file. With no approved sounds, every export is exactly what it was bef
   Board learned** resets it.
 - Your approved sounds are saved in the project file.
 
+## Swipe Picks: swipe your sound effects
+
+Since 2.5 the SFX Board opens as **Swipe Picks**: three sound cards that fit the selected clip, best on the left.
+Swipe a card the way you swipe clips in Swipe review:
+
+- **Your keep direction (→ by default) keeps the sound.** That is the only way a sound gets added. The card turns
+  gold, a gold diamond appears on the clip, and you can keep a second sound on the same clip if you like.
+- **Your cut direction (← by default) swaps just that card** for the next best one. That sound won't come back for
+  this clip, and nor will others from the same family (Boing 01, Boing 02…).
+- **Up** keeps it and marks it a ★ favourite; **down** swaps it without counting as a dislike.
+- **⟳ Re-roll** (`Shift+R`) swaps every card you haven't kept for ones you haven't seen yet. When you've seen
+  everything that fits, it says so and starts again from the best.
+- **Leave it clean** means no sound on this clip (a real decision). **Done → next clip** (`Enter`) moves on.
+- Every swipe, re-roll and change is one `Ctrl+Z`.
+
+**Open it:** select a clip and press `G`, or right-click a clip → **Pick sounds (swipe)**. Clips tagged Funny are queued; `Shift+G` jumps to the next one.
+Keys on the cards: `1`–`3` pick a card, the arrows swipe it, `P` plays it in the clip, `Alt+P` the sound alone,
+`,` / `.` nudge a kept sound by a frame. They only work while the cards have focus, so they never get in the way of
+editing, and you can change them in Settings → Keyboard → **SFX Board · Swipe Picks**.
+
+**It has to make sense.** Each card says why it fits, using only what was measured or said ("After your 'oh no' ·
+short fail sting · not used yet in this video"). Hover the bars for the breakdown. The **Moment** chip above the
+cards shows what Swipe Picks thinks is happening (Fail, Surprise, Hype / win, Awkward pause…); click it to correct
+it and the cards you haven't kept are dealt again for that moment. Clips tagged Cinematic or Emotional only ever get
+cinematic sounds (whooshes, soft impacts, risers, ambience). If only one or two sounds in your library fit, you get
+one or two cards and a note on what to tag, never filler.
+
+**Settings → SFX Board → Swipe Picks:** use your clip swipe directions or set sound directions separately, hear a
+card when you pick it, stay on the clip or go to the next one after a keep, **Big cards** (the hand opens in the
+middle of the screen), how strict (Loose / Normal / Strict), the words that mean each moment, which kinds of sound
+suit each moment, and **Reset learning**.
+
+Nothing about this needs the internet or costs anything. Your sound files are only read. With nothing kept, every
+export is exactly what it was before.
+
 ## Cinematic Open: your story intro, auto-edited
 
 Cinematic Open (`Alt+O`, the **Cinematic Open** tab) builds a cinematic intro from your footage, cut to a song you

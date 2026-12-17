@@ -5,12 +5,14 @@
 import { create } from "zustand";
 import { backend } from "../backend";
 
-export const usePreview = create<{ playing: string | null }>(() => ({ playing: null }));
+export const usePreview = create<{ playing: string | null; broken: string[] }>(() => ({ playing: null, broken: [] }));
 
 let el: HTMLAudioElement | null = null;
 let ctx: AudioContext | null = null;
 let gain: GainNode | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** The sound loading now (for the error handler). */
+let current: string | null = null;
 
 const dbToGain = (db: number) => Math.pow(10, db / 20);
 
@@ -27,6 +29,14 @@ function chain(): HTMLAudioElement {
     gain = null;
   }
   el.addEventListener("ended", () => stopPreview());
+  // The file is missing or can't be decoded: remember it for this session (Swipe Picks swaps it out).
+  el.addEventListener("error", () => {
+    const id = current;
+    if (!id || !el?.getAttribute("src")) return;
+    stopPreview();
+    const b = usePreview.getState().broken;
+    if (!b.includes(id)) usePreview.setState({ broken: [...b, id] });
+  });
   return el;
 }
 
@@ -36,6 +46,7 @@ export function previewSound(id: string, opts: { startMs?: number; gainDb?: numb
   if (!b) return;
   stopPreview();
   const a = chain();
+  current = id;
   a.src = b.soundUrl(id);
   const g = dbToGain(opts.gainDb ?? 0);
   if (gain) gain.gain.value = g;
@@ -58,6 +69,7 @@ export function previewSound(id: string, opts: { startMs?: number; gainDb?: numb
 export function stopPreview(): void {
   if (timer) clearTimeout(timer);
   timer = null;
+  current = null;
   if (el) {
     el.pause();
     el.removeAttribute("src");

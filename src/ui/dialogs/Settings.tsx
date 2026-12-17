@@ -39,6 +39,7 @@ import {
 import { Modal } from "./Modal";
 import { matchesSearch, NAV } from "../settings/nav";
 import { LibrarySettings } from "../sfxboard/LibrarySettings";
+import { SwipePicksSettings } from "../sfxboard/swipepicks/SwipePicksSettings";
 import { FAST_BELOW, resolvedModel, setCalloutSettings, useCalloutSettings } from "../../state/callout";
 import { checkForUpdates, setUpdateSettings, useUpdate, useUpdateSettings } from "../../state/update";
 
@@ -209,7 +210,10 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
           ) : tab === "backup" ? (
             <BackupSection />
           ) : tab === "sfx" ? (
-            <LibrarySettings />
+            <div className="col">
+              <LibrarySettings />
+              <SwipePicksSettings />
+            </div>
           ) : tab === "cinematic" ? (
             <CineSettings />
           ) : tab === "cache" ? (

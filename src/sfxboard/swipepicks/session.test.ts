@@ -21,7 +21,7 @@ import { toXmeml } from "../../export/xmeml";
 import { toEdl } from "../../export/edl";
 import { toCsv } from "../../export/csv";
 import type { Safety } from "../../state/analysis";
-import { cardAt, handFor, keep, leaveClean, replace, rerollHand, skip, stripHands, unkeep, type SwipeCtx } from "./session";
+import { cardAt, correctMoment, handFor, keep, leaveClean, replace, rerollHand, skip, stripHands, switchCue, unkeep, type SwipeCtx } from "./session";
 
 let n = 0;
 function snd(name: string, durMs = 800, o: Partial<Sound> = {}): Sound {
@@ -69,7 +69,8 @@ const PREFS = { ...DEFAULT_PICK_PREFS, threshold: 30 };
 /** What the panel does on each swipe: read the hand on screen, apply one action. */
 function at(p: Project, clipIdx = 2): SwipeCtx {
   const clip = clipAt(p, clipIdx);
-  const picks = picksFor(p, clip, CTX, PREFS);
+  // As the panel does: the pool for the moment the stored hand was dealt for.
+  const picks = picksFor(p, clip, CTX, PREFS, { cueIdx: sfxOf(p).picks?.[clip.id]?.hand?.cueIdx });
   return { p, clip, picks, hand: handFor(p, clip, picks, 3, SOUNDS), sounds: SOUNDS, now: 1000 };
 }
 const handOf = (p: Project, i = 2) => at(p, i).hand;
@@ -224,5 +225,69 @@ describe("Swipe Picks in the exports", () => {
     expect(xml).toContain(`SFX: ${kept.sound.name}`);
     expect((xml.match(/SFX: /g) ?? []).length).toBe(1);
     expect(toEdl(p)).toContain(kept.sound.name);
+  });
+  it("correcting the moment re-deals the cards that aren't kept for it, is remembered for the clip, and is one undo step", () => {
+    const p0 = keep(at(tag(proj(), 2, FUNNY)), 0)!;
+    const x = at(p0);
+    const kept = x.hand.slots[0]!;
+    const detected = x.picks.intents[0]!.intent;
+    const want = detected === "hype" ? "fail" : "hype";
+    const next = picksFor(p0, x.clip, CTX, PREFS, { cueIdx: x.hand.cueIdx, intent: want });
+    const p1 = correctMoment(x, want, next)!;
+    expect(p1).not.toBeNull();
+    const y = at(p1);
+    expect(sfxOf(p1).picks![x.clip.id]!.intent).toBe(want);
+    expect(y.picks.intents[0]!.intent).toBe(want);
+    // The kept card stays where it was; the others come from the new moment's pool (or stay empty: never padded).
+    expect(y.hand.slots[0]).toEqual(kept);
+    for (let i = 1; i < y.hand.slots.length; i++) {
+      const h = y.hand.slots[i]!.hash;
+      if (h) expect(next.pool.some((c) => c.sound.hash === h)).toBe(true);
+    }
+    expect(y.hand.rerolls).toBe(0);
+    expect(approved(p1)).toHaveLength(1);
+    // Same moment again: nothing to do. Back to detected: the correction goes.
+    expect(correctMoment(y, want, next)).toBeNull();
+    const p2 = correctMoment(y, null, picksFor(p1, y.clip, CTX, PREFS, { cueIdx: y.hand.cueIdx, intent: null }))!;
+    expect(sfxOf(p2).picks![x.clip.id]!.intent).toBeUndefined();
+    expect(at(p2).picks.intents[0]!.intent).toBe(detected);
+    // One step each.
+    let h = start(p0);
+    h = commit(h, p1, "moment");
+    h = commit(h, p2, "moment back");
+    expect(undo(h).present).toEqual(p1);
+    expect(undo(undo(h)).present).toEqual(p0);
+  });
+
+  it("a hype correction never deals a fail sound; a protected clip stays cinematic whatever the moment", () => {
+    const p0 = tag(proj(), 2, FUNNY);
+    const x = at(p0);
+    const p1 = correctMoment(x, "hype", picksFor(p0, x.clip, CTX, PREFS, { cueIdx: x.hand.cueIdx, intent: "hype" }));
+    const cats = (p: Project) => at(p).hand.slots.flatMap((s, i) => (s.hash ? [cardAt(at(p).picks, at(p).hand, i)!.sound.category] : []));
+    expect(p1).not.toBeNull();
+    expect(cats(p1!)).not.toContain("fail");
+    const q0 = tag(proj(), 2, CINEMATIC);
+    const y = at(q0);
+    const q1 = correctMoment(y, "fail", picksFor(q0, y.clip, CTX, PREFS, { cueIdx: y.hand.cueIdx, intent: "fail" }));
+    expect(q1).not.toBeNull();
+    for (const c of cats(q1!)) expect(COMEDY_CATS).not.toContain(c);
+  });
+
+  it("switching the cue re-deals the cards that aren't kept for that moment (one undo step); the same cue is a no-op", () => {
+    const p0 = tag(proj(), 2, FUNNY);
+    const x = at(p0);
+    expect(switchCue(x, x.picks)).toBeNull();
+    expect(x.picks.cues.length).toBeGreaterThan(1);
+    const other = x.picks.cueIdx === 0 ? 1 : 0;
+    const next = picksFor(p0, x.clip, CTX, PREFS, { cueIdx: other });
+    const p1 = switchCue(x, next)!;
+    const y = at(p1);
+    expect(y.hand.cueIdx).toBe(other);
+    expect(y.picks.cueIdx).toBe(other);
+    for (const s of y.hand.slots) if (s.hash) expect(next.pool.some((c) => c.sound.hash === s.hash)).toBe(true);
+    // Keeping on the new cue puts the sound at that moment.
+    const p2 = keep(y, 0)!;
+    expect(approved(p2)[0]!.srcF).toBeDefined();
+    expect(undo(commit(start(p0), p1, "cue")).present).toEqual(p0);
   });
 });

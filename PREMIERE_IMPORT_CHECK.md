@@ -39,8 +39,8 @@ way it should. Do this once with a real recording, and again if Premiere has a m
    - The XML still has exactly the cuts the timeline shows: Callout's cuts are ordinary cuts, and nothing about words
      is written into the XML.
 
-7. **SFX Board sounds (about 2 more minutes).** Tag a clip Funny (`2`), press `G` and **Approve** one sound. Do the
-   same on a second clip. Export the **Premiere Pro** XML (SFX Board section: markers on, track off) and import it.
+7. **SFX Board sounds (about 2 more minutes).** Tag a clip Funny (`2`), press `G`, click **List** at the top of the SFX
+   Board panel and **Approve** one sound. Do the same on a second clip. Export the **Premiere Pro** XML (SFX Board section: markers on, track off) and import it.
    - The sequence shows one marker per approved sound, named `SFX: <sound name>`, at the moment you picked. Open a
      marker: its comment has the category, gain, moment, the sound's full path and its licence note.
    - Export again with **Change → Also place the sounds on an SFX track** ticked and import that XML. A new audio track
@@ -73,6 +73,13 @@ way it should. Do this once with a real recording, and again if Premiere has a m
    - Experimental: tick **Text behind the character** on the shot under the place card before exporting. On the
      Effects track, the place name should pass behind the character. If the cut-out looks wrong, untick it; that's
      useful to know too.
+
+10. **Swipe Picks (about 2 more minutes).** Click **Swipe** at the top of the SFX Board panel. On a third funny clip,
+    swipe one card left (it's swapped), press **Re-roll**, then swipe one card right (it turns gold: **Kept**). Export
+    the Premiere Pro XML again and import it.
+    - There is a new `SFX: <sound name>` marker for the kept sound only, at the moment shown on its card. The swapped
+      and re-rolled cards left nothing behind: no extra markers, no extra clips.
+    - The markers from step 7 are still there, unchanged.
 
 **All good?** Then you're done; tell Claude "Premiere check passed".
 **Something off?** Note the step number and what you saw (a screenshot helps), and Firefight will be fixed to match.

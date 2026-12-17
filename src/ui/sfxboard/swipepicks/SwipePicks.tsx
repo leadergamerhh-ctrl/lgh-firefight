@@ -15,16 +15,18 @@ import { CATEGORY_NAME, FUNNY_CATEGORIES, type Category, type SfxCue } from "../
 import { anchor, cuesOf, protectedTag, sfxOf, usesOf } from "../../../sfxboard/engine/board";
 import { clock } from "../../../sfxboard/engine/cues";
 import { denseNear } from "../../../sfxboard/engine/suggest";
-import { INTENT_NAME, PICK_ACT_NAME, type PickAct } from "../../../sfxboard/engine/palette";
+import { INTENT_NAME, INTENTS, PICK_ACT_NAME, type Intent, type PickAct } from "../../../sfxboard/engine/palette";
 import type { Candidate } from "../../../sfxboard/engine/fit";
 import type { ClipPicks } from "../../../sfxboard/engine/picks";
 import { allowComedy, nudgeCue, setCueGain, undecide } from "../../../sfxboard/actions";
 import { useSfx, useSfxPrefs } from "../../../sfxboard/store";
-import { handNow, keepCard, leaveCleanPicks, replaceCard, rerollCards, skipCard, unkeepCard, usePickPrefs } from "../../../sfxboard/swipepicks/commands";
+import { correctMomentCmd, handNow, keepCard, leaveCleanPicks, replaceCard, rerollCards, setPickPrefs, skipCard, switchCueCmd, unkeepCard, usePickPrefs } from "../../../sfxboard/swipepicks/commands";
 import { cardAt } from "../../../sfxboard/swipepicks/session";
 import { seenCount } from "../../../sfxboard/swipepicks/deal";
 import { dirOf, soundDirs } from "../../../sfxboard/swipepicks/directions";
 import { previewSound, stopPreview, usePreview } from "../../../sfxboard/preview";
+import { comboOf, matchAction, prettyKey, type Action } from "../../../state/keys";
+import { sfx as uiSound } from "../../sfx";
 import { Wave } from "../LibrarySettings";
 import { useCardSwipe } from "./useCardSwipe";
 
@@ -39,6 +41,8 @@ export interface SwipePicksProps {
   browse: (cats: Category[]) => void;
   approvedOutside: SfxCue[];
   renderApproved: (q: SfxCue) => React.ReactNode;
+  /** Big cards: close the overlay (the clip's cards stay as they are). */
+  onClose?: () => void;
 }
 
 const seqMsOf = (p: Project, clip: Clip, srcMs: number) => {
@@ -60,7 +64,7 @@ interface Ghost {
   cat: string;
 }
 
-export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, renderApproved }: SwipePicksProps) {
+export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, renderApproved, onClose }: SwipePicksProps) {
   const { picks, hand } = handNow(p, clip);
   const prefs = usePickPrefs();
   const clipDirs = useCustom((s) => s.c.swipe.dirs);
@@ -71,6 +75,11 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
   const [dense, setDense] = useState<{ slot: number; text: string; star: boolean } | null>(null);
   const touched = useRef(false);
   const ghostKey = useRef(0);
+  const km = useApp((s) => s.keymap);
+  const [momentOpen, setMomentOpen] = useState(false);
+  const [ring, setRing] = useState<number | null>(null);
+  const broken = usePreview((s) => s.broken);
+  const lastBroken = broken.length ? (useSfx.getState().sounds.find((x) => x.id === broken[broken.length - 1]) ?? null) : null;
   const s = sfxOf(p);
   const prot = protectedTag(clip, s);
   const tagName = p.tags.find((t) => t.id === prot)?.name;
@@ -85,6 +94,7 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
   useEffect(() => {
     setFocus(0);
     setDense(null);
+    setMomentOpen(false);
     touched.current = false;
   }, [clip.id]);
 
@@ -103,6 +113,7 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
     if (!c) return;
     const g: Ghost = { key: ++ghostKey.current, slot, dir, name: c.sound.name, cat: CATEGORY_NAME[c.sound.category] };
     setGhosts((x) => [...x, g]);
+    uiSound("thwip");
     window.setTimeout(() => setGhosts((x) => x.filter((y) => y.key !== g.key)), reduce ? 120 : 200);
   };
 
@@ -116,7 +127,14 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
     }
     setDense(null);
     stopPreview();
-    if (keepCard(clip.id, slot, star) === "kept" && prefs.afterKeep === "next") next();
+    const r = keepCard(clip.id, slot, star);
+    if (r !== "kept") return;
+    uiSound("thwip");
+    if (!reduce) {
+      setRing(slot);
+      window.setTimeout(() => setRing((x) => (x === slot ? null : x)), 700);
+    }
+    if (prefs.afterKeep === "next") next();
   };
 
   const doAct = (a: PickAct, slot: number, dirIn?: Dir) => {
@@ -141,45 +159,78 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
     rerollCards(clip.id);
   };
 
+  const replay = (alone: boolean) => {
+    const c = cardAt(picks, hand, focus);
+    const kept = hand.slots[focus]?.cueId;
+    const q = kept ? mine.find((x) => x.id === kept) : undefined;
+    if (c && alone) previewSound(c.sound.id, { startMs: c.soundStartMs, gainDb: c.gainDb });
+    else if (c) preview(seqMsOf(p, clip, c.cue.srcMs), c.sound, c.gainDb, c.soundStartMs);
+    else if (q) {
+      const snd = q.soundHash ? useSfx.getState().byHash.get(q.soundHash) : undefined;
+      if (snd && alone) previewSound(snd.id, { startMs: q.soundStartMs, gainDb: q.gainDb });
+      const at = anchor(p, q.mediaKey, q.srcF);
+      if (snd && at && !alone) preview(at.seqMs, snd, q.gainDb, q.soundStartMs);
+    }
+  };
+
+  // Panel keys (Settings → Keyboard → SFX Board · Swipe Picks): only while the cards have focus.
   const onKey = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA") return;
-    if (e.ctrlKey || e.metaKey) return;
-    const k = e.key;
+    const a = matchAction(km, comboOf(e), "swipepicks");
+    if (!a) return;
     const n = hand.slots.length;
     const kept = hand.slots[focus]?.cueId;
-    let used = true;
-    if (k === "1" || k === "2" || k === "3") {
-      touched.current = true;
-      setFocus(Math.min(n - 1, Number(k) - 1));
-    } else if (k === "Tab") {
-      touched.current = true;
-      setFocus((f) => (f + (e.shiftKey ? n - 1 : 1)) % n);
-    } else if (k === "ArrowRight" || k === "ArrowLeft" || k === "ArrowUp" || k === "ArrowDown") {
-      const d = k.slice(5).toLowerCase() as Dir;
-      doAct(dirs[d], focus, d);
-    } else if ((k === "R" || k === "r") && e.shiftKey) reroll();
-    else if (k === "Enter") next();
-    else if ((k === "p" || k === "P") && !e.ctrlKey) {
-      const c = cardAt(picks, hand, focus);
-      const q = kept ? mine.find((x) => x.id === kept) : undefined;
-      if (c && e.altKey) previewSound(c.sound.id, { startMs: c.soundStartMs, gainDb: c.gainDb });
-      else if (c) preview(seqMsOf(p, clip, c.cue.srcMs), c.sound, c.gainDb, c.soundStartMs);
-      else if (q) {
-        const snd = q.soundHash ? useSfx.getState().byHash.get(q.soundHash) : undefined;
-        const at = anchor(p, q.mediaKey, q.srcF);
-        if (snd && at) preview(at.seqMs, snd, q.gainDb, q.soundStartMs);
+    switch (a) {
+      case "spCard1":
+      case "spCard2":
+      case "spCard3":
+        touched.current = true;
+        setFocus(Math.min(n - 1, Number(a.slice(6)) - 1));
+        break;
+      case "spNextCard":
+      case "spPrevCard":
+        touched.current = true;
+        setFocus((f) => (f + (a === "spPrevCard" ? n - 1 : 1)) % n);
+        break;
+      case "spRight":
+      case "spLeft":
+      case "spUp":
+      case "spDown": {
+        const d = a.slice(2).toLowerCase() as Dir;
+        doAct(dirs[d], focus, d);
+        break;
       }
-    } else if ((k === "," || k === ".") && kept) nudgeCue(kept, (k === "," ? -1 : 1) * (e.shiftKey ? 10 : 1));
-    else if (k === "Escape") {
-      stopPreview();
-      (e.currentTarget as HTMLElement).blur();
-    } else used = false;
-    if (used) {
-      e.preventDefault();
-      e.stopPropagation();
+      case "spReroll":
+        reroll();
+        break;
+      case "spDone":
+        next();
+        break;
+      case "spReplay":
+      case "spAlone":
+        replay(a === "spAlone");
+        break;
+      case "spEarlier":
+      case "spLater":
+      case "spEarlier10":
+      case "spLater10":
+        if (!kept) return;
+        nudgeCue(kept, (a.startsWith("spEarlier") ? -1 : 1) * (a.endsWith("10") ? 10 : 1));
+        break;
+      case "spLeave":
+        stopPreview();
+        setMomentOpen(false);
+        (e.currentTarget as HTMLElement).blur();
+        if (prefs.size === "big") onClose?.();
+        break;
+      default:
+        return;
     }
+    e.preventDefault();
+    e.stopPropagation();
   };
+  const keyOf = (a: Action) => prettyKey(km[a]?.[0] ?? "");
 
   if (clean)
     return (
@@ -194,6 +245,15 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
     );
 
   const fewer = picks.pool.length > 0 && fitting < 3;
+  const corrected = sfxOf(p).picks?.[clip.id]?.intent ?? null;
+  const setMoment = (i: Intent | null) => {
+    touched.current = true;
+    setDense(null);
+    hand.slots.forEach((x, k) => {
+      if (x.hash && !x.cueId) fly(k, "down");
+    });
+    correctMomentCmd(clip.id, i);
+  };
   return (
     <div className={`sp ${prefs.size === "big" ? "big" : ""} ${reduce ? "reduce" : ""}`} tabIndex={0} onKeyDown={onKey} data-testid="sp">
       {guarded ? (
@@ -215,11 +275,94 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
       ) : null}
       {top ? (
         <div className="row sp-moment">
-          <span className="chip" title={top.evidence.join(" · ")} data-testid="sp-moment">
-            Moment: {INTENT_NAME[top.intent]}
+          <span className="sp-moment-wrap">
+            <button
+              className={`chip sp-moment-chip ${corrected ? "on" : ""}`}
+              title={`${top.evidence.join(" · ")}. Click to change it.`}
+              aria-haspopup="menu"
+              aria-expanded={momentOpen}
+              onClick={() => setMomentOpen((o) => !o)}
+              data-testid="sp-moment"
+            >
+              Moment: {INTENT_NAME[top.intent]}
+              {corrected ? " (yours)" : ""} ▾
+            </button>
+            {momentOpen ? (
+              <div className="menu sp-moment-menu" role="menu" data-testid="sp-moment-menu" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setMomentOpen(false))}>
+                <div className="menu-label faint">What's happening here?</div>
+                {INTENTS.map((i) => (
+                  <button
+                    key={i}
+                    role="menuitemradio"
+                    aria-checked={top.intent === i}
+                    className={`menu-item ${top.intent === i ? "on" : ""}`}
+                    onClick={() => {
+                      setMomentOpen(false);
+                      setMoment(i);
+                    }}
+                    data-testid={`sp-moment-${i}`}
+                  >
+                    <span>{INTENT_NAME[i]}</span>
+                    {top.intent === i ? <span aria-hidden>✓</span> : null}
+                  </button>
+                ))}
+                {corrected ? (
+                  <>
+                    <div className="menu-sep" />
+                    <button
+                      role="menuitem"
+                      className="menu-item"
+                      onClick={() => {
+                        setMomentOpen(false);
+                        setMoment(null);
+                      }}
+                      data-testid="sp-moment-auto"
+                    >
+                      <span>Back to what was detected</span>
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
           </span>
-          {picks.ctx?.rough ? <span className="faint">Analysis isn't ready yet; cards may change when it's done.</span> : null}
+          {picks.cues.length > 1 ? (
+            <select
+              className="input small sp-cue"
+              value={picks.cueIdx}
+              onChange={(e) => {
+                touched.current = true;
+                switchCueCmd(clip.id, Number(e.target.value));
+              }}
+              aria-label="Which moment in the clip"
+              title="Other moments the cue finder found in this clip. Changing it deals new cards (kept ones stay)."
+              data-testid="sp-cue"
+            >
+              {picks.cues.map((c, i) => (
+                <option key={i} value={i}>
+                  at {intoClip(p, clip, c.srcMs)} · {c.evidence}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {prefs.size === "big" && onClose ? (
+            <>
+              <span className="grow" />
+              <button className="btn small ghost" onClick={onClose} title="Close (the cards stay as they are)" aria-label="Close big cards" data-testid="sp-close">
+                ✕
+              </button>
+            </>
+          ) : null}
         </div>
+      ) : null}
+      {picks.ctx?.rough ? (
+        <p className="faint" data-testid="sp-rough">
+          Analysis still running; cards may change when it's done.
+        </p>
+      ) : null}
+      {lastBroken ? (
+        <p className="faint sp-note" role="status" data-testid="sp-broken">
+          Couldn't play “{lastBroken.name}”: the file is missing or can't be read, so it won't be dealt again until the app restarts.
+        </p>
       ) : null}
       {approvedOutside.map((q) => renderApproved(q))}
       {picks.none && !hand.slots.some((x) => x.cueId) ? (
@@ -239,7 +382,7 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
             {hand.slots.map((slot, i) => (
               <div className="sp-slot" role="listitem" key={i}>
                 {slot.cueId ? (
-                  <KeptCard p={p} clip={clip} cueId={slot.cueId} focused={focus === i} onFocus={() => setFocus(i)} onUndo={() => unkeepCard(clip.id, i)} idx={i} />
+                  <KeptCard p={p} clip={clip} cueId={slot.cueId} focused={focus === i} onFocus={() => setFocus(i)} onUndo={() => unkeepCard(clip.id, i)} idx={i} ring={ring === i} />
                 ) : slot.hash && cardAt(picks, hand, i) ? (
                   <SoundCard
                     key={slot.hash}
@@ -282,7 +425,7 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
             </p>
           ) : null}
           <div className="row sp-foot">
-            <button className="btn small" onClick={reroll} title="Re-roll every card that isn't kept (Shift+R)" data-testid="sp-reroll" disabled={!hand.slots.some((x) => x.hash && !x.cueId)}>
+            <button className="btn small" onClick={reroll} title={`Re-roll every card that isn't kept (${keyOf("spReroll")})`} data-testid="sp-reroll" disabled={!hand.slots.some((x) => x.hash && !x.cueId)}>
               ⟳ Re-roll
             </button>
             <span className="faint mono sp-count" data-testid="sp-count">
@@ -292,7 +435,7 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
             <button className="btn small ghost" onClick={() => leaveCleanPicks(clip.id)} data-testid="sfx-leave-clean">
               Leave it clean
             </button>
-            <button className="btn small primary" onClick={next} title="Next clip without a decision (Enter)" data-testid="sp-done">
+            <button className="btn small primary" onClick={next} title={`Next clip without a decision (${keyOf("spDone")})`} data-testid="sp-done">
               Done → next clip
             </button>
           </div>
@@ -308,11 +451,19 @@ export function SwipePicks({ p, clip, preview, next, browse, approvedOutside, re
               </span>
             ))}
             <span>
-              <kbd>1</kbd>–<kbd>3</kbd> pick a card
+              <kbd>{keyOf("spCard1")}</kbd>–<kbd>{keyOf("spCard3")}</kbd> pick a card
             </span>
             <span>
-              <kbd>P</kbd> hear it
+              <kbd>{keyOf("spReplay")}</kbd> hear it
             </span>
+            <span>
+              <kbd>{keyOf("spReroll")}</kbd> re-roll
+            </span>
+            {prefs.size !== "big" ? (
+              <button className="link" onClick={() => setPickPrefs({ size: "big" })} data-testid="sp-big">
+                Big cards
+              </button>
+            ) : null}
           </p>
         </>
       )}
@@ -410,12 +561,13 @@ function SoundCard(props: {
   );
 }
 
-function KeptCard({ p, clip, cueId, focused, onFocus, onUndo, idx }: { p: Project; clip: Clip; cueId: string; focused: boolean; onFocus: () => void; onUndo: () => void; idx: number }) {
+function KeptCard({ p, clip, cueId, focused, onFocus, onUndo, idx, ring }: { p: Project; clip: Clip; cueId: string; focused: boolean; onFocus: () => void; onUndo: () => void; idx: number; ring: boolean }) {
   const q = cuesOf(p, clip).find((x) => x.id === cueId);
   if (!q) return null;
   const at = anchor(p, q.mediaKey, q.srcF);
   return (
     <div className={`sp-card kept ${focused ? "on" : ""}`} onClick={onFocus} data-testid="sp-kept" data-sound={q.soundName} data-slot={idx}>
+      {ring ? <span className="sp-ring" aria-hidden data-testid="sp-ring" /> : null}
       <div className="sp-card-head">
         <span className="sp-tick" aria-hidden>
           ✓

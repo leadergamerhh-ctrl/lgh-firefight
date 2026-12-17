@@ -185,3 +185,136 @@ test("Swipe Picks with Reduce motion and touch: a finger swipe keeps, cards swap
   await expect(page.getByTestId("sp")).toHaveClass(/reduce/);
   await ctx.close();
 });
+
+test("Swipe Picks: changing the Moment re-deals the cards that aren't kept, is remembered, and Ctrl+Z puts it back", async ({ page }) => {
+  await openHand(page);
+  const chip = page.getByTestId("sp-moment");
+  const detected = (await chip.textContent())!.replace(/^Moment: /, "").replace(/ ▾$/, "").trim();
+  // Keep one card first: it must survive the change of moment.
+  await page.getByTestId("sp-keep").first().click();
+  await expect(page.getByTestId("sp-kept")).toHaveCount(1);
+  const kept = await page.getByTestId("sp-kept").getAttribute("data-sound");
+  await chip.click();
+  await expect(page.getByTestId("sp-moment-menu")).toBeVisible();
+  const pick = detected.startsWith("Hype") ? "fail" : "hype";
+  await page.getByTestId(`sp-moment-${pick}`).click();
+  await expect(chip).toContainText(pick === "hype" ? "Hype / win" : "Fail");
+  await expect(chip).toContainText("(yours)");
+  await expect(page.getByTestId("sp-kept")).toHaveAttribute("data-sound", kept!);
+  expect(await state<string>(page, "p.sfx.picks[s.sel[0]].intent")).toBe(pick);
+  expect(await approved(page)).toHaveLength(1);
+  // A Hype / win moment never gets a Fail sound.
+  if (pick === "hype") for (const c of await page.getByTestId("sp-card").all()) await expect(c.locator(".chip").first()).not.toHaveText("Fail / letdown");
+  // One Ctrl+Z: the detected moment again, the kept card still kept.
+  await page.keyboard.press("Control+z");
+  await expect(chip).toContainText(detected);
+  await expect(chip).not.toContainText("(yours)");
+  await expect(page.getByTestId("sp-kept")).toHaveCount(1);
+});
+
+test("Swipe Picks settings: own directions, strictness, Big cards; reset puts the defaults back", async ({ page }) => {
+  await openHand(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
+  const set = page.getByTestId("sp-settings");
+  await expect(set).toBeVisible();
+  // Following the 2.4 clip directions by default: right keeps, left replaces.
+  await expect(set.getByTestId("sp-set-dir-right")).toHaveText("Keep");
+  await expect(set.getByTestId("sp-set-dir-left")).toHaveText("Replace this one");
+  // Own directions: swipe right now replaces.
+  await set.getByTestId("sp-set-follow").uncheck();
+  await set.getByTestId("sp-set-dir-right").selectOption("replace");
+  await set.getByTestId("sp-set-dir-left").selectOption("keep");
+  await set.getByTestId("sp-set-strict-strict").click();
+  await expect(set.getByTestId("sp-set-strict-strict")).toHaveAttribute("aria-checked", "true");
+  // An emptied palette row is refused with a plain message.
+  await set.getByTestId("sp-pal-tense-suspense").click();
+  await expect(set.getByTestId("sp-pal-msg")).toContainText("needs at least one kind of sound");
+  await expect(set.getByTestId("sp-pal-tense-suspense")).toBeChecked();
+  await page.keyboard.press("Escape");
+  const saved = await page.evaluate(() => (window as unknown as { __ffApp: { getState(): { settings: { sfxBoard: { picks: { followSwipe: boolean; dirs: { right: string }; threshold: number } } } } } }).__ffApp.getState().settings.sfxBoard.picks);
+  expect(saved).toMatchObject({ followSwipe: false, dirs: { right: "replace" }, threshold: 60 });
+  // Strict is saved; back to Normal for the swipes below.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
+  await set.getByTestId("sp-set-strict-normal").click();
+  await page.keyboard.press("Escape");
+  // The override works on the cards: → now replaces (nothing approved), ← keeps.
+  await expect(page.getByTestId("sp-card").first()).toBeVisible();
+  const before = await page.getByTestId("sp-card").first().getAttribute("data-sound");
+  await page.getByTestId("sp").focus();
+  await page.keyboard.press("1");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => names(page)).not.toContain(before);
+  expect(await approved(page)).toHaveLength(0);
+  const slot = Number(await page.getByTestId("sp-card").first().getAttribute("data-slot"));
+  await page.keyboard.press(String(slot + 1));
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => (await approved(page)).length).toBe(1);
+  // Big cards: the hand opens over the editor; ✕ closes it and nothing changes.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
+  await set.getByTestId("sp-set-size-big").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("sp-overlay")).toBeVisible();
+  await page.getByTestId("sp-close").click();
+  await expect(page.getByTestId("sp-overlay")).toHaveCount(0);
+  await page.getByTestId("sp-open-big").click();
+  await expect(page.getByTestId("sp-overlay")).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Reset to defaults.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
+  await set.getByTestId("sp-set-reset").click();
+  await set.getByTestId("sp-set-reset-yes").click();
+  await expect(set.getByTestId("sp-set-follow")).toBeChecked();
+  await expect(set.getByTestId("sp-set-strict-normal")).toHaveAttribute("aria-checked", "true");
+  await expect(set.getByTestId("sp-set-size-inspector")).toHaveAttribute("aria-checked", "true");
+});
+
+test("Swipe Picks: panel keys are rebindable and never steal editor keys; a missing sound file is swapped out", async ({ page }) => {
+  await openHand(page);
+  // Rebind re-roll to Shift+X under Settings → Keyboard → SFX Board · Swipe Picks.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-dialog").getByRole("tab", { name: "Keyboard" }).click();
+  await expect(page.getByTestId("settings-dialog").getByText("SFX Board · Swipe Picks", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Change shortcut for Re-roll every card that isn't kept" }).click();
+  await page.keyboard.press("Shift+X");
+  await page.keyboard.press("Escape");
+  const rerolls = () => state<number>(page, "(p.sfx && p.sfx.picks && p.sfx.picks[s.sel[0]] && p.sfx.picks[s.sel[0]].hand ? p.sfx.picks[s.sel[0]].hand.rerolls : 0)");
+  await page.getByTestId("sp").focus();
+  await page.keyboard.press("Shift+R");
+  expect(await rerolls()).toBe(0);
+  await page.keyboard.press("Shift+X");
+  await expect.poll(rerolls).toBe(1);
+  // A sound whose file can't be played: the card goes, a note says why, and it isn't dealt again.
+  await page.evaluate(() => {
+    URL.createObjectURL = () => "mock-media/no-such-sound.wav";
+  });
+  const gone = await slotSound(page, 0);
+  await page.getByTestId("sp-card").first().getByTestId("sp-preview").click();
+  await expect(page.getByTestId("sp-broken")).toContainText(gone!);
+  await expect.poll(() => names(page)).not.toContain(gone);
+  expect(await approved(page)).toHaveLength(0);
+});
+
+test("Swipe Picks: an offline library and fewer than 3 fitting sounds say so plainly (never padded)", async ({ page }) => {
+  await openHand(page);
+  // Strict: fewer cards fit; whatever is shown is all that fits, with the message when it's under 3.
+  await page.evaluate(() => {
+    const a = (window as unknown as { __ffApp: { getState(): { settings: { sfxBoard?: { picks?: object } } }; setState(x: object): void } }).__ffApp;
+    const st = a.getState().settings;
+    a.setState({ settings: { ...st, sfxBoard: { ...(st.sfxBoard ?? {}), picks: { ...(st.sfxBoard?.picks ?? {}), threshold: 75 } } } });
+  });
+  const n = await page.getByTestId("sp-card").count();
+  if (n === 0) await expect(page.getByTestId("sp-none").or(page.getByTestId("sp-empty").first())).toBeVisible();
+  else if (n < 3) await expect(page.getByTestId("sp-fewer")).toContainText(`Only ${n} sound`);
+  // Offline library.
+  await page.evaluate(() => {
+    const s = (window as unknown as { __ffSfx: { getState(): { lib: { folders: object[] }; sounds: object[] }; setState(x: object): void } }).__ffSfx;
+    const st = s.getState();
+    s.setState({ lib: { ...st.lib, folders: st.lib.folders.map((f) => ({ ...f, offline: true })) }, sounds: st.sounds.map((x) => ({ ...x, offline: true })) });
+  });
+  await expect(page.getByTestId("sfx-offline")).toContainText("Your sound folder is offline");
+  await expect(page.getByTestId("sp-card")).toHaveCount(0);
+});

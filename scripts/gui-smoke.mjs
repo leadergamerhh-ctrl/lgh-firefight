@@ -411,7 +411,7 @@ async function soundAndIntroPhase() {
     // Swipe right (Keep) on the first card: the only way a sound is approved.
     await click("sp-keep");
     await waitFor("the kept card", async () => (await sel('[data-testid="sp-kept"]')) === 1, 10000);
-    const approved = (await js(`return document.querySelector('[data-testid="sp-kept"]').textContent`)).replace(/\s+/g, " ").trim();
+    const approved = await js(`return document.querySelector('[data-testid="sp-kept"]').dataset.sound`);
     // Re-roll: the kept card stays, the others are new.
     await click("sp-reroll");
     await sleep(500);

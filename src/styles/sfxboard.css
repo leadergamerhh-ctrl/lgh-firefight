@@ -697,3 +697,111 @@ tr:hover .sfx-wave path,
   align-items: flex-start;
   gap: var(--space-2);
 }
+
+/* Swipe Picks · M4: the Moment chip menu, the cue switcher, the gold ring on keep, Big cards, settings. */
+.sp-moment-wrap {
+  position: relative;
+}
+.chip.sp-moment-chip {
+  height: 22px;
+  padding: 0 8px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text);
+  font: 600 11px/1 var(--mono);
+}
+.chip.sp-moment-chip:hover {
+  border-color: var(--gold);
+}
+.chip.sp-moment-chip:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--gold-glow);
+}
+.chip.sp-moment-chip.on {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.menu.sp-moment-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  z-index: 20;
+}
+.menu-item.on {
+  color: var(--gold);
+}
+.sp-cue {
+  max-width: 260px;
+  font-size: 12px;
+}
+.sp-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 12px var(--gold-glow);
+  animation: sp-ring 600ms var(--ease-out) forwards;
+}
+@keyframes sp-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(5);
+  }
+}
+.sp.reduce .sp-ring {
+  display: none;
+}
+/* Big cards: the hand opens over the editor, in the middle of the screen. */
+.scrim.sp-overlay {
+  z-index: 60;
+  padding: var(--space-4);
+}
+.sp-overlay-box {
+  width: min(1040px, 100%);
+  max-height: calc(100vh - 2 * var(--space-4));
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+}
+.sp-overlay-title {
+  margin: 0 0 var(--space-3);
+  font: 600 14px var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+.sp-big-here {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.sp-set-dirs .setting,
+.sp-set-words .setting {
+  margin: 0;
+}
+.sp-set-dir {
+  color: var(--gold);
+}
+.sp-palette td,
+.sp-palette th {
+  text-align: center;
+  white-space: nowrap;
+}
+.sp-palette td:first-child,
+.sp-palette th:first-child {
+  text-align: left;
+}

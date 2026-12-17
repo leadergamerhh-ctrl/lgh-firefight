@@ -180,6 +180,26 @@ export function reroll<T extends Dealable>(h: PicksHand, pool: readonly T[], o: 
   return { ...h, slots, seen, note, rerolls: h.rerolls + 1 };
 }
 
+/**
+ * A new moment (Hayden corrected the intent, or switched the cue): kept cards stay where they are, every other slot
+ * is dealt fresh from the new pool, and "seen" starts over (it's a different list of fitting sounds).
+ */
+export function redeal<T extends Dealable>(h: PicksHand, pool: readonly T[], cueIdx: number, o: DealOpts = {}): PicksHand {
+  const idx = byHash(pool);
+  const fam = families(idx, o.known ?? new Map());
+  const slots: PicksSlot[] = h.slots.map((s) => (pending(s) ? { hash: null } : s));
+  const seen: string[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i]!.hash) continue;
+    const c = nextCard(pool, want(slots, i, idx, fam, seen, slots.length));
+    if (c) {
+      slots[i] = { hash: c.sound.hash };
+      seen.push(c.sound.hash);
+    }
+  }
+  return { cueIdx, slots, seen, skipped: [], rerolls: 0, note: null };
+}
+
 /** Keep: the slot shows the kept sound (with the approved cue it became). */
 export function keepSlot(h: PicksHand, i: number, cueId: string): PicksHand {
   const s = h.slots[i];

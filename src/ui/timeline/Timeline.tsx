@@ -17,6 +17,7 @@ import { FilterBar } from "../FilterBar";
 import { CUE_R, draw, overviewFrame, setImageListener, type DrawState } from "./draw";
 import { cueMarks, type CueMark } from "../../sfxboard/queue";
 import { addSoundHere, openSfxFor } from "../../sfxboard/jump";
+import { pickPrefs } from "../../sfxboard/swipepicks/commands";
 import { backend } from "../../backend";
 import { frameOf, geo, laneAt, rows, snapFrame, xOf, type Geo } from "./geometry";
 import { TrackHeaders } from "./TrackHeaders";
@@ -730,7 +731,7 @@ function ClipMenu({ menu, close }: { menu: Menu; close: () => void }) {
       {item("Add marker here", () => run("marker"), "M")}
       {backend.sfx ? (
         <>
-          {item("Suggest sounds", () => openSfxFor(c.id), "G")}
+          {item(pickPrefs().view === "list" ? "Suggest sounds" : "Pick sounds (swipe)", () => openSfxFor(c.id), "G")}
           {item("Add sound here…", () => {
             const pl = layout(p).find((x) => x.item.kind === "clip" && x.item.clip.id === c.id);
             const m = p.media.find((x) => x.key === c.mediaKey);

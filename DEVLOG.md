@@ -612,6 +612,26 @@ Each entry gives what changed and why.
       (Swipe is the new default view); nothing they check changed.
       **Risk:** the hand rides along in undo snapshots (a few hundred bytes per clip); the mock library has only 4
       sounds that fit the e2e clip, so the e2e flow also exercises the "seen them all" path.
+    - **M4 settings + polish.** Settings → SFX Board → Swipe Picks (`SwipePicksSettings.tsx`): use my clip swipe
+      directions (or four selects), hear a card when I pick it, after keep stay / next clip, card size Inspector /
+      Big cards, how strict Loose 35 / Normal 45 / Strict 60, words that mean… per moment, the moment → sound table
+      (an emptied row is refused with a message), Reset to defaults, Reset learning (the shared SFX Board taste).
+      **Moment chip:** a menu of the nine moments plus "Back to what was detected"; the choice is stored as
+      `sfx.picks[clipId].intent` and the cards that aren't kept are re-dealt for it (`deal.redeal`; "seen" starts
+      over because it's a different pool) — one undo step. **Cue switcher:** a select of the cue finder's other
+      moments; same re-deal, one undo step. **Keys:** a third keymap scope, `swipepicks`, group "SFX Board · Swipe
+      Picks" in Settings → Keyboard: the keys only match while the cards have focus, may reuse editor keys
+      (1–3, arrows, Enter, P…) and clash only with each other or app-wide keys; they're left out of the command
+      palette. Shift+, / Shift+. nudges are bound as `<` / `>` (what that key sends on a US/UK layout).
+      **Big cards:** the same hand in a centred overlay (portal); the Inspector says where the cards are, with
+      "Show big cards" / "Show them here instead". **Right-click:** "Pick sounds (swipe)" (List view keeps
+      "Suggest sounds"); every way into a clip's sounds now deals cards for it even when it isn't tagged Funny.
+      **Missing / unreadable sound files:** the preview player's `error` event marks the sound broken for the
+      session; Swipe Picks drops it from the pool at once (the slot is re-dealt) and says why. One message for both
+      cases: the browser's media error doesn't tell a missing file from a bad one without another request to the
+      local server, and adding one isn't worth a new fetch path. **Signature details:** a soft "thwip" (Web Audio,
+      no file) on every swipe and keep, through the app's UI-sound setting; a gold ring on the kept card (off with
+      Reduce motion).
 
 ## Blockers (only Hayden can clear these)
 

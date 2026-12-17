@@ -13,11 +13,13 @@ import { anchor, sfxOf } from "../engine/board";
 import { clock } from "../engine/cues";
 import { GuardedError } from "../engine/decide";
 import { picksFor, type ClipPicks } from "../engine/picks";
-import { pickPrefsOf, type PickPrefs } from "../engine/palette";
+import { DEFAULT_PICK_PREFS, INTENT_NAME, pickPrefsOf, type Intent, type PickPrefs } from "../engine/palette";
+import type { IdeaCtx } from "../engine/ideas";
+import { usePreview } from "../preview";
 import { fx } from "../../ui/fx";
 import { ideaCtx } from "../actions";
 import { editSounds, rememberDecision, setSfxPrefs, useSfx } from "../store";
-import { cardAt, handFor, keep, leaveClean, replace, rerollHand, skip, unkeep, type SwipeCtx } from "./session";
+import { cardAt, correctMoment, handFor, keep, leaveClean, replace, rerollHand, skip, switchCue, unkeep, type SwipeCtx } from "./session";
 import type { PicksHand } from "../types";
 
 export const HAND_SIZE = 3;
@@ -41,17 +43,25 @@ export function usePickPrefs(): PickPrefs {
   return pickPrefs();
 }
 
-let memo: { p: Project; clipId: string; sounds: unknown; taste: unknown; settings: unknown; media: unknown; tr: unknown; r: ClipPicks } | null = null;
+/** SFX Board's context, without sounds whose file couldn't be played this session (missing or unreadable). */
+function pickCtx(): IdeaCtx {
+  const c = ideaCtx();
+  const broken = usePreview.getState().broken;
+  return broken.length ? { ...c, sounds: c.sounds.filter((x) => !broken.includes(x.id)) } : c;
+}
+
+let memo: { p: Project; clipId: string; sounds: unknown; taste: unknown; settings: unknown; media: unknown; tr: unknown; broken: unknown; r: ClipPicks } | null = null;
 /** The ranked pool and moment for a clip, recomputed only when something it depends on changed. */
 export function picksNow(p: Project, clip: Clip): ClipPicks {
   const s = useSfx.getState();
   const settings = useApp.getState().settings.sfxBoard;
   const media = useApp.getState().media[clip.mediaKey]?.safety;
   const tr = useCallout.getState().transcripts[clip.mediaKey];
-  if (memo && memo.p === p && memo.clipId === clip.id && memo.sounds === s.sounds && memo.taste === s.taste && memo.settings === settings && memo.media === media && memo.tr === tr) return memo.r;
+  const broken = usePreview.getState().broken;
+  if (memo && memo.p === p && memo.clipId === clip.id && memo.sounds === s.sounds && memo.taste === s.taste && memo.settings === settings && memo.media === media && memo.tr === tr && memo.broken === broken) return memo.r;
   const cueIdx = sfxOf(p).picks?.[clip.id]?.hand?.cueIdx;
-  const r = picksFor(p, clip, ideaCtx(), pickPrefs(), { cueIdx });
-  memo = { p, clipId: clip.id, sounds: s.sounds, taste: s.taste, settings, media, tr, r };
+  const r = picksFor(p, clip, pickCtx(), pickPrefs(), { cueIdx });
+  memo = { p, clipId: clip.id, sounds: s.sounds, taste: s.taste, settings, media, tr, broken, r };
   return r;
 }
 
@@ -143,4 +153,26 @@ export function leaveCleanPicks(clipId: string): boolean {
   const ok = !!run(clipId, leaveClean, "Leave it clean", () => "SFX Board · Swipe Picks: left a clip clean");
   if (ok) rememberDecision({ hash: null, family: null, category: null, momentType: "manual", status: "clean" });
   return ok;
+}
+
+/** Settings → SFX Board → Swipe Picks → Reset to defaults (the moment words, palette, directions…). */
+export const resetPickPrefs = () => setSfxPrefs({ picks: { ...DEFAULT_PICK_PREFS } });
+
+/** The Moment chip: Hayden says what the moment is (null = what was detected). Re-deals the cards that aren't kept. */
+export function correctMomentCmd(clipId: string, intent: Intent | null): boolean {
+  const p = project();
+  const clip = findClip(p, clipId);
+  if (!clip) return false;
+  const { hand } = handNow(p, clip);
+  const next = picksFor(p, clip, pickCtx(), pickPrefs(), { cueIdx: hand.cueIdx, intent });
+  return !!run(clipId, (x) => correctMoment(x, intent, next), "Change the moment", () => `SFX Board · Swipe Picks: the moment is ${intent ? `"${INTENT_NAME[intent]}" (your choice)` : "back to what was detected"}`);
+}
+
+/** The cue switcher: picks for another moment in the clip. Re-deals the cards that aren't kept. */
+export function switchCueCmd(clipId: string, cueIdx: number): boolean {
+  const p = project();
+  const clip = findClip(p, clipId);
+  if (!clip) return false;
+  const next = picksFor(p, clip, pickCtx(), pickPrefs(), { cueIdx });
+  return !!run(clipId, (x) => switchCue(x, next), "Pick another moment", () => `SFX Board · Swipe Picks: moved to the moment at ${clock(next.cues[next.cueIdx]?.srcMs ?? 0)}`);
 }

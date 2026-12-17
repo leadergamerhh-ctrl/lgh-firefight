@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comboOf, conflicts, defaultKeymap, matchAction, mergeKeymap } from "./keys";
+import { comboOf, conflicts, defaultKeymap, matchAction, mergeKeymap, panelOnly } from "./keys";
 
 const ev = (key: string, mods: Partial<KeyboardEvent> = {}, code = "") => ({ key, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods }) as KeyboardEvent;
 
@@ -54,5 +54,37 @@ describe("Cinematic Open keys", () => {
     expect(conflicts(km, "Ctrl+S", "cineBuild")).toEqual(["save"]);
     const km2 = mergeKeymap({ cineBuild: ["Shift+Delete"] });
     expect(conflicts(km2, "Shift+Delete", "cineBuild")).toEqual([]);
+  });
+});
+
+describe("SFX Board · Swipe Picks keys", () => {
+  it("only fire while the cards have focus; editor keys never fire there; app-wide keys fall through", () => {
+    const km = defaultKeymap();
+    expect(matchAction(km, "1", "swipepicks")).toBe("spCard1");
+    expect(matchAction(km, "1")).toBe("tag1");
+    expect(matchAction(km, "ArrowRight", "swipepicks")).toBe("spRight");
+    expect(matchAction(km, "ArrowRight")).toBe("frameFwd");
+    expect(matchAction(km, comboOf(ev("R", { shiftKey: true }, "KeyR")), "swipepicks")).toBe("spReroll");
+    expect(matchAction(km, comboOf(ev("R", { shiftKey: true }, "KeyR")))).not.toBe("spReroll");
+    expect(matchAction(km, "Enter", "swipepicks")).toBe("spDone");
+    expect(matchAction(km, comboOf(ev("<", { shiftKey: true }, "Comma")), "swipepicks")).toBe("spEarlier10");
+    // Ctrl+Z isn't a card key: the editor's undo handles it.
+    expect(matchAction(km, "Ctrl+Z", "swipepicks")).toBeNull();
+    expect(matchAction(km, "Shift+Delete", "swipepicks")).toBeNull();
+  });
+  it("rebinding a card key onto an editor key is fine; onto another card key or an app-wide key is a conflict", () => {
+    const km = mergeKeymap({ spReroll: ["X"] });
+    expect(conflicts(km, "X", "spReroll")).toEqual([]);
+    expect(matchAction(km, "X", "swipepicks")).toBe("spReroll");
+    expect(matchAction(km, "X")).toBe("markClip");
+    const km2 = mergeKeymap({ spReroll: ["Enter"] });
+    expect(conflicts(km2, "Enter", "spReroll")).toEqual(["spDone"]);
+    const km3 = mergeKeymap({ spReroll: ["Ctrl+S"] });
+    expect(conflicts(km3, "Ctrl+S", "spReroll")).toEqual(["save"]);
+  });
+  it("card keys stay out of the command palette", () => {
+    expect(panelOnly("spReroll")).toBe(true);
+    expect(panelOnly("cineBuild")).toBe(false);
+    expect(panelOnly("sfxSuggest")).toBe(false);
   });
 });

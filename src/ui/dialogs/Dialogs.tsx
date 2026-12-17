@@ -6,7 +6,7 @@ import { backend, type Backup } from "../../backend";
 import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms } from "../../edit/model";
 import * as ops from "../../edit/ops";
-import { ACTIONS, prettyKey, type Action } from "../../state/keys";
+import { ACTIONS, prettyKey, type Action, panelOnly } from "../../state/keys";
 import { closeDialog, edit, mediaOf, newProjectAction, openDialog, project, restoreFrom, setSettings, toast, useApp } from "../../state/store";
 import { doRemove, doRemoveRange, run, runAuto, runBulk, startNew } from "../commands";
 import { useCustom } from "../../settings/store";
@@ -245,7 +245,7 @@ function Palette() {
     { name: "Show jobs", run: () => useApp.setState({ jobsOpen: true }) },
   ];
   const list = useMemo(() => {
-    const all = [...(Object.keys(ACTIONS) as Action[]).map((a) => ({ name: ACTIONS[a].name, run: () => run(a), key: km[a][0] })), ...extra];
+    const all = [...(Object.keys(ACTIONS) as Action[]).filter((a) => !panelOnly(a)).map((a) => ({ name: ACTIONS[a].name, run: () => run(a), key: km[a][0] })), ...extra];
     const qq = q.toLowerCase();
     return all.filter((x) => !qq || x.name.toLowerCase().includes(qq)).slice(0, 12);
     // eslint-disable-next-line react-hooks/exhaustive-deps

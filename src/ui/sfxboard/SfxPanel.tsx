@@ -25,6 +25,7 @@ import { previewSound, stopPreview, usePreview } from "../../sfxboard/preview";
 import { Wave } from "./LibrarySettings";
 import { SwipePicks } from "./swipepicks/SwipePicks";
 import { setPickPrefs, usePickFor, usePickPrefs } from "../../sfxboard/swipepicks/commands";
+import { createPortal } from "react-dom";
 
 /** Plays the program around a cue with the sound on top: 1.5 s before to 2 s after. */
 export function previewInContext(p: Project, seqMs: number, s: Pick<Sound, "id" | "attackMs" | "headMs">, gainDb: number, startMs: number) {
@@ -326,7 +327,16 @@ function ClipBoard({ p, clip }: { p: Project; clip: Clip }) {
 function SwipeBoard({ p, clip }: { p: Project; clip: Clip }) {
   const manual = useManualCue((s) => (s.at?.clipId === clip.id ? s.at.srcMs : undefined));
   const [browsing, setBrowsing] = useState<Category[] | null>(null);
-  useEffect(() => setBrowsing(null), [clip.id]);
+  const big = usePickPrefs().size === "big";
+  const [bigOpen, setBigOpen] = useState(true);
+  useEffect(() => {
+    setBrowsing(null);
+    setBigOpen(true);
+  }, [clip.id]);
+  useEffect(() => {
+    if (!big || !bigOpen) return;
+    requestAnimationFrame(() => (document.querySelector("[data-testid=sp-overlay] [data-testid=sp]") as HTMLElement | null)?.focus());
+  }, [big, bigOpen, clip.id]);
   const mine = cuesOf(p, clip);
   const inHand = new Set((sfxOf(p).picks?.[clip.id]?.hand?.slots ?? []).flatMap((x) => (x.cueId ? [x.cueId] : [])));
   const outside = mine.filter((q) => q.status === "approved" && !inHand.has(q.id));
@@ -343,7 +353,7 @@ function SwipeBoard({ p, clip }: { p: Project; clip: Clip }) {
         }}
       />
     );
-  return (
+  const cards = (
     <div
       onKeyDown={(e) => {
         if ((e.key === "e" || e.key === "E") && e.altKey) {
@@ -360,7 +370,34 @@ function SwipeBoard({ p, clip }: { p: Project; clip: Clip }) {
         browse={(cats) => setBrowsing(cats)}
         approvedOutside={outside}
         renderApproved={(q) => <Approved key={q.id} p={p} cue={q} />}
+        onClose={big ? () => setBigOpen(false) : undefined}
       />
+    </div>
+  );
+  if (!big) return cards;
+  // Big cards (Settings → SFX Board → Swipe Picks → Card size): the same hand, over the editor.
+  return (
+    <div className="sp-big-here">
+      <p className="dim">The cards for this clip open in the middle of the screen.</p>
+      <div className="row">
+        <button className="btn small" onClick={() => setBigOpen(true)} data-testid="sp-open-big">
+          Show big cards
+        </button>
+        <button className="btn small ghost" onClick={() => setPickPrefs({ size: "inspector" })}>
+          Show them here instead
+        </button>
+      </div>
+      {bigOpen
+        ? createPortal(
+            <div className="scrim sp-overlay" data-testid="sp-overlay" onPointerDown={(e) => e.target === e.currentTarget && setBigOpen(false)}>
+              <div className="sp-overlay-box" role="dialog" aria-label="SFX Board · Swipe Picks">
+                <h2 className="sp-overlay-title">SFX Board · Swipe Picks</h2>
+                {cards}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

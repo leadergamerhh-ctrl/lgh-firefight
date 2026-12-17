@@ -13,15 +13,22 @@ export type Action =
   | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "importAudio" | "sfxSuggest" | "sfxNext"
   | "cinematic" | "cineBuild" | "cineShuffle" | "cineShuffleSlot" | "cineLock" | "cinePlay"
   | "tag9" | "tag10" | "tag11" | "tag12" | "tag13" | "tag14" | "tag15" | "tag16" | "tag17" | "tag18"
-  | "ws1" | "ws2" | "ws3" | "ws4" | "ws5" | "ws6" | "ws7" | "ws8" | "ws9" | "exportPreset";
+  | "ws1" | "ws2" | "ws3" | "ws4" | "ws5" | "ws6" | "ws7" | "ws8" | "ws9" | "exportPreset"
+  | "spCard1" | "spCard2" | "spCard3" | "spNextCard" | "spPrevCard" | "spRight" | "spLeft" | "spUp" | "spDown"
+  | "spReroll" | "spDone" | "spReplay" | "spAlone" | "spEarlier" | "spLater" | "spEarlier10" | "spLater10" | "spLeave";
 
 export interface ActionInfo {
   name: string;
-  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "Callout" | "App" | "Cinematic Open";
+  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "Callout" | "App" | "Cinematic Open" | "SFX Board · Swipe Picks";
   keys: string[];
-  /** Keys that only work inside the Cinematic Open tab (they may reuse an editor key: they never clash). */
-  scope?: "cinematic";
+  /**
+   * Keys that only work inside the Cinematic Open tab, or only while the Swipe Picks cards have focus (they may
+   * reuse an editor key: they never clash with it).
+   */
+  scope?: KeyScope;
 }
+
+export type KeyScope = "cinematic" | "swipepicks";
 
 export type Workspace = "edit" | "cinematic";
 
@@ -128,6 +135,25 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   cineShuffleSlot: { name: "Shuffle the selected slot", group: "Cinematic Open", keys: ["S"], scope: "cinematic" },
   cineLock: { name: "Lock / unlock the selected slot", group: "Cinematic Open", keys: ["L"], scope: "cinematic" },
   cinePlay: { name: "Play / pause the intro preview", group: "Cinematic Open", keys: ["Space"], scope: "cinematic" },
+  // SFX Board · Swipe Picks: only while the cards have focus, so they never steal editor keys.
+  spCard1: { name: "Pick card 1", group: "SFX Board · Swipe Picks", keys: ["1"], scope: "swipepicks" },
+  spCard2: { name: "Pick card 2", group: "SFX Board · Swipe Picks", keys: ["2"], scope: "swipepicks" },
+  spCard3: { name: "Pick card 3", group: "SFX Board · Swipe Picks", keys: ["3"], scope: "swipepicks" },
+  spNextCard: { name: "Next card", group: "SFX Board · Swipe Picks", keys: ["Tab"], scope: "swipepicks" },
+  spPrevCard: { name: "Previous card", group: "SFX Board · Swipe Picks", keys: ["Shift+Tab"], scope: "swipepicks" },
+  spRight: { name: "Swipe the card right (Keep, unless you changed it)", group: "SFX Board · Swipe Picks", keys: ["ArrowRight"], scope: "swipepicks" },
+  spLeft: { name: "Swipe the card left (Replace this one, unless you changed it)", group: "SFX Board · Swipe Picks", keys: ["ArrowLeft"], scope: "swipepicks" },
+  spUp: { name: "Swipe the card up", group: "SFX Board · Swipe Picks", keys: ["ArrowUp"], scope: "swipepicks" },
+  spDown: { name: "Swipe the card down", group: "SFX Board · Swipe Picks", keys: ["ArrowDown"], scope: "swipepicks" },
+  spReroll: { name: "Re-roll every card that isn't kept", group: "SFX Board · Swipe Picks", keys: ["Shift+R"], scope: "swipepicks" },
+  spDone: { name: "Done → next clip", group: "SFX Board · Swipe Picks", keys: ["Enter"], scope: "swipepicks" },
+  spReplay: { name: "Hear the card in the clip again", group: "SFX Board · Swipe Picks", keys: ["P"], scope: "swipepicks" },
+  spAlone: { name: "Hear the sound alone", group: "SFX Board · Swipe Picks", keys: ["Alt+P"], scope: "swipepicks" },
+  spEarlier: { name: "Kept sound one frame earlier", group: "SFX Board · Swipe Picks", keys: [","], scope: "swipepicks" },
+  spLater: { name: "Kept sound one frame later", group: "SFX Board · Swipe Picks", keys: ["."], scope: "swipepicks" },
+  spEarlier10: { name: "Kept sound 10 frames earlier", group: "SFX Board · Swipe Picks", keys: ["<"], scope: "swipepicks" },
+  spLater10: { name: "Kept sound 10 frames later", group: "SFX Board · Swipe Picks", keys: [">"], scope: "swipepicks" },
+  spLeave: { name: "Leave the cards (everything stays as it is)", group: "SFX Board · Swipe Picks", keys: ["Escape"], scope: "swipepicks" },
 };
 
 export type Keymap = Record<Action, string[]>;
@@ -162,9 +188,11 @@ const scopeOf = (a: Action) => ACTIONS[a]?.scope ?? "edit";
  * its keys come first and only the app-wide editor actions (undo, save, help…) still work, so nothing typed there
  * can change the main timeline.
  */
-export function matchAction(km: Keymap, combo: string, ws: Workspace = "edit"): Action | null {
+export function matchAction(km: Keymap, combo: string, ws: Workspace | "swipepicks" = "edit"): Action | null {
   const hits = (Object.entries(km) as [Action, string[]][]).filter(([, ks]) => ks.includes(combo)).map(([a]) => a);
   if (ws === "edit") return hits.find((a) => scopeOf(a) === "edit") ?? null;
+  // The Swipe Picks cards: only their own keys (Ctrl+Z, Ctrl+S… fall through to the editor as usual).
+  if (ws === "swipepicks") return hits.find((a) => scopeOf(a) === "swipepicks") ?? null;
   return hits.find((a) => scopeOf(a) === "cinematic") ?? hits.find((a) => GLOBAL.includes(a)) ?? null;
 }
 
@@ -176,7 +204,7 @@ export function conflicts(km: Keymap, combo: string, except?: Action): Action[] 
   const bound = (Object.entries(km) as [Action, string[]][]).filter(([, ks]) => ks.includes(combo)).map(([a]) => a);
   const scope = except ? scopeOf(except) : bound[0] ? scopeOf(bound[0]) : "edit";
   // App-wide actions are live in both places, so they clash with keys of either scope.
-  const clashes = (a: Action) => scopeOf(a) === scope || (scope === "cinematic" && GLOBAL.includes(a)) || (except !== undefined && GLOBAL.includes(except));
+  const clashes = (a: Action) => scopeOf(a) === scope || (scope !== "edit" && GLOBAL.includes(a)) || (except !== undefined && GLOBAL.includes(except));
   return bound.filter((a) => a !== except && clashes(a));
 }
 
@@ -185,6 +213,9 @@ export function mergeKeymap(saved?: Record<string, string[]>): Keymap {
   if (saved) for (const [a, ks] of Object.entries(saved)) if (a in km && Array.isArray(ks)) km[a as Action] = ks.filter((k) => typeof k === "string");
   return km;
 }
+
+/** Keys that only work while the Swipe Picks cards have focus: not offered in the command palette. */
+export const panelOnly = (a: Action) => scopeOf(a) === "swipepicks";
 
 /** The key that quick tag slot n (1–18) is on right now, as shown on screen ("" when unbound). */
 export const tagKeyText = (km: Keymap, n: number | null) => (n === null ? "" : prettyKey(km[`tag${n}` as Action]?.[0] ?? "").replace("Shift+", "⇧"));
