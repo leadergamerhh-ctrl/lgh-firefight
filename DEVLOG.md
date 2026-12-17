@@ -652,6 +652,17 @@ Each entry gives what changed and why.
       because this container had 2.5 GB free and the app correctly holds jobs under 5 GB free; leftover test
       folders were cleared and the step re-run, no code change.
 
+45. **2.6 SFX Board · Drag Anywhere** (`docs/SFX_DRAG_ANYWHERE_PROGRESS.md`): kept sounds as blocks on an SFX lane,
+    dragged in from the hand or the library, moved anywhere, picks for any spot.
+    - **M0 recon.** Names mapped in the progress file. Decisions where the prompt and the code differ:
+      (1) the in-app drag is the pointer-based `dnd.ts` (WebView2 has no HTML5 drag-and-drop under Tauri's file drop);
+      (2) sequence markers in this app stay at their timeline frame through every edit, so a "free" sound pinned to
+      timeline time does the same (that is what "like a sequence marker" means here); (3) the SFX lane only takes room
+      when the project has a kept sound or a pin, so a project without kept sounds draws exactly the 2.5 timeline;
+      (4) `Alt` on a press over an SFX block = duplicate (as the prompt says), and holding `Ctrl` while dragging turns
+      snapping off for that drag (Alt is already taken on the timeline by the razor); (5) playback uses the existing
+      `HTMLAudioElement` pool, not an AudioBufferSourceNode cache.
+
 ## Blockers (only Hayden can clear these)
 
 - **Cinematic Open checks on the SER8** (2.1): (1) the sketch moment and comic burst should each render in ≤ 20 s,
