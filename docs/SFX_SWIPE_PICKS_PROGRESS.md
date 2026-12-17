@@ -24,6 +24,6 @@ Paste the Swipe Picks prompt again to carry on. Resume from the first unticked m
 - [x] M2 · Context matcher (intent, palette, fit, why-lines): `src/sfxboard/engine/{palette,context,fit,picks}.ts`, 24 tests (fixture fail / win / Emotional, every intent, properties, 5,000 sounds < 150 ms). New category Hype / win.
 - [x] M3 · The hand (deal / replace / re-roll / keep / skip / leave clean, directions, preview, undo, export check) — **Stop point A**: `src/sfxboard/swipepicks/*`, `src/ui/sfxboard/swipepicks/*`; 16 deal + 11 project tests (fast-check), 5 Playwright flows (drag, keyboard-only, protected, export, touch + Reduce motion at 1366×768); real-app smoke walks through Swipe Picks. Full suite green, 13 of 13 steps (real-app smoke included) (`4167f28`).
 - [x] M4 · Settings + polish: Settings → SFX Board → Swipe Picks, Moment chip correction, cue switcher, Big cards overlay, rebindable panel keys (scope `swipepicks`), right-click "Pick sounds (swipe)", missing/unreadable file swap-out, thwip + gold ring; 3 more project tests, 3 key tests, 4 more Playwright flows.
-- [ ] M5 · Final verification (full suite, privacy, performance, version, README, Premiere check step)
+- [x] M5 · Final verification: version **2.5.0**; privacy guard on every Swipe Picks flow + sound files hash and time checked in the real-app smoke; timings test (hand ≤ 1 s, cached preview ≤ 150 ms, 60 fps keep, see DEVLOG); Hype + family fixtures; README "Swipe Picks: swipe your sound effects"; PREMIERE_IMPORT_CHECK step 10; full suite + release build.
 
-Resume here: M5 (final verification: full suite, privacy, performance, version 2.5.0, README, Premiere check step).
+All milestones done. Version 2.5.0.

@@ -2057,7 +2057,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lgh-firefight"
-version = "2.3.0"
+version = "2.5.0"
 dependencies = [
  "axum",
  "dirs 6.0.0",

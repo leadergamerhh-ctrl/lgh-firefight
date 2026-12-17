@@ -632,6 +632,25 @@ Each entry gives what changed and why.
       local server, and adding one isn't worth a new fetch path. **Signature details:** a soft "thwip" (Web Audio,
       no file) on every swipe and keep, through the app's UI-sound setting; a gold ring on the kept card (off with
       Reduce motion).
+    - **M5 final verification, version 2.5.0.** Fixtures: SFX Board's generated library is reused, plus what Swipe
+      Picks needed and it lacked: a Hype / win pair (`Hype/Airhorn Hype.wav`, `Hype/Victory Fanfare.wav`) and a
+      numbered family (`Fails/Fail Trombone 01/02.wav`); still FFmpeg tones and noise only, nothing downloaded.
+      **Privacy:** every Swipe Picks Playwright flow now fails if any request leaves the app's own origin (a
+      file-wide before/after guard, plus the touch flow's own context); the real-app smoke checks every sound file's
+      SHA-256 *and* modified time, the recording and the song before and after (unchanged). No AI, no network, $0.
+      **Performance** (measured in this Linux test container, headless Chromium, mock backend; the SER8 numbers
+      are part of Hayden's check): hand visible 45–69 ms after `G` (target ≤ 1 s); cached "sound alone" preview
+      starts 22–33 ms after the key (≤ 150 ms); keep animation 60 fps (median frame 16.7 ms); one deal from a
+      5,000-sound pool < 16 ms and ranking 5,000 sounds < 150 ms (vitest bounds). All five are asserted by tests,
+      so a slow-down fails the suite. Version bumped once, 2.3.0 → 2.5.0 (2.4 was never released on its own, so
+      2.5.0 carries the 2.4 extras too); CI names builds 2.5.<build number>.
+      **Caught by the first M5 full run (3 of 13 red, fixed, not skipped):** (1) the CI release still stamped builds
+      2.3.x; the packaging test that ties CI's major.minor to package.json failed as designed, and both CI lines
+      now say 2.5. (2) Vite 8's preview "command lock" refused to start the browser-edition server (port 4174)
+      while the UI-test server (4173) was still shutting down; the browser-edition config passes `--bypass-lock`
+      (different port and folder, so nothing is shared). (3) The real-app smoke stopped at "PROXY · waiting"
+      because this container had 2.5 GB free and the app correctly holds jobs under 5 GB free; leftover test
+      folders were cleared and the step re-run, no code change.
 
 ## Blockers (only Hayden can clear these)
 

@@ -318,7 +318,7 @@ async function soundAndIntroPhase() {
   const song = resolve("fixtures/media/music/Pulse Run 120.wav");
   if (!existsSync(song)) throw new Error(`${song} is missing: bash scripts/make-mock-media.sh`);
   const soundFiles = () => readdirSync(sounds, { recursive: true }).map(String).sort();
-  const soundsBefore = soundFiles().map((f) => (statSync(join(sounds, f)).isFile() ? `${f} ${sha(join(sounds, f))}` : f)).join("\n");
+  const soundsBefore = soundFiles().map((f) => { const st = statSync(join(sounds, f)); return st.isFile() ? `${f} ${sha(join(sounds, f))} ${st.mtimeMs}` : f; }).join("\n");
   const recBefore = sha(rec);
   const songBefore = sha(song);
   const out3 = join(work, "exports-intro");
@@ -475,9 +475,9 @@ async function soundAndIntroPhase() {
     writeFileSync("test-results/gui-smoke-intro.png", Buffer.from(shot, "base64"));
     // Read-only: the recording, the song and every sound file are exactly as they were; nothing new in the sound folder.
     if (sha(rec) !== recBefore || sha(song) !== songBefore) throw new Error("THE RECORDING OR THE SONG CHANGED");
-    const soundsAfter = soundFiles().map((f) => (statSync(join(sounds, f)).isFile() ? `${f} ${sha(join(sounds, f))}` : f)).join("\n");
+    const soundsAfter = soundFiles().map((f) => { const st = statSync(join(sounds, f)); return st.isFile() ? `${f} ${sha(join(sounds, f))} ${st.mtimeMs}` : f; }).join("\n");
     if (soundsAfter !== soundsBefore) throw new Error("THE SOUND FOLDER CHANGED");
-    step("Recording, song and sound folder byte-identical (SHA-256); nothing written next to them");
+    step("Recording, song and sound folder byte-identical (SHA-256, sound times unchanged); nothing written next to them");
     console.log(`\nSFX Board + Cinematic Open phase passed: ${steps.length - n0} steps.`);
   } catch (e) {
     console.error(`\n✘ SFX Board + Cinematic Open phase FAILED after ${steps.length - n0} steps: ${e.message}`);

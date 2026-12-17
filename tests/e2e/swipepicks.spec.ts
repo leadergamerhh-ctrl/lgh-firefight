@@ -13,6 +13,14 @@ const approved = async (page: Page) => (await cues(page)).filter((c) => c.status
 const names = (page: Page) => page.getByTestId("sp-card").evaluateAll((els) => els.map((e) => e.getAttribute("data-sound")));
 const slotSound = (page: Page, i: number) => page.locator(`[data-slot="${i}"]`).getAttribute("data-sound");
 
+// Privacy (§8.6): every Swipe Picks flow stays on the app's own origin: no request leaves the computer.
+let seen: string[] = [];
+test.beforeEach(({ context }) => {
+  seen = [];
+  context.on("request", (r) => seen.push(r.url()));
+});
+test.afterEach(() => expect(offsite(seen)).toEqual([]));
+
 async function addLibrary(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
@@ -172,6 +180,7 @@ test("Swipe Picks: the kept sound is the only marker in the Premiere XML; replac
 test("Swipe Picks with Reduce motion and touch: a finger swipe keeps, cards swap without flying", async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, reducedMotion: "reduce", viewport: { width: 1366, height: 768 } });
   const page = await ctx.newPage();
+  const urls = watchRequests(page);
   await openHand(page);
   const s0 = await slotSound(page, 0);
   const card = page.locator('[data-slot="0"]');
@@ -183,6 +192,7 @@ test("Swipe Picks with Reduce motion and touch: a finger swipe keeps, cards swap
   await expect(page.getByTestId("sp-kept")).toHaveAttribute("data-sound", s0!);
   expect((await approved(page)).map((c) => c.soundName)).toEqual([s0]);
   await expect(page.getByTestId("sp")).toHaveClass(/reduce/);
+  expect(offsite(urls)).toEqual([]);
   await ctx.close();
 });
 
@@ -317,4 +327,64 @@ test("Swipe Picks: an offline library and fewer than 3 fitting sounds say so pla
   });
   await expect(page.getByTestId("sfx-offline")).toContainText("Your sound folder is offline");
   await expect(page.getByTestId("sp-card")).toHaveCount(0);
+});
+
+test("Swipe Picks timings: hand ≤ 1 s after opening, cached preview starts ≤ 150 ms, the keep animation holds 60 fps", async ({ page }) => {
+  // Each audio element's start is stamped when it really starts playing.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __spPlaying: number[] };
+    w.__spPlaying = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      this.addEventListener("playing", () => w.__spPlaying.push(performance.now()), { once: true });
+      return play.call(this);
+    };
+  });
+  await openSpoken(page);
+  await addLibrary(page);
+  await selectClip(page, "TALK", 0);
+  await page.keyboard.press("2");
+  const t0 = await page.evaluate(() => performance.now());
+  await page.keyboard.press("g");
+  await page.getByTestId("sp-card").first().waitFor();
+  const handMs = (await page.evaluate(() => performance.now())) - t0;
+
+  // "Sound alone" twice: the second start is the cached one.
+  await page.getByTestId("sp").focus();
+  await page.keyboard.press("1");
+  const playing = () => page.evaluate(() => (window as unknown as { __spPlaying: number[] }).__spPlaying.length);
+  const previewOnce = async () => {
+    const n = await playing();
+    const t = await page.evaluate(() => performance.now());
+    await page.keyboard.press("Alt+p");
+    await expect.poll(playing).toBeGreaterThan(n);
+    return (await page.evaluate(() => (window as unknown as { __spPlaying: number[] }).__spPlaying.at(-1)!)) - t;
+  };
+  await previewOnce();
+  const previewMs = await previewOnce();
+
+  // Frame gaps while a kept card flies out.
+  await page.evaluate(() => {
+    const w = window as unknown as { __spFrames: number[] };
+    w.__spFrames = [];
+    let last = performance.now();
+    const end = last + 600;
+    const tick = (t: number) => {
+      w.__spFrames.push(t - last);
+      last = t;
+      if (t < end) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(700);
+  const frames = (await page.evaluate(() => (window as unknown as { __spFrames: number[] }).__spFrames)).slice(1).sort((a, b) => a - b);
+  const median = frames[Math.floor(frames.length / 2)];
+  const fps = Math.round(1000 / median);
+  await expect(page.getByTestId("sp-kept")).toHaveCount(1);
+  test.info().annotations.push({ type: "timings", description: `hand ${Math.round(handMs)} ms · cached preview ${Math.round(previewMs)} ms · keep animation ${fps} fps (median frame ${median.toFixed(1)} ms, ${frames.length} frames)` });
+  console.log(`Swipe Picks timings: hand ${Math.round(handMs)} ms · cached preview ${Math.round(previewMs)} ms · keep animation ${fps} fps`);
+  expect(handMs).toBeLessThanOrEqual(1000);
+  expect(previewMs).toBeLessThanOrEqual(150);
+  expect(fps).toBeGreaterThanOrEqual(55);
 });

@@ -57,6 +57,11 @@ const sounds = [
   ["Cinematic", "Suspense Pulse.wav", `${S(65)},tremolo=f=1.5:d=0.9`, 3.0],
   ["Cinematic/Beds", "Dark Ambience Drone.wav", `aevalsrc='0.3*sin(2*PI*55*t)+0.2*sin(2*PI*82.5*t)':s=44100`, 12.0],
   ["Cinematic/Beds", "Wind Room Tone.flac", `anoisesrc=color=brown:sample_rate=44100:amplitude=0.2,lowpass=f=400`, 10.0],
+  // Swipe Picks (2.5): a Hype / win pair and a numbered family (one card per family, a rejected family never comes back).
+  ["Hype", "Airhorn Hype.wav", `${S(466)},tremolo=f=9:d=0.4,afade=t=out:st=0.8:d=0.3`, 1.1],
+  ["Hype", "Victory Fanfare.wav", `aevalsrc='0.4*sin(2*PI*523*t)+0.3*sin(2*PI*659*t)+0.3*sin(2*PI*784*t)':s=44100,afade=t=out:st=1:d=0.5`, 1.5],
+  ["Fails", "Fail Trombone 01.wav", `aevalsrc='sin(2*PI*(290-70*t)*t)*0.6':s=44100,afade=t=out:st=1:d=0.3`, 1.3],
+  ["Fails", "Fail Trombone 02.wav", `aevalsrc='sin(2*PI*(270-60*t)*t)*0.6':s=44100,afade=t=out:st=1:d=0.3`, 1.3],
   ["Misc", "Beep 1.wav", `${S(1000)}`, 0.2],
   ["Misc", "Click Soft.wav", `${S(3000)},afade=t=out:st=0:d=0.03`, 0.05],
   ["Misc", "Untitled 17.wav", `${S(600)},tremolo=f=3:d=0.5`, 0.8],

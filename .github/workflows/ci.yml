@@ -1,6 +1,6 @@
 # Eclipse Slash (formerly Firefight) CI. Linux runs every test, the UI tests included; Windows runs the tests and builds the installer and the
 # portable copy (uploaded as build artifacts). When both pass on main, the release job publishes the build to the public
-# installers repo, where the installed app finds it (DEVLOG 36). Each build is version 2.3.<build number> (2.3 adds per-tag keys and New project from template; it follows package.json).
+# installers repo, where the installed app finds it (DEVLOG 36). Each build is version 2.5.<build number> (2.5 adds Swipe Picks in the SFX Board plus the 2.4 extras; it follows package.json).
 # Secrets (both optional; without them everything else still runs and the release step says what's missing):
 #   TAURI_SIGNING_PRIVATE_KEY  signs the installer; the app only installs updates signed with it
 #   RELEASES_TOKEN             a token that can publish releases to leadergamerhh-ctrl/lgh-firefight-releases
@@ -110,10 +110,10 @@ jobs:
       - name: "Tests (no UI tests: those run on Linux against the same mock build)"
         shell: pwsh
         run: ./scripts/test-all.ps1
-      - name: Version (2.3.<build number>)
+      - name: Version (2.5.<build number>)
         shell: pwsh
         run: |
-          $v = "2.3.${{ github.run_number }}"
+          $v = "2.5.${{ github.run_number }}"
           "FF_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
           New-Item -ItemType Directory -Force build-cache | Out-Null
           $conf = Join-Path $PWD "build-cache\version.json"
@@ -177,7 +177,7 @@ jobs:
     env:
       REPO: leadergamerhh-ctrl/lgh-firefight-releases
       GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-      V: 2.3.${{ github.run_number }}
+      V: 2.5.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
         with:

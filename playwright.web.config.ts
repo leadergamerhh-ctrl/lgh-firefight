@@ -9,5 +9,5 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: { ...devices["Desktop Chrome"], screenshot: "only-on-failure", baseURL: "http://localhost:4174", trace: "off", viewport: { width: 1440, height: 900 }, acceptDownloads: true },
-  webServer: { command: "npx vite preview --outDir dist-web --port 4174 --strictPort", url: "http://localhost:4174", reuseExistingServer: true, timeout: 30_000 },
+  webServer: { command: "npx vite preview --outDir dist-web --port 4174 --strictPort --bypass-lock", url: "http://localhost:4174", reuseExistingServer: true, timeout: 30_000 },
 });
