@@ -5,12 +5,13 @@
  */
 
 /** Sound categories, from the LGH Sound Design Guide. */
-export type Category = "comedy" | "fail" | "reaction" | "impact" | "stop" | "transition" | "suspense" | "ambience" | "uncategorised";
-export const CATEGORIES: Category[] = ["comedy", "fail", "reaction", "impact", "stop", "transition", "suspense", "ambience", "uncategorised"];
+export type Category = "comedy" | "fail" | "reaction" | "hype" | "impact" | "stop" | "transition" | "suspense" | "ambience" | "uncategorised";
+export const CATEGORIES: Category[] = ["comedy", "fail", "reaction", "hype", "impact", "stop", "transition", "suspense", "ambience", "uncategorised"];
 export const CATEGORY_NAME: Record<Category, string> = {
   comedy: "Comedy accent",
   fail: "Fail / letdown",
   reaction: "Reaction",
+  hype: "Hype / win",
   impact: "Impact / emphasis",
   stop: "Stop / pause",
   transition: "Transition",
@@ -26,6 +27,7 @@ export const MOOD_OF: Record<Category, Mood> = {
   comedy: "comedy",
   fail: "comedy",
   reaction: "comedy",
+  hype: "comedy",
   stop: "comedy",
   impact: "neutral",
   transition: "neutral",
@@ -158,6 +160,16 @@ export interface SfxProject {
   /** Export dialog choices, remembered per project. */
   exportTrack: boolean;
   exportIdeas: boolean;
+  /**
+   * 2.5 Swipe Picks, per clip id: sounds Hayden swiped away (never dealt again for that clip; content hashes) and
+   * the moment he set with the Moment chip. Added only once he makes such a decision.
+   */
+  picks?: Record<string, ClipPicksRecord>;
+}
+
+export interface ClipPicksRecord {
+  rejected?: string[];
+  intent?: import("./engine/palette").Intent;
 }
 
 /** App-wide SFX Board preferences (settings.json → sfxBoard). */
@@ -176,6 +188,8 @@ export interface SfxPrefs {
   hearApproved: boolean;
   /** Words that hint at a funny moment (lower case). */
   triggerWords: string[];
+  /** 2.5 Swipe Picks settings, read through pickPrefsOf (missing = defaults). */
+  picks?: unknown;
 }
 
 export const DEFAULT_PREFS: SfxPrefs = {

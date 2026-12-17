@@ -21,9 +21,9 @@ Paste the Swipe Picks prompt again to carry on. Resume from the first unticked m
 
 - [x] M0 · Recon + baseline
 - [x] M1 · Foundation: not needed, SFX Board found (state A)
-- [ ] M2 · Context matcher (intent, palette, fit, why-lines)
+- [x] M2 · Context matcher (intent, palette, fit, why-lines): `src/sfxboard/engine/{palette,context,fit,picks}.ts`, 24 tests (fixture fail / win / Emotional, every intent, properties, 5,000 sounds < 150 ms). New category Hype / win.
 - [ ] M3 · The hand (deal / replace / re-roll / keep / skip / leave clean, directions, preview, undo, export check) — **Stop point A**
 - [ ] M4 · Settings + polish (Swipe Picks settings, Moment chip, Big cards, queue, reduce motion, small screens, touch)
 - [ ] M5 · Final verification (full suite, privacy, performance, version, README, Premiere check step)
 
-Resume here: M2.
+Resume here: M3 (the hand: `src/ui/sfxboard/swipepicks/*`, deal logic in `src/sfxboard/swipepicks/deal.ts`).
