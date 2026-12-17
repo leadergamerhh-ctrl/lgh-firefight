@@ -167,6 +167,10 @@ export function exportPreset(x: unknown): ExportPreset | null {
     skipEmpty: bool(x.skipEmpty, false),
     off: arr(x.off).filter((s): s is string => typeof s === "string" && !!s.trim()).map((s) => s.trim().slice(0, 40)).slice(0, 64),
     height: [480, 720, 1080].includes(x.height as number) ? (x.height as number) : 720,
+    ...(x.audio === "wav" || x.audio === "link" ? { audio: x.audio } : {}),
+    ...(typeof x.onlyUsed === "boolean" ? { onlyUsed: x.onlyUsed } : {}),
+    ...(typeof x.sfxTrack === "boolean" ? { sfxTrack: x.sfxTrack } : {}),
+    ...(x.sfxLayout === "overlap" || x.sfxLayout === "kind" || x.sfxLayout === "single" ? { sfxLayout: x.sfxLayout } : {}),
   };
 }
 

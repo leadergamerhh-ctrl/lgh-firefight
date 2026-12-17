@@ -10,7 +10,10 @@ import { checkXmeml } from "../export/check";
 import { events } from "../export/common";
 import { toCsv } from "../export/csv";
 import { toEdl } from "../export/edl";
-import { toXmeml, type XmlOpts } from "../export/xmeml";
+import { exportTracks, toXmeml, type XmlOpts } from "../export/xmeml";
+import { sepChoice } from "../export/septracks/choice";
+import { wavPlan } from "../export/septracks/wavPlan";
+import { writeWavs } from "../state/septracks";
 import { srt, txt } from "../callout/export";
 import { calloutSettings, seqWords } from "../state/callout";
 import { project, toast, useApp } from "../state/store";
@@ -30,7 +33,8 @@ function offlineSounds(p: Project): ReadonlySet<string> {
 }
 
 export function presetXmlOpts(p: Project, pr: ExportPreset): XmlOpts {
-  return { exclude: offTracks(p, pr), skipEmpty: pr.skipEmpty, stereo: pr.stereo, sfx: { markers: true, offline: offlineSounds(p) } };
+  const c = sepChoice(p);
+  return { exclude: offTracks(p, pr), skipEmpty: pr.skipEmpty, stereo: pr.stereo, sfx: { markers: true, offline: offlineSounds(p), track: pr.sfxTrack ?? c.sfxTrack, layout: pr.sfxLayout ?? c.sfxLayout } };
 }
 
 /** What the preset will write for this project (SRT/TXT only when the cut has words). */
@@ -65,8 +69,17 @@ export async function exportWithPreset(id?: string | null): Promise<boolean> {
   const exists = await backend.pathsExist(candidates).catch(() => candidates.map(() => false));
   const taken = new Set(candidates.filter((_, i) => exists[i]));
   const written: string[] = [];
+  const notes: string[] = [];
   try {
     const xopts = presetXmlOpts(p, pr);
+    // Separate tracks: a WAV per track unless the preset (or the project) says link to the recording.
+    const c = sepChoice(p);
+    if (kinds.includes("xml") && (pr.audio ?? c.audio) === "wav" && import.meta.env.VITE_WEB !== "1") {
+      const plan = wavPlan(p, p.name || "Eclipse Slash rough cut", { exportDir: folder, tracks: exportTracks(p, xopts).on, stereo: pr.stereo, onlyUsed: pr.onlyUsed ?? c.onlyUsed });
+      const done = await writeWavs(p, plan);
+      xopts.audio = { mode: "wav", wavs: done.wavs };
+      notes.push(...done.notes);
+    } else xopts.audio = { mode: "link" };
     const sw = seqWords(p);
     for (const k of kinds) {
       const name = freeFileName(base, k, (n) => taken.has(`${folder}${s}${n}`));
@@ -93,7 +106,7 @@ export async function exportWithPreset(id?: string | null): Promise<boolean> {
       }
       written.push(name);
     }
-    toast(`Exported with “${pr.name}”: ${written.join(", ")}${kinds.includes("mp4") ? " (the MP4 renders in the background)" : ""}`, "good", undefined, 9000);
+    toast(`Exported with “${pr.name}”: ${written.join(", ")}${kinds.includes("mp4") ? " (the MP4 renders in the background)" : ""}${notes.length ? `. ${notes.join(" ")}` : ""}`, "good", undefined, 9000);
     return true;
   } catch (e) {
     toast(`Couldn't export${written.length ? ` everything (wrote ${written.join(", ")})` : ""}: ${e instanceof Error ? e.message : e}`, "bad", undefined, 9000);
@@ -102,7 +115,7 @@ export async function exportWithPreset(id?: string | null): Promise<boolean> {
 }
 
 /** Saves the Export dialog's choices as a preset. */
-export function savePreset(name: string, choices: { off: string[]; skipEmpty: boolean; stereo: "stereo" | "mono"; files: ExportPreset["files"]; height: number }): ExportPreset {
+export function savePreset(name: string, choices: Pick<ExportPreset, "off" | "skipEmpty" | "stereo" | "files" | "height"> & Partial<Pick<ExportPreset, "audio" | "onlyUsed" | "sfxTrack" | "sfxLayout">>): ExportPreset {
   const ex = custom().exports;
   const pr: ExportPreset = { id: newId("e", ex), name: freeName(name, ex), pattern: "{project}_{date}_roughcut", folder: null, ...choices };
   setCustom({ exports: [...ex, pr], defaultExport: custom().defaultExport ?? pr.id });

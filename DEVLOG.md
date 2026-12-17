@@ -690,6 +690,15 @@ Each entry gives what changed and why.
       `tracks-2/4/6/8.xml` and `tracks-free.xml` gain `<layout>` + `<audiochannel>` in each `<audio>` block, nothing
       else; `tracks-wav-2/4/6/8.xml` are new; `rough-60.xml` (legacy) unchanged. Link mode with stereo split keeps its
       channel-per-track description, unchanged from before (not yet confirmed in Premiere); the new rule allows the L/R pair.
+    - **M3 · SFX tracks, names, Export dialog** (Stop point A): kept sounds on SFX tracks by default with three layouts,
+      Cinematic Open's "SFX · Intro", the Separate tracks section (WAV/link, track map, Mix hint, size/time, only used
+      parts, SFX layout), remembered per project and in presets. Test changes, each from the spec, none weakened:
+      `sfx-track.xml` and the SFX lane test now say "SFX 1"/"SFX 2" (were "SFX Board"); `tracks-*.xml` and
+      `tracks-wav-*.xml` change only the 0:00 marker to "A1 Mix · A2 Mic · …"; `cinematic.test.ts` finds the intro
+      track as "SFX · Intro"; the SFX Board e2e now checks the track is on by default and that switching it off leaves
+      markers only (it used to check off-by-default, which the spec replaced). EDL, CSV and `rough-60.xml` unchanged.
+      `cinematic.spec.ts` expects "SFX · Intro". Toasts now sit behind open dialogs (one covered Export in the real
+      app); the GUI smoke now also checks the real WAV job (4 WAVs, no partial file, each in the XML).
 
 ## Blockers (only Hayden can clear these)
 

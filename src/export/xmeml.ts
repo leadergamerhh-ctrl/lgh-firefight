@@ -206,7 +206,7 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
   // One marker per approved sound: from where the sound starts to where it ends, inside the sequence.
   const sfxMarkers = opts.sfx?.markers === false ? "" : sx.marks.map((m) => `<marker><comment>${x(m.comment)}</comment><name>${x(m.name)}</name><in>${Math.min(m.startF, total - 1)}</in><out>${Math.min(m.endF, total)}</out></marker>`).join("");
   // Premiere may not show track names from XML, so a marker at 0 lists them (legacy exports keep their bytes).
-  const nameMarker = legacy || !seqTracks.length ? "" : `<marker><comment>${x(seqTracks.map((st, i) => `A${i + 1} = ${st.t.name}${side(st)}`).join(", "))}</comment><name>Audio tracks</name><in>0</in><out>-1</out></marker>`;
+  const nameMarker = legacy || !seqTracks.length ? "" : `<marker><comment>${x(seqTracks.map((st, i) => `A${i + 1} ${st.t.name}${side(st)}`).join(" · "))}</comment><name>Audio tracks</name><in>0</in><out>-1</out></marker>`;
   const isMono = (t: TimelineTrack) => {
     const c = channelsOn(t);
     return c.length > 0 && c.every((n) => n === 1);

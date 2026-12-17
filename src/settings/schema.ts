@@ -111,6 +111,12 @@ export interface ExportPreset {
   off: string[];
   /** Quick render height. */
   height: number;
+  /** Separate tracks (2.6; absent: the defaults): a WAV per track or linked to the recording, only the used parts,
+   *  sound effects on SFX tracks and their layout. */
+  audio?: "wav" | "link";
+  onlyUsed?: boolean;
+  sfxTrack?: boolean;
+  sfxLayout?: import("../export/septracks/sfxLayout").SfxLayout;
 }
 
 export interface Defaults {

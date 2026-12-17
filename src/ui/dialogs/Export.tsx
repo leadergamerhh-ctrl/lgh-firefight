@@ -1,6 +1,7 @@
 /**
- * Export: Premiere Pro XML (with an offer to make lossless MP4 copies of MKV recordings first), EDL, a markers CSV,
- * and a quick MP4 render to watch the rough cut. Every file goes where Hayden picks; nothing overwrites a recording.
+ * Export: Premiere Pro XML (every audio track separate: a WAV per track by default, or linked to the recording; with
+ * an offer to make lossless MP4 copies of MKV recordings first), EDL, a markers CSV, and a quick MP4 render to watch
+ * the rough cut. Every file goes where Hayden picks; nothing overwrites a recording.
  */
 import { useState } from "react";
 import { backend } from "../../backend";
@@ -12,7 +13,12 @@ import { toEdl } from "../../export/edl";
 import { exportTracks, toXmeml, type XmlOpts } from "../../export/xmeml";
 import { audible, streamOn, tracksOf } from "../../tracks/trackTable";
 import { runtimeMs } from "../../edit/ops";
-import { closeDialog, toast, useApp } from "../../state/store";
+import { closeDialog, edit, toast, useApp } from "../../state/store";
+import { mixTracks, sepChoice, type SepChoice } from "../../export/septracks/choice";
+import { wavPlan } from "../../export/septracks/wavPlan";
+import { folderOf, writeWavs } from "../../state/septracks";
+import { SeparateTracks } from "../septracks/SeparateTracks";
+import type { TimelineTrack } from "../../edit/model";
 import { Modal } from "./Modal";
 import { calloutSettings, seqWords } from "../../state/callout";
 import { srt, txt } from "../../callout/export";
@@ -53,7 +59,11 @@ export function ExportDialog() {
   const [kind, setKind] = useState<Kind>("xml");
   const [height, setHeight] = useState(720);
   const [busy, setBusy] = useState(false);
-  const [exclude, setExclude] = useState<string[]>([]);
+  // Separate tracks: remembered per project (absent: a WAV per track, Mix and SFX tracks on).
+  const choice = sepChoice(p);
+  const setChoice = (patch: Partial<SepChoice>) => edit((q) => ({ ...q, exportAudio: { ...sepChoice(q), ...patch } }), "Export audio choice");
+  const [exclude, setExclude] = useState<string[]>(() => (choice.mix ? [] : mixTracks(p, p.tracks ? tracksOf(p) : []).map((t) => t.id)));
+  const [progress, setProgress] = useState<number | null>(null);
   const [skipEmpty, setSkipEmpty] = useState(false);
   const [stereo, setStereo] = useState<"stereo" | "mono">("stereo");
   const [sfxMarkers, setSfxMarkers] = useState(true);
@@ -62,13 +72,20 @@ export function ExportDialog() {
   const analyses = useMusic((s) => s.analyses);
   const intro = chosenVersion(p, cine);
   const offline = useOffline(p);
-  const sfxOpts: SfxExportOpts = { markers: sfxMarkers, offline };
+  const sfxOpts: SfxExportOpts = { markers: sfxMarkers, offline, track: kind === "xml" && choice.sfxTrack, layout: choice.sfxLayout };
   const sx = sfxPlan(p, sfxOpts);
   const introSounds = approvedIntroSounds(intro);
   const sfxDecided = (p.sfx?.cues ?? []).some((q) => q.status === "approved" || q.status === "rejected") || introSounds > 0;
   const xopts: XmlOpts = { exclude, skipEmpty, stereo, sfx: sfxOpts };
   const xt = exportTracks(p, xopts);
   const allTracks = p.tracks ? tracksOf(p) : [...xt.on, ...xt.off];
+  const wav = choice.audio === "wav" && !WEB;
+  const sxAll = sfxPlan(p, { ...sfxOpts, track: true });
+  const planFor = (dir: string) => wavPlan(p, p.name || "Eclipse Slash rough cut", { exportDir: dir, tracks: xt.on, stereo, onlyUsed: choice.onlyUsed });
+  const setTrackOn = (t: TimelineTrack, on: boolean) => {
+    setExclude((x) => (on ? x.filter((y) => y !== t.id) : [...x, t.id]));
+    if (mixTracks(p, allTracks).includes(t)) setChoice({ mix: on });
+  };
   const ev = events(p);
   const sw = seqWords(p);
   const kinds = [...KINDS, ...(sw.length ? WORD_KINDS : []), ...(sfxDecided ? [CUE_KIND] : [])];
@@ -105,7 +122,16 @@ export function ExportDialog() {
         await backend.exportWrite(md, cueSheetMd(p, co));
         toast(`Exported ${path.split(/[\\/]/).pop()} and ${md.split(/[\\/]/).pop()}`, "good", undefined, 8000);
       } else {
-        const text = kind === "xml" ? toXmeml(p, undefined, xopts) : kind === "edl" ? toEdl(p, undefined, sfxOpts) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Eclipse Slash rough cut") : toCsv(p, sfxOpts);
+        const notes: string[] = [];
+        let audio: XmlOpts["audio"] = { mode: "link" };
+        if (kind === "xml" && wav) {
+          // Every audio track as its own WAV next to the XML, then the XML points each Premiere track at its WAV.
+          setProgress(0);
+          const done = await writeWavs(p, planFor(folderOf(path)), (j) => setProgress(j.progress));
+          audio = { mode: "wav", wavs: done.wavs };
+          notes.push(...done.notes);
+        }
+        const text = kind === "xml" ? toXmeml(p, undefined, { ...xopts, audio }) : kind === "edl" ? toEdl(p, undefined, sfxOpts) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Eclipse Slash rough cut") : toCsv(p, sfxOpts);
         if (kind === "xml") {
           const problems = checkXmeml(text, undefined, { allowMkv: true });
           if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
@@ -120,13 +146,14 @@ export function ExportDialog() {
           await backend.exportWrite(introPath, xml);
           if (notes.length) toast(notes.join(" "), "info", undefined, 9000);
         }
-        toast(`Exported ${path.split(/[\\/]/).pop()}${introPath ? ` and ${introPath.split(/[\\/]/).pop()}` : ""}`, "good", undefined, 8000);
+        toast(`Exported ${path.split(/[\\/]/).pop()}${introPath ? ` and ${introPath.split(/[\\/]/).pop()}` : ""}${notes.length ? `. ${notes.join(" ")}` : ""}`, "good", undefined, 9000);
       }
       closeDialog();
     } catch (e) {
       toast(`Couldn't export: ${e instanceof Error ? e.message : e}`, "bad", undefined, 9000);
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -145,7 +172,7 @@ export function ExportDialog() {
             Cancel
           </button>
           <button className="btn primary" onClick={() => void go()} disabled={!ev.length || busy} data-testid="export-go">
-            {busy ? "Exporting…" : kind === "render" ? "Render…" : "Export…"}
+            {busy ? (progress !== null ? `Writing WAVs… ${Math.round(progress * 100)}%` : "Exporting…") : kind === "render" ? "Render…" : "Export…"}
           </button>
         </>
       }
@@ -158,6 +185,10 @@ export function ExportDialog() {
           skipEmpty,
           stereo,
           height,
+          audio: choice.audio,
+          onlyUsed: choice.onlyUsed,
+          sfxTrack: choice.sfxTrack,
+          sfxLayout: choice.sfxLayout,
           files: { xml: kind === "xml", edl: kind === "edl", csv: kind === "csv", srt: kind === "srt", txt: kind === "txt", mp4: kind === "render" },
         })}
       />
@@ -183,45 +214,26 @@ export function ExportDialog() {
           </div>
         </div>
       ) : null}
-      {kind === "xml" && allTracks.length ? (
-        <div className="export-tracks" data-testid="export-tracks">
-          <b>
-            Audio tracks going to Premiere: {xt.on.length} of {allTracks.length}
-          </b>
-          <ul>
-            {allTracks.map((t, i) => {
-              const on = xt.on.includes(t);
-              return (
-                <li key={t.id} className={on ? "" : "off"}>
-                  <label className="row">
-                    <input type="checkbox" checked={on} disabled={!t.include} onChange={(e) => setExclude((x) => (e.target.checked ? x.filter((y) => y !== t.id) : [...x, t.id]))} data-testid={`export-track-${i}`} />
-                    <span className="tag-dot" style={{ background: t.colour }} />
-                    <span>
-                      A{xt.on.indexOf(t) + 1 || "–"} · {t.name}
-                    </span>
-                    {!t.include ? <span className="faint">(switched off on the timeline)</span> : null}
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="row">
-            <label className="row">
-              <input type="checkbox" checked={skipEmpty} onChange={(e) => setSkipEmpty(e.target.checked)} data-testid="export-skip-empty" /> Skip empty tracks
-            </label>
-            <label className="row">
-              Stereo tracks as
-              <select value={stereo} onChange={(e) => setStereo(e.target.value as "stereo" | "mono")} data-testid="export-stereo">
-                <option value="stereo">one stereo track</option>
-                <option value="mono">two mono tracks (L, R)</option>
-              </select>
-            </label>
-          </div>
-          {xt.off.length ? (
-            <div className="warnbox orange" data-testid="export-tracks-off">
-              ⚠ {xt.off.length === 1 ? `${xt.off[0]!.name} is` : `${xt.off.length} tracks are`} left out of this export: {xt.off.map((t) => t.name).join(", ")}.
-            </div>
-          ) : null}
+      {kind === "xml" && (allTracks.length || sxAll.marks.length) ? (
+        <SeparateTracks
+          p={p}
+          choice={choice}
+          setChoice={setChoice}
+          allTracks={allTracks}
+          on={xt.on}
+          setTrackOn={setTrackOn}
+          skipEmpty={skipEmpty}
+          setSkipEmpty={setSkipEmpty}
+          stereo={stereo}
+          setStereo={setStereo}
+          sfx={sxAll}
+          plan={planFor("")}
+          web={WEB}
+        />
+      ) : null}
+      {kind === "xml" && xt.off.length ? (
+        <div className="warnbox orange" data-testid="export-tracks-off">
+          ⚠ {xt.off.length === 1 ? `${xt.off[0]!.name} is` : `${xt.off.length} tracks are`} left out of this export: {xt.off.map((t) => t.name).join(", ")}.
         </div>
       ) : null}
       {(sx.marks.length || sx.orphans.length) && ["xml", "edl", "csv", "cues"].includes(kind) ? <ExportSfx p={p} opts={sfxOpts} setMarkers={setSfxMarkers} cueSheet={kind === "cues"} /> : null}

@@ -83,3 +83,18 @@ way it should. Do this once with a real recording, and again if Premiere has a m
 
 **All good?** Then you're done; tell Claude "Premiere check passed".
 **Something off?** Note the step number and what you saw (a screenshot helps), and Firefight will be fixed to match.
+
+## 2.6 Separate tracks: the 2-minute check
+
+1. In Eclipse Slash, open a project that uses a 4-track OBS recording and has 2 kept sounds (SFX Board).
+2. Export → Premiere Pro. Leave **Separate WAV per track** selected and press Export. Wait for "Writing WAVs…" to
+   finish. Next to the XML you get a folder `<project>_audio` with one WAV per track.
+3. In Premiere: File → Import the XML, then open its sequence.
+4. You should see A1 Game, A2 Mic, A3 Party, A4 Mix (in your track order), then **SFX 1**. If Premiere shows
+   "Audio 1, Audio 2…" instead, the marker at 0:00 lists the map, and every clip name ends with its track
+   ("… · Mic").
+5. Solo each track in turn: each plays only its own sound (your voice only on Mic, party chat only on Party…).
+6. The two sound effects sit on SFX 1 only, never on a game, mic, party or mix track.
+
+**If it fails:** send Claude Code a screenshot of the Premiere timeline (with the track headers visible).
+

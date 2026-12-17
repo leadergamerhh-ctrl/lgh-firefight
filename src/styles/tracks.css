@@ -333,3 +333,58 @@
   width: 12px;
   height: 12px;
 }
+
+/* 2.6 Separate tracks (Export dialog): how the audio goes, and the track map Premiere gets. */
+.septracks .block {
+  display: block;
+}
+.sep-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sep-mode {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.sep-mode:hover {
+  border-color: var(--gold-hover);
+}
+.sep-mode.on {
+  border-color: var(--gold);
+  background: var(--gold-glow);
+}
+.sep-mode input {
+  margin-top: 3px;
+}
+.sep-wav-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 28px;
+}
+.track-map-wrap {
+  overflow-x: auto;
+}
+.track-map {
+  border-collapse: collapse;
+  width: 100%;
+}
+.track-map td {
+  padding: 3px 8px 3px 0;
+  vertical-align: top;
+}
+.track-map td.mono {
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.track-map tr.off td:not(:first-child) {
+  opacity: 0.5;
+  text-decoration: line-through;
+}

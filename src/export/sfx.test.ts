@@ -123,7 +123,7 @@ describe("SFX Board exports", () => {
     expect(toXmeml(p, undefined, { sfx: { markers: false } })).toBe(toXmeml(base));
   });
 
-  it("with the SFX track ticked: an \"SFX Board\" track after all others, reading the original files at their gain", () => {
+  it("with the SFX track on: an \"SFX 1\" track after all others, reading the original files at their gain", () => {
     const base = sample();
     const p = withCues(base, [cue(base, "TALK", 1500), cue(base, "FIGHT", 4000, { soundName: "Sad Trombone", soundHash: "h-tromb", soundPath: `${SOUNDS}\\Fails\\Sad Trombone.wav`, category: "fail", gainDb: 2 })], { exportTrack: true });
     const xml = toXmeml(p);
@@ -136,7 +136,7 @@ describe("SFX Board exports", () => {
     expect(r.clips.filter((c) => c.track !== `A${n + 1}`)).toEqual(before.clips);
     const onSfx = r.clips.filter((c) => c.track === `A${n + 1}`);
     expect(onSfx.map((c) => c.file)).toEqual([pathUrl(`${SOUNDS}\\Fails\\Sad Trombone.wav`), pathUrl(`${SOUNDS}\\Bonk_Cartoon-03.wav`)]);
-    expect(xml).toContain("<name>SFX Board</name>");
+    expect(xml).toContain("<name>SFX 1</name>");
     // Gain as an Audio Levels filter: -8 dB → 0.39811.
     expect(xml).toContain("<value>0.39811</value>");
     // Sources: 20 ms into the file (the head is skipped), 1 s long at 60 fps.
@@ -149,7 +149,7 @@ describe("SFX Board exports", () => {
     const base = sample();
     const p = withCues(base, [cue(base, "TALK", 1000), cue(base, "TALK", 1400, { id: "q2", soundHash: "h-2", soundName: "Boing", soundPath: `${SOUNDS}\\Boing.wav` }), cue(base, "FIGHT", 3000, { id: "q3", soundHash: "h-off", soundName: "Gone", soundPath: "F:\\Unplugged\\Gone.wav" })], { exportTrack: true });
     const plan = sfxPlan(p, { offline: new Set(["h-off"]) });
-    expect(plan.tracks.map((t) => t.name)).toEqual(["SFX Board", "SFX Board 2"]);
+    expect(plan.tracks.map((t) => t.name)).toEqual(["SFX 1", "SFX 2"]);
     expect(plan.offline.map((q) => q.soundName)).toEqual(["Gone"]);
     expect(plan.marks.find((m) => m.cue.id === "q3")!.onTrack).toBe(false);
     const xml = toXmeml(p, undefined, { sfx: { offline: new Set(["h-off"]) } });

@@ -11,7 +11,7 @@ Anywhere, in the unreleased 2.6 branch).
 | M0 · Recon + diagnosis | DONE |
 | M1 · WAV extraction | DONE (full suite green: Rust all ok, vitest 508, ground truth 56, Playwright 69 + browser 3, real-app smoke 12+8+8 steps, recordings unchanged 13) |
 | M2 · XML in both modes + checker + golden files | DONE (full suite green: vitest 518, ground truth 56, Rust all ok incl. 9 septracks, Playwright 69 + browser 3, real-app smoke, recordings unchanged 13) |
-| M3 · SFX tracks, names, Export dialog section (Stop point A) | NOT STARTED |
+| M3 · SFX tracks, names, Export dialog section (Stop point A) | DONE-NEEDS-HAYDEN-CHECK (full suite green: 13 of 13 steps; vitest 527, ground truth 56, Rust all ok, Playwright 70 + browser 3, real-app smoke incl. the real WAV export, recordings unchanged; the 2-minute Premiere check) |
 | M4 · Final verification | NOT STARTED |
 
 ## Why Premiere showed everything in one
@@ -196,4 +196,52 @@ Tests (`src/export/export.test.ts`, "separate tracks as WAV files", 9 new): WAV 
 track its own WAV, sourcetrack 1, in/out/start/end match V1, picture still the recording), names safe and unique,
 only-the-parts-used mapping, mono split L/R WAVs, missing WAV fallback, legacy bytes, and the checker refusing both
 kinds of merged streams (while allowing a split mono pair). Rust: `a_split_channel_is_its_own_mono_wav_sample_for_sample`.
+
+## M3 · SFX tracks, names, Export dialog section — DONE-NEEDS-HAYDEN-CHECK (Stop point A)
+
+- [x] **Sound effects on their own tracks, on by default.** Every kept sound is a real clip (original file, head trim,
+      gain) on an SFX track after all other tracks; markers stay. Offline sound → marker only, and the summary says so.
+      Layouts (`src/export/septracks/sfxLayout.ts`, greedy by start time onto the lowest free track):
+      **SFX 1, SFX 2… only when sounds overlap** (default) · **One track per kind** (SFX · Comedy, SFX · Impact…, in SFX
+      Board's category order; overlaps inside a kind go to "SFX · Comedy 2") · **One single SFX track** ("SFX"; a
+      sound that would overlap goes on SFX 2). This replaces the old "Also place the sounds on an SFX track" box.
+- [x] **Cinematic Open:** intro sounds go on "SFX · Intro" (overflow "SFX · Intro 2"), on by default in both export
+      places.
+- [x] **Names:** the marker at 0:00 now reads "A1 Game · A2 Mic · A3 Party · A4 Mix · A5 Music · A6 SFX 1" (in the
+      sequence's order; split stereo shows "Mix L", "Mix R"). WAV and audio clip names carry the track. The dialog says
+      plainly that Premiere may show its own names (Audio 1, 2…).
+- [x] **Export dialog → Separate tracks** (`src/ui/septracks/SeparateTracks.tsx`): Separate WAV per track
+      (recommended, default) / Link to the original recording (with the "once you've checked it" label); the size and
+      time line ("4 tracks × 52 min ≈ 3.1 GB, about 40 s", JetBrains Mono); Only the parts I used; the track map table
+      (V1, every audio track with its switch and mono/stereo, SFX rows) and the map line; the Mix hint; skip empty,
+      stereo as two mono, SFX layout; summary "N sound effects on K SFX tracks · N markers". The export runs the WAV job
+      (the button shows "Writing WAVs… 40%"), then writes the XML; skipped WAVs are named in the toast and their tracks
+      read the recording.
+- [x] **Remembered per project** (`exportAudio`, optional; older projects open unchanged and get the defaults) and
+      **in export presets** (additive fields `audio`, `onlyUsed`, `sfxTrack`, `sfxLayout`; Mix through the existing
+      "tracks left out"). Presets run the same WAV job (`src/state/septracks.ts`).
+- [x] The browser edition can't write WAVs: the WAV option is disabled there with "Needs the desktop app"; it exports
+      link mode.
+
+Tests: `src/export/septracks/m3.test.ts` (layouts with no overlaps on any track, per-kind grouping, single, defaults
+and remembered choice, Mix track, mono/stereo, the estimate, the map marker, presets old and new); updated
+`sfx.test.ts`, `cinematic.test.ts` (track names, explained in DEVLOG); `tests/e2e/septracks.spec.ts` (default WAV
+mode writes one WAV job into `<project>_audio` and the XML points at every WAV; link mode writes none; Mix off and
+link remembered; screenshot `test-results/septracks-section.png`); `tests/e2e/sfxboard.spec.ts` updated for the new
+default (SFX 1 on, switch it off in the track map → markers only, remembered).
+
+Decisions:
+1. "One single SFX track" and the default pack sounds the same way (the prompt asks that nothing overlaps on one
+   track either way); they differ in names ("SFX", "SFX 2" vs "SFX 1", "SFX 2").
+2. An SFX row's switch turns all SFX tracks on or off together (one switch per lane could drop sounds).
+3. The UI lives in `src/ui/septracks/` (where every dialog lives), not `src/export/septracks/`.
+4. Toasts now sit behind an open dialog (`src/ui/Toasts.tsx`, `.toasts.behind`). The taller Export dialog put its
+   Export button under an old "Auto rough cut done" toast in the real app (the WebDriver smoke caught it: "element
+   click intercepted"); Hayden would have hit the same thing. The e2e checks it.
+
+Full-suite fixes after the first M3 run (2 of 13 steps red): `cinematic.spec.ts` expected the intro track's old name
+"SFX" (now "SFX · Intro", from the spec); the real-app smoke's export click was covered by a toast (decision 4). The
+smoke now also checks the real WAV job end to end: 4 WAVs in `<project>_audio`, no partial file left, each named in
+the XML. `editor.spec.ts` "bulk action… never touches fights" saw 5 fights instead of 4 once; it passed 6 of 6 on
+repeat and touches nothing M3 changed, so it is a timing flake and was left unchanged (never weakening a test).
 

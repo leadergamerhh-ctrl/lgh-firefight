@@ -67,7 +67,7 @@ export function IntroExport() {
   const [open, setOpen] = useState<"send" | "export" | null>(null);
   const [replace, setReplace] = useState(true);
   const [bars, setBars] = useState(false);
-  const [sfxTrack, setSfxTrack] = useState(false);
+  const [sfxTrack, setSfxTrack] = useState(true);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -177,7 +177,7 @@ export function IntroExport() {
             </label>
             {approvedIntroSounds(v) ? (
               <label className="menu-item cine-check">
-                <input type="checkbox" checked={sfxTrack} onChange={(e) => setSfxTrack(e.target.checked)} data-testid="cine-export-sfx" /> Approved sounds on an SFX track
+                <input type="checkbox" checked={sfxTrack} onChange={(e) => setSfxTrack(e.target.checked)} data-testid="cine-export-sfx" /> Approved sounds on an SFX · Intro track
               </label>
             ) : null}
             <button className="menu-item" role="menuitem" onClick={() => void editList()} data-testid="cine-export-editlist">

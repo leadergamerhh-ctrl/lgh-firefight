@@ -1,6 +1,6 @@
 /**
  * What SFX Board adds to an export: one marker per approved sound that still sits on a kept clip, and (only when
- * Hayden ticks it) the sounds themselves on "SFX Board" audio tracks after every other track. Orphaned cues (their
+ * Hayden turns it off) the sounds themselves on SFX tracks after every other track (Separate tracks). Orphaned cues (their
  * footage was cut) and anything not approved never go out. With no approved cues the plan is empty and every
  * exporter writes exactly the bytes it always did.
  *
@@ -10,14 +10,18 @@ import { fpsValue, type AudioClip, type AudioFile, type Project, type TimelineTr
 import { FREE_TRACK_COLOURS } from "../theme/palette";
 import { approvedPlaced, orphaned, type CueSpot } from "./engine/board";
 import { CATEGORY_NAME, type SfxCue } from "./types";
+import { layoutSfx, type SfxLayout } from "../export/septracks/sfxLayout";
 
 export interface SfxExportOpts {
   /** One sequence marker per approved sound (default on). */
   markers?: boolean;
-  /** Also place the sounds on an "SFX Board" track (default: the project's remembered choice, off at first). */
+  /** Also place the sounds on SFX tracks (default: the project's old SFX Board choice; the Export dialog and presets
+   *  pass the Separate tracks choice, on by default). */
   track?: boolean;
   /** Content hashes of sounds whose files can't be reached now: those export as markers only. */
   offline?: ReadonlySet<string>;
+  /** How the SFX tracks are laid out (Separate tracks; default: SFX 1, SFX 2… only when sounds overlap). */
+  layout?: SfxLayout;
 }
 
 export interface SfxMark {
@@ -77,30 +81,33 @@ export function sfxPlan(p: Project, o: SfxExportOpts = {}): SfxPlan {
   const noLicence = placed.filter((x) => !x.cue.licence).map((x) => x.cue);
   if (!wantTrack) return { ...empty, marks, orphans, noLicence };
 
-  // Lanes: a sound that would overlap the one before it goes on the next lane, so no sound is cut short.
-  const laneEnds: number[] = [];
+  // Lanes: a sound that would overlap the one before it on its track goes on the next one, so no sound is cut short.
+  const onTrack = marks.filter((x) => x.onTrack);
+  const byId = new Map(onTrack.map((m) => [m.cue.id, m]));
+  const lanes = layoutSfx(
+    onTrack.map((m) => ({ id: m.cue.id, startF: m.startF, endF: m.endF, category: m.cue.category })),
+    o.layout,
+    SFX_TRACK_ID,
+  );
   const tracks: TimelineTrack[] = [];
   const files = new Map<string, AudioFile>();
   const clips: AudioClip[] = [];
-  for (const m of [...marks].filter((x) => x.onTrack).sort((a, b) => a.startF - b.startF || (a.cue.id < b.cue.id ? -1 : 1))) {
-    let lane = laneEnds.findIndex((end) => end <= m.startF);
-    if (lane < 0) {
-      lane = laneEnds.length;
-      laneEnds.push(0);
-      tracks.push(sfxTrack(lane));
+  for (const lane of lanes) {
+    tracks.push(sfxTrack(lane.id, lane.name));
+    for (const id of lane.items) {
+      const m = byId.get(id)!;
+      const key = `sfx-${m.cue.soundHash}`;
+      if (!files.has(key)) files.set(key, { key, contentId: m.cue.soundHash!, path: m.cue.soundPath!, name: fileName(m.cue.soundPath!), durationMs: m.cue.durMs, channels: 2, codec: "", addedAt: 0 });
+      clips.push({ id: `sfx-${m.cue.id}`, trackId: lane.id, mediaId: key, srcInMs: m.cue.soundStartMs, srcOutMs: m.cue.durMs, seqStartFrames: m.startF, gainDb: m.cue.gainDb, fadeInMs: 0, fadeOutMs: 0 });
     }
-    laneEnds[lane] = m.endF;
-    const key = `sfx-${m.cue.soundHash}`;
-    if (!files.has(key)) files.set(key, { key, contentId: m.cue.soundHash!, path: m.cue.soundPath!, name: fileName(m.cue.soundPath!), durationMs: m.cue.durMs, channels: 2, codec: "", addedAt: 0 });
-    clips.push({ id: `sfx-${m.cue.id}`, trackId: tracks[lane]!.id, mediaId: key, srcInMs: m.cue.soundStartMs, srcOutMs: m.cue.durMs, seqStartFrames: m.startF, gainDb: m.cue.gainDb, fadeInMs: 0, fadeOutMs: 0 });
   }
   return { marks, orphans, offline, noLicence, tracks, files: [...files.values()], clips };
 }
 
-function sfxTrack(lane: number): TimelineTrack {
+function sfxTrack(id: string, name: string): TimelineTrack {
   return {
-    id: lane ? `${SFX_TRACK_ID}-${lane + 1}` : SFX_TRACK_ID,
-    name: lane ? `SFX Board ${lane + 1}` : "SFX Board",
+    id,
+    name,
     colour: FREE_TRACK_COLOURS.sfx,
     kind: "free",
     sources: [],

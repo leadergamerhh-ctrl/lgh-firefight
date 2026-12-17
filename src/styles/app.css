@@ -431,6 +431,9 @@ label {
   z-index: 200;
   max-width: 460px;
 }
+.toasts.behind {
+  z-index: 90;
+}
 .toast {
   display: flex;
   align-items: center;

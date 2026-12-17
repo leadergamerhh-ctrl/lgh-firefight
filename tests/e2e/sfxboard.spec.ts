@@ -203,25 +203,27 @@ test("Export: SFX Board section, sound markers in the XML, optional SFX track, E
   await page.getByTestId("sfx-idea").first().getByTestId("sfx-approve").click();
   await expect(page.getByTestId("sfx-approved")).toContainText(sound);
 
-  // Markers by default; the track only when ticked (remembered for the project).
+  // Markers, and (Separate tracks, on by default since 2.6) the sound itself on an SFX track after all others.
   await page.keyboard.press("Control+e");
-  await expect(page.getByTestId("export-sfx-summary")).toHaveText("1 sound marker");
+  await expect(page.getByTestId("export-sfx-summary")).toHaveText("1 sound marker + 1 SFX track");
+  await expect(page.getByTestId("export-sfx-tracks-summary")).toHaveText("1 sound effect on 1 SFX track · 1 marker");
   await page.getByTestId("export-go").click();
-  await expect(page.getByTestId("export-dialog")).toHaveCount(0);
+  await expect(page.getByTestId("export-dialog")).toHaveCount(0, { timeout: 15_000 });
   let xml = await latest(".xml");
   expect(xml).toContain(`<name>SFX: ${sound}</name>`);
-  expect(xml).not.toContain("<name>SFX Board</name>");
-  await page.keyboard.press("Control+e");
-  await page.getByTestId("export-sfx-change").click();
-  await page.getByTestId("export-sfx-track").check();
-  await expect(page.getByTestId("export-sfx-summary")).toHaveText("1 sound marker + an SFX Board track");
-  await page.getByTestId("export-go").click();
-  await expect(page.getByTestId("export-dialog")).toHaveCount(0);
-  xml = await latest(".xml");
-  expect(xml).toContain("<name>SFX Board</name>");
+  expect(xml).toContain("<name>SFX 1</name>");
   // The sound is read from Hayden's own folder (the mock library lives under the picked folder).
   expect(xml).toMatch(/<pathurl>file:\/\/localhost\/E%3A\/VIDEO%20DIRECTOR\/Recordings\/\w+\/[^<]+\.wav<\/pathurl>/);
-  expect(await state<boolean>(page, "p.sfx.exportTrack")).toBe(true);
+  // Switched off in the track map: markers only, remembered for the project.
+  await page.keyboard.press("Control+e");
+  await page.getByTestId("export-track-sfx-0").uncheck();
+  await expect(page.getByTestId("export-sfx-summary")).toHaveText("1 sound marker");
+  await page.getByTestId("export-go").click();
+  await expect(page.getByTestId("export-dialog")).toHaveCount(0, { timeout: 15_000 });
+  xml = await latest(".xml");
+  expect(xml).toContain(`<name>SFX: ${sound}</name>`);
+  expect(xml).not.toContain("<name>SFX 1</name>");
+  expect(await state<boolean>(page, "p.exportAudio.sfxTrack")).toBe(false);
 
   // EDL comment and CSV row.
   for (const k of ["edl", "csv"]) {

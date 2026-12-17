@@ -28,7 +28,7 @@ export interface CineExportChoice {
   sfxTrack?: boolean;
 }
 
-export const CINE_DEFAULT: CineExportChoice = { on: true, versionId: "", bars: false };
+export const CINE_DEFAULT: CineExportChoice = { on: true, versionId: "", bars: false, sfxTrack: true };
 
 /** Versions that have been built (only those can be exported). */
 export function builtVersions(p: Project): IntroVersion[] {
@@ -82,7 +82,7 @@ export function ExportCinematic({ p, choice, set }: { p: Project; choice: CineEx
           </label>
           {approvedIntroSounds(v) ? (
             <label className="row">
-              <input type="checkbox" checked={!!choice.sfxTrack} onChange={(e) => set({ ...choice, sfxTrack: e.target.checked })} data-testid="export-cine-sfx" /> Approved sounds on their own SFX track ({approvedIntroSounds(v)}; markers are always added)
+              <input type="checkbox" checked={!!choice.sfxTrack} onChange={(e) => set({ ...choice, sfxTrack: e.target.checked })} data-testid="export-cine-sfx" /> Approved sounds on their own SFX · Intro track ({approvedIntroSounds(v)}; markers are always added)
             </label>
           ) : null}
           <p className="faint">A separate file next to the main XML. Your main sequence is exported exactly as before.</p>

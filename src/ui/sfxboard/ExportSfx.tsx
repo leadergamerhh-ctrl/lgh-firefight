@@ -1,6 +1,6 @@
 /**
  * The Export dialog's SFX Board section (only when there are approved sounds or sounds on cut footage): sound markers
- * (on by default), the optional "SFX Board" track (off until Hayden ticks it, remembered per project), the cue sheet's
+ * (on by default; the SFX tracks themselves are in the Separate tracks section), the cue sheet's
  * "include ideas" box, and warnings that never block the export.
  */
 import { useMemo, useState } from "react";
@@ -37,7 +37,7 @@ export function ExportSfx({ p, opts, setMarkers, cueSheet }: { p: Project; opts:
     ? `${plural(n, "approved sound")} in the cue sheet${s.exportIdeas ? ", plus pending and rejected ideas" : ""}`
     : !markers
       ? "No sound markers"
-      : `${plural(n, "sound marker")}${s.exportTrack ? " + an SFX Board track" : ""}`;
+      : `${plural(n, "sound marker")}${plan.tracks.length ? ` + ${plural(plan.tracks.length, "SFX track")}` : ""}`;
   const warnings = [
     plan.noLicence.length ? `${plural(plan.noLicence.length, "sound has", "sounds have")} no licence note.` : "",
     !cueSheet && plan.offline.length ? `${plural(plan.offline.length, "sound file is", "sound files are")} offline (will be a marker only): ${plan.offline.map((q) => q.soundName).join(", ")}.` : "",
@@ -64,10 +64,6 @@ export function ExportSfx({ p, opts, setMarkers, cueSheet }: { p: Project; opts:
             <>
               <label className="row">
                 <input type="checkbox" checked={markers} onChange={(e) => setMarkers(e.target.checked)} data-testid="export-sfx-markers" /> Add sound markers
-              </label>
-              <label className="row">
-                <input type="checkbox" checked={s.exportTrack} disabled={!markers} onChange={(e) => setExportChoice({ exportTrack: e.target.checked })} data-testid="export-sfx-track" /> Also place the sounds on an SFX track
-                <span className="faint">(Premiere XML; after all your tracks)</span>
               </label>
             </>
           )}

@@ -202,10 +202,10 @@ describe("Cinematic Open → approved intro sounds (§B10)", () => {
     const mk = r.markers.find((m) => m.name === "SFX: deep boom")!;
     expect(mk).toBeTruthy();
     expect(Math.abs(mk.in - ((slot.startMs + 200) / 1000) * fps)).toBeLessThanOrEqual(1);
-    expect(tname(parse(plain), "SFX")).toBeUndefined();
+    expect(tname(parse(plain), "SFX · Intro")).toBeUndefined();
     const withTrack = toCinematicXmeml(p, sv, { sfxTrack: true }).xml;
     expect(checkXmeml(withTrack, parse, { allowMkv: true })).toEqual([]);
-    const t = tname(parse(withTrack), "SFX")!;
+    const t = tname(parse(withTrack), "SFX · Intro")!;
     expect(t.getElementsByTagName("clipitem")).toHaveLength(1);
     expect(t.getElementsByTagName("pathurl")[0]!.textContent).toContain("deep%20boom.wav");
     // Nothing approved (only turned down / left clean): byte-identical to no sound at all, even with the box ticked.

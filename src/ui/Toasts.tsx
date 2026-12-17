@@ -2,8 +2,10 @@ import { dismissToast, useApp } from "../state/store";
 
 export function Toasts() {
   const toasts = useApp((s) => s.toasts);
+  // While a dialog is open the toasts sit behind it (still readable through the dim), so they never cover its buttons.
+  const behind = useApp((s) => s.dialog !== null);
   return (
-    <div className="toasts" role="status" aria-live="polite">
+    <div className={behind ? "toasts behind" : "toasts"} role="status" aria-live="polite" data-testid="toasts">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`} data-testid="toast">
           <span className="msg">{t.text}</span>

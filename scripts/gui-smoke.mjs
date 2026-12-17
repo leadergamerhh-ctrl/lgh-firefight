@@ -127,13 +127,20 @@ if (!only3) try {
   await keys("Control", "e");
   await find("export-dialog");
   await click("export-go");
-  for (let i = 0; i < 40 && !readdirSync(outDir).some((f) => f.endsWith(".xml")); i++) await sleep(250);
+  // Separate tracks (2.6) is on by default: the real FFmpeg job writes a WAV per track first, then the XML.
+  for (let i = 0; i < 240 && !readdirSync(outDir).some((f) => f.endsWith(".xml")); i++) await sleep(250);
   const xmlName = readdirSync(outDir).find((f) => f.endsWith(".xml"));
   if (!xmlName) throw new Error("no XML exported");
   const xml = readFileSync(join(outDir, xmlName), "utf8");
   const items = (xml.match(/<clipitem /g) ?? []).length;
   if (!xml.includes('<xmeml version="4">') || !xml.includes(encodeURI(rec.split("/").pop()))) throw new Error("XML doesn't reference the original");
   step(`Exported ${xmlName}: ${items} clipitems, points at the original recording`);
+  const audioDir = readdirSync(outDir).find((f) => f.endsWith("_audio"));
+  const wavs = audioDir ? readdirSync(join(outDir, audioDir)).filter((f) => f.endsWith(".wav")) : [];
+  if (wavs.length !== 4) throw new Error(`expected 4 WAVs (one per track), found ${wavs.length}: ${wavs.join(", ")}`);
+  if (readdirSync(join(outDir, audioDir)).some((f) => f.includes(".firefight-part"))) throw new Error("a partial WAV was left behind");
+  for (const w of wavs) if (!xml.includes(`<name>${w}</name>`)) throw new Error(`the XML doesn't point at ${w}`);
+  step(`Separate tracks: ${wavs.length} WAVs in ${audioDir} (${wavs.join(", ")}), each one on its own XML track`);
   const shot = await wd("GET", `${S}/screenshot`);
   mkdirSync("test-results", { recursive: true });
   writeFileSync("test-results/gui-smoke.png", Buffer.from(shot, "base64"));

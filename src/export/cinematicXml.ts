@@ -32,7 +32,7 @@ export interface CinematicXmlOpts {
   cardNotes?: string[];
   /** More sequence markers (colour-look LUTs, effects that became markers). */
   extraMarkers?: { name: string; comment: string; ms: number }[];
-  /** §B10: approved intro sounds also go on an "SFX" audio track (markers always; the track only when ticked). */
+  /** §B10: approved intro sounds also go on an "SFX · Intro" audio track (markers always; the track unless unticked). */
   sfxTrack?: boolean;
 }
 
@@ -240,7 +240,7 @@ export function toCinematicXmeml(p: Project, v: IntroVersion, opts: CinematicXml
     });
     const base = aTracks.length;
     sLanes.forEach((l, i) => {
-      const nm = i ? `SFX ${i + 1}` : "SFX";
+      const nm = i ? `SFX · Intro ${i + 1}` : "SFX · Intro";
       sfxNames.push(nm);
       aTracks.push(`<track>${l.xml.join("")}<enabled>TRUE</enabled><locked>FALSE</locked><name>${nm}</name><outputchannelindex>${((base + i) % 2) + 1}</outputchannelindex></track>`);
     });

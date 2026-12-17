@@ -219,6 +219,8 @@ export interface Project {
   sfx?: import("../sfxboard/types").SfxProject;
   /** Cinematic Open (2.1): Hayden's HUD corrections per recording, and later his intro versions. Absent: nothing yet. */
   cinematic?: import("../cinematic/types").CinematicProject;
+  /** Separate tracks (2.6): the Premiere export's audio choice. Absent: the defaults (a WAV per track). */
+  exportAudio?: Partial<import("../export/septracks/choice").SepChoice>;
 }
 
 export const DEFAULT_TAGS: TagDef[] = [

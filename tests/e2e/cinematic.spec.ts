@@ -263,7 +263,7 @@ test("Story text, feel, narration with captions, intro sounds, and their export 
   await expect.poll(async () => Object.keys(await exports()).filter((k) => k.endsWith("Cinematic Open - Version 1.xml")).length, { timeout: 60_000 }).toBe(1);
   const ex = await exports();
   const xml = ex[Object.keys(ex).find((k) => k.endsWith("Cinematic Open - Version 1.xml"))!]!;
-  expect(xml).toContain("<name>SFX</name>");
+  expect(xml).toContain("<name>SFX · Intro</name>");
   expect(xml).toMatch(/<name>SFX: [^<]+<\/name>/);
   expect(xml).toContain("<name>Captions</name>");
   const srt = Object.keys(ex).find((k) => k.endsWith(" - captions.srt"))!;
