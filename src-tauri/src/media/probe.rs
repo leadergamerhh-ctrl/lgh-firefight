@@ -1,4 +1,4 @@
-//! FFprobe: container, video stream and every audio stream (index, codec, channels, OBS track title).
+//! FFprobe: container, video stream and every audio stream (index, codec, channels, layout, rate, start, OBS track title).
 use crate::ffmpeg::{command, Tools};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -12,6 +12,9 @@ pub struct VideoInfo {
     pub fps_num: u32,
     pub fps_den: u32,
     pub pix_fmt: String,
+    /// When the first video frame plays, in the file's own timeline (OBS: 0). Older caches have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_ms: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -24,6 +27,13 @@ pub struct AudioTrack {
     pub channels: u32,
     pub sample_rate: u32,
     pub title: Option<String>,
+    /// FFmpeg's name for the channel layout ("stereo", "mono", "5.1"), when the file says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_layout: Option<String>,
+    /// When this stream starts, in the file's own timeline (can be before the video: AAC priming, or later: a late
+    /// track). Older caches have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_ms: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -57,6 +67,10 @@ pub fn normalise_rate(num: u32, den: u32) -> (u32, u32) {
     (num, den)
 }
 
+fn start_ms(s: &serde_json::Value) -> Option<f64> {
+    s["start_time"].as_str().and_then(|t| t.parse::<f64>().ok()).map(|t| t * 1000.0)
+}
+
 pub fn parse(json: &str, size: u64) -> Result<ProbeInfo, String> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("bad ffprobe output: {e}"))?;
     let fmt = &v["format"];
@@ -76,6 +90,7 @@ pub fn parse(json: &str, size: u64) -> Result<ProbeInfo, String> {
                     fps_num: n,
                     fps_den: d,
                     pix_fmt: s["pix_fmt"].as_str().unwrap_or("").to_string(),
+                    start_ms: start_ms(&s),
                 });
                 if duration_ms <= 0.0 {
                     duration_ms = s["duration"].as_str().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0) * 1000.0;
@@ -88,6 +103,8 @@ pub fn parse(json: &str, size: u64) -> Result<ProbeInfo, String> {
                 channels: s["channels"].as_u64().unwrap_or(2) as u32,
                 sample_rate: s["sample_rate"].as_str().and_then(|r| r.parse().ok()).unwrap_or(48000),
                 title: s["tags"]["title"].as_str().or_else(|| s["tags"]["TITLE"].as_str()).or_else(|| s["tags"]["handler_name"].as_str().filter(|h| !h.starts_with("SoundHandler") && !h.is_empty())).map(|t| t.to_string()),
+                channel_layout: s["channel_layout"].as_str().filter(|l| !l.is_empty()).map(|l| l.to_string()),
+                start_ms: start_ms(&s),
             }),
             _ => {}
         }
@@ -130,6 +147,23 @@ mod tests {
         assert_eq!(p.audio[2].title, None);
         assert_eq!(p.audio[2].index, 2);
         assert_eq!(p.duration_ms, 12500.0);
+    }
+
+    #[test]
+    fn keeps_each_streams_layout_and_start() {
+        let j = r#"{"streams":[{"index":0,"codec_type":"video","codec_name":"h264","width":160,"height":90,"r_frame_rate":"60/1","pix_fmt":"yuv420p","start_time":"0.000000"},
+        {"index":1,"codec_type":"audio","codec_name":"aac","channels":2,"channel_layout":"stereo","sample_rate":"48000","start_time":"-0.021000"},
+        {"index":2,"codec_type":"audio","codec_name":"aac","channels":1,"channel_layout":"mono","sample_rate":"44100","start_time":"0.099000"},
+        {"index":3,"codec_type":"audio","codec_name":"aac","channels":2,"sample_rate":"48000"}],
+        "format":{"format_name":"matroska,webm","duration":"8.0"}}"#;
+        let p = parse(j, 100).unwrap();
+        assert_eq!(p.video.unwrap().start_ms, Some(0.0));
+        assert_eq!((p.audio[0].channel_layout.as_deref(), p.audio[0].start_ms), (Some("stereo"), Some(-21.0)));
+        assert_eq!((p.audio[1].channel_layout.as_deref(), p.audio[1].sample_rate, p.audio[1].start_ms), (Some("mono"), 44100, Some(99.0)));
+        assert_eq!((p.audio[2].channel_layout.as_deref(), p.audio[2].start_ms), (None, None));
+        // A cache written before these fields existed still reads.
+        let old: AudioTrack = serde_json::from_str(r#"{"index":0,"streamIndex":1,"codec":"aac","channels":2,"sampleRate":48000,"title":null}"#).unwrap();
+        assert_eq!((old.channel_layout, old.start_ms), (None, None));
     }
     #[test]
     fn snaps_rates() {

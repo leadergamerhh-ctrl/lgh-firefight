@@ -1,4 +1,4 @@
-//! The background job queue. Priorities: playable > export remux > audio > analysis > render > speech > proxy > shots. At most two
+//! The background job queue. Priorities: playable > export remux / separate-track WAVs > audio > analysis > render > speech > proxy > shots. At most two
 //! jobs run at once and at most one heavy video job (proxy or render). Jobs report progress with measured speed
 //! ("×14 real time") and an ETA; they can be paused, resumed and cancelled; unfinished jobs are written to disk
 //! and restarted when the app starts again (the proxy resumes from its last finished chunk).
@@ -18,6 +18,8 @@ pub enum Kind {
     Audio,
     Analysis,
     Render,
+    /// Separate tracks: one WAV per audio stream into the export folder (an export Hayden is waiting for).
+    Wav,
     /// Callout: speech to text for the voice tracks (after analysis, before the proxy).
     Transcribe,
     Proxy,
@@ -29,6 +31,7 @@ impl Kind {
         match self {
             Kind::Playable => 0,
             Kind::Remux => 1,
+            Kind::Wav => 1,
             Kind::Audio => 2,
             Kind::Analysis => 3,
             Kind::Render => 4,

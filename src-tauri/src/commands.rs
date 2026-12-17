@@ -422,6 +422,30 @@ pub fn export_render(st: State<'_, AppState>, params: serde_json::Value) -> Resu
     Ok(st.queue.push(Kind::Render, &format!("render-{}", uuid::Uuid::new_v4()), &name, ms, params))
 }
 
+/// Separate tracks: queue one WAV per audio stream into `outDir` (the job's result is the report, as JSON).
+#[tauri::command]
+pub fn export_wavs(st: State<'_, AppState>, params: serde_json::Value) -> Result<String, String> {
+    let p: crate::septracks::WavParams = serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+    if let Some(bad) = p.items.iter().find(|i| !crate::septracks::valid_name(&i.file_name)) {
+        return Err(format!("\"{}\" isn't a WAV name Eclipse Slash can use.", bad.file_name));
+    }
+    let ms: f64 = p.items.iter().filter_map(|i| cache::load(&i.key)).map(|e| e.probe.duration_ms).sum();
+    let label = format!("Separate tracks: {} WAV{}", p.items.len(), if p.items.len() == 1 { "" } else { "s" });
+    Ok(st.queue.push(Kind::Wav, &format!("wav-{}", uuid::Uuid::new_v4()), &label, ms, params))
+}
+
+/// Separate tracks: bytes the WAVs still to write need (reused ones count nothing) and the free space there.
+#[tauri::command]
+pub async fn export_wav_space(st: State<'_, AppState>, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    let tools = st.tools.clone();
+    blocking(move || {
+        let p: crate::septracks::WavParams = serde_json::from_value(params).map_err(|e| e.to_string())?;
+        let (need, free) = crate::septracks::space_needed(&tools, &p.out_dir, &crate::septracks::resolve(&p.items));
+        Ok(serde_json::json!({ "needBytes": need, "freeBytes": free, "spareBytes": crate::septracks::SPARE_BYTES }))
+    })
+    .await
+}
+
 /// Callout: queue speech-to-text for a recording's voice tracks (after its analysis; resumes if already started).
 #[tauri::command]
 pub fn transcribe_start(st: State<'_, AppState>, key: String, params: serde_json::Value, pause_while_playing: bool) -> Result<String, String> {

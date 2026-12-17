@@ -9,7 +9,7 @@ Anywhere, in the unreleased 2.6 branch).
 | Milestone | Status |
 |---|---|
 | M0 · Recon + diagnosis | DONE |
-| M1 · WAV extraction | NOT STARTED |
+| M1 · WAV extraction | DONE (full suite green: Rust all ok, vitest 508, ground truth 56, Playwright 69 + browser 3, real-app smoke 12+8+8 steps, recordings unchanged 13) |
 | M2 · XML in both modes + checker + golden files | NOT STARTED |
 | M3 · SFX tracks, names, Export dialog section (Stop point A) | NOT STARTED |
 | M4 · Final verification | NOT STARTED |
@@ -104,3 +104,64 @@ Notes for M1 from recon:
     known to about ±0.5 ms (±24 samples) by any program, Premiere included. M1's sync tests therefore check
     ±1 sample against FFmpeg's own decode of the file's timeline, and also against the fixture's truth within the
     container's precision.
+
+## M1 · WAV extraction — DONE
+
+`src-tauri/src/septracks.rs` (beside the other FFmpeg jobs: `export.rs` is a single file, so the prompt's
+`src-tauri/src/export/audio_extract.rs` became `septracks.rs`). New job kind `wav` in the existing queue (same priority as the
+MP4 copy for Premiere: an export Hayden is waiting for; not a "heavy" video job). Commands `export_wavs` and
+`export_wav_space`; frontend bindings in all three backends (the browser edition says it needs the desktop app).
+
+- [x] One WAV per (recording, stream): `-copyts -i <recording> -map 0:a:N -af aresample=first_pts=<video start>
+      -c:a pcm_s24le -rf64 auto`. Source rate and channels kept (no `-ar`/`-ac`), 24-bit, RF64 past 4 GB (6-hour
+      sessions).
+- [x] All the whole-stream WAVs of one recording come from one FFmpeg run, so the recording (9–14 GB an hour, mostly
+      video) is read once, not once per stream. If that run fails, each WAV is tried on its own, so one undecodable
+      stream is skipped and named, and the others still arrive.
+- [x] Start offset: WAV sample 0 = the first video frame (late stream padded with silence, AAC priming / early audio
+      trimmed). Verified to the sample against FFmpeg's own decode of the file's timeline, at the start and at the end.
+- [x] "Only the parts I used": video-frame ranges (handles included) joined in order, each exactly its length
+      (`atrim` + `apad`), sample-exact frame boundaries (`round(frame × rate × den / num)`). Default off; the XML side of
+      it is M2.
+- [x] Names: `<export folder>/<project>_audio/<recording>_A<N>_<TrackName>.wav` (the folder and names are built by the
+      frontend in M2; Rust only accepts plain `.wav` names: no folders, not hidden, not a temp name).
+- [x] Reuse: `eclipse-slash-wavs.json` in that folder records each WAV with the recording's path, size, modified time,
+      stream and ranges, plus the WAV's own size and modified time. A WAV that still matches is reused untouched (the
+      re-export test takes well under 5 s).
+- [x] Only replaces its own WAVs (by that record); a file it didn't make is left alone and the track is listed as
+      skipped with the reason.
+- [x] Disk check before writing: needs vs free (+256 MB spare), with a plain-English message that offers another
+      folder or "Only the parts I used". `export_wav_space` gives the dialog the same numbers.
+- [x] All or nothing: written as `<name>.firefight-part.wav`, renamed into place only when every WAV is done.
+      Cancel or failure removes the temp files; an earlier export stays as it was.
+- [x] Offline recording / missing stream → listed as skipped with the reason, never dropped silently.
+- [x] Safety audit: `discard_partial` now also takes `.firefight-part.wav`; new `paths::replace_own_export` (a
+      `.firefight-part.wav` onto a `.wav` in the same folder, after the record check) is on the reviewed list.
+- [x] Probe now also keeps each stream's channel layout and start time and the video's start time (additive; old
+      caches still load).
+- [x] Jobs list shows "4 WAVs written · 2 reused · 1 skipped".
+
+Tests (`src-tauri/tests/septracks.rs`, real FFmpeg on generated recordings, 8 tests, all passing):
+- tone separation by FFT on MP4 + MKV with 4 and 6 stereo streams and a mixed mono/stereo file: each WAV holds its
+  own tone on each channel at −12 dBFS, every other stream's tones below −60 dB, channels not swapped; channel count
+  and 48 kHz kept;
+- sync ±1 sample against FFmpeg's decode of the file's own timeline at the first and the last pulse: a stream 120 ms
+  late (MP4 and MKV), MKV priming, and a 10-minute file (last pulse exactly 590 s after the first, every stream);
+- "only the parts I used": 180 frames → exactly 144,000 samples, each range sample-identical to the whole-stream WAV;
+- reuse (untouched, < 5 s), redo after the recording changes (over its own files), a foreign WAV left alone, cancel
+  (temp files gone, earlier WAV byte-identical), offline recording and missing stream listed;
+- recordings' SHA-256 and modified time unchanged.
+Unit tests: frame→sample maths (60 and 59.94 fps, 6 hours without drift), names, FFmpeg arguments, space message.
+
+**Measured** (this container, 4 cores): 10 min × 4 stereo streams → 691 MB of WAV in 7.2–7.5 s (≈ 85× real time),
+so about 45 s for 1 hour × 4 streams (target ≤ 2 min; the SER8 number is part of M4).
+
+Decisions:
+1. **24-bit, as asked.** AAC can decode a little above full scale when the original was already at 0 dBFS. A 24-bit
+   file can't hold that, so those peaks are held at full scale (the tests found this with a deliberately hot test
+   tone; with realistic −3 dBFS peaks, WAV and decoder match exactly). 32-bit float would keep them but the prompt
+   asks for 24-bit and Premiere handles it everywhere.
+2. **MKV timing precision.** MKV stores times in whole milliseconds, so a stream's start in an MKV is only known to
+   ±0.5 ms by any program. Sync is exact to what the file says; the truth checks allow the container's 1 ms.
+3. **Not yet covered by a test:** the one-at-a-time fallback after a shared run fails (no FFmpeg-made fixture has a
+   stream FFmpeg can't decode). The single-WAV path it uses is tested.

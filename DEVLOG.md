@@ -678,6 +678,12 @@ Each entry gives what changed and why.
       attributes. Fix plan: one WAV per stream (M1–M2) so Premiere has nothing to interpret, plus a corrected link mode.
       Fixtures: `scripts/make-septracks-fixtures.mjs` (a tone per channel, sample-exact pulses, a 120 ms late stream,
       a 10-minute file). Measured: MKV needs `-copyts` or every WAV is 1,024 samples late.
+    - **M1 · WAV extraction** (`src-tauri/src/septracks.rs`, job kind `wav`): one 24-bit WAV per stream at its own rate
+      and channels, sample 0 = first video frame (`-copyts` + `aresample=first_pts`), all streams of a recording in one
+      FFmpeg run, "only the parts I used" ranges, reuse record, own-files-only replace, disk check, all-or-nothing temp
+      files. 8 real-FFmpeg tests: FFT separation (others < −60 dB), ±1-sample sync at start and end (late stream, MKV,
+      10 min), ranges, reuse, cancel, foreign file, offline. 10 min × 4 streams in 7.5 s here. Found while testing: a
+      hot AAC test tone decodes above full scale and clips in 24-bit; test tones now peak at −3 dBFS, decision recorded.
 
 ## Blockers (only Hayden can clear these)
 

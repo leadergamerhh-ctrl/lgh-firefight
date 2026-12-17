@@ -48,9 +48,9 @@ const TONES = [
 const PULSE_EVERY_S = 10;
 const PULSE_MS = 20;
 
-/** One channel: its tone at -12 dB, plus a full-scale 1 kHz pulse for PULSE_MS at 0 s and every PULSE_EVERY_S. */
+/** One channel: its tone at -12 dB, plus a 1 kHz pulse (peaks at -3 dBFS together) for PULSE_MS at 0 s and every PULSE_EVERY_S. */
 const chan = (hz, pulses) =>
-  `0.25*sin(2*PI*${hz}*t)` + (pulses ? `+0.7*sin(2*PI*1000*t)*lt(mod(t,${PULSE_EVERY_S}),${PULSE_MS / 1000})` : "");
+  `0.25*sin(2*PI*${hz}*t)` + (pulses ? `+0.45*sin(2*PI*1000*t)*lt(mod(t,${PULSE_EVERY_S}),${PULSE_MS / 1000})` : "");
 
 function make(name, { container, layout, seconds, late = {}, pulses = false }) {
   const file = join(out, `${name}.${container}`);
@@ -68,7 +68,7 @@ function make(name, { container, layout, seconds, late = {}, pulses = false }) {
   args.push("-map", "0:v");
   streams.forEach((s) => args.push("-map", `${s.index + 1}:a`));
   args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", "40", "-pix_fmt", "yuv420p");
-  args.push("-c:a", "aac", "-b:a", "96k", "-ar", String(RATE));
+  args.push("-c:a", "aac", "-b:a", "192k", "-ar", String(RATE));
   streams.forEach((s) => {
     args.push(`-metadata:s:a:${s.index}`, `title=${s.title}`);
     if (container === "mp4") args.push(`-metadata:s:a:${s.index}`, `handler_name=${s.title}`);

@@ -583,6 +583,12 @@ export function browserBackend(): Backend {
     async exportRender() {
       throw new Error("Quick render needs the desktop app: it renders with FFmpeg on your PC.");
     },
+    async exportWavs() {
+      throw new Error("Separate WAV files need the desktop app: it writes them with FFmpeg on your PC.");
+    },
+    async exportWavSpace() {
+      throw new Error("Separate WAV files need the desktop app: it writes them with FFmpeg on your PC.");
+    },
     async endSession() {},
     cacheUrl: (key, file) => entries.get(key)?.urls.get(file) ?? MISSING,
     sourceUrl: (key) => entries.get(key)?.urls.get("__source") ?? MISSING,

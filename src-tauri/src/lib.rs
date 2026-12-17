@@ -8,6 +8,7 @@ pub mod media;
 pub mod migrate;
 pub mod paths;
 pub mod project;
+pub mod septracks;
 pub mod sfxboard;
 pub mod transcribe;
 pub mod update;
@@ -107,6 +108,8 @@ pub fn run() {
             commands::export_write_bytes,
             commands::export_remux,
             commands::export_render,
+            commands::export_wavs,
+            commands::export_wav_space,
             commands::transcribe_start,
             commands::transcript_get,
             commands::callout_prefs,

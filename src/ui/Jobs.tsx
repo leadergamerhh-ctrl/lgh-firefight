@@ -1,10 +1,18 @@
 /** The Jobs drawer: what Firefight is doing in the background, in plain words, with pause / cancel / retry. */
 import { backend, type Job } from "../backend";
 import { useApp } from "../state/store";
+import { parseWavReport, wavSummary } from "../export/septracks/report";
 
 const NONE: never[] = [];
 
-const KIND: Record<Job["kind"], string> = { playable: "Making it playable", remux: "MP4 copy for Premiere", audio: "Reading the audio tracks", analysis: "Analysing", render: "Quick render", proxy: "Smooth-playback copy (proxy)", transcribe: "Callout: writing down the words", shots: "Cinematic Open: finding shots" };
+const KIND: Record<Job["kind"], string> = { playable: "Making it playable", remux: "MP4 copy for Premiere", audio: "Reading the audio tracks", analysis: "Analysing", render: "Quick render", proxy: "Smooth-playback copy (proxy)", transcribe: "Callout: writing down the words", shots: "Cinematic Open: finding shots", wav: "Separate tracks: writing WAVs" };
+
+/** A finished job's result as a line: the WAV job's report in words, anything else as it is. */
+const resultLine = (j: Job) => {
+  if (j.kind !== "wav") return j.result;
+  const r = parseWavReport(j.result);
+  return r ? wavSummary(r) : j.result;
+};
 
 const fmtEta = (s: number | null) => (s === null ? "" : s < 60 ? `${Math.round(s)} s left` : `${Math.round(s / 60)} min left`);
 
@@ -74,7 +82,7 @@ export function JobsDrawer() {
               <span>✓ {KIND[j.kind]}</span>
               <span className="grow" />
             </div>
-            <div className="faint ellipsis">{j.result ?? name(j)}</div>
+            <div className="faint ellipsis">{resultLine(j) ?? name(j)}</div>
           </div>
         ))}
       </div>

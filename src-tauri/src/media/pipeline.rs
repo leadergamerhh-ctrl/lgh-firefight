@@ -165,6 +165,7 @@ pub fn run_job(tools: &Tools, job: &Job, ctx: &Ctx) -> Result<(), RunError> {
             cache::update(&job.key, |e| e.done.shots = true);
             Ok(())
         }
+        Kind::Wav => crate::septracks::run(tools, job, ctx),
         Kind::Render => crate::export::render(tools, job, ctx).map_err(|e| match e {
             RunError::Cancelled => RunError::Cancelled,
             RunError::Failed(m) => fail(m),

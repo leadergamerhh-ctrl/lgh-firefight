@@ -4,7 +4,7 @@
  * chips walk READING → PLAYABLE → PROXY % → ANALYSING % → READY; saved files and exports stay in memory and are
  * exposed on window.__ff for the tests. Same-origin only: it makes no outside requests either.
  */
-import type { AppSettings, Backend, Job, MediaView, TranscribeParams, UpdateInfo } from "./types";
+import type { AppSettings, Backend, Job, MediaView, TranscribeParams, UpdateInfo, WavItem, WavParams, WavReport } from "./types";
 import { mockSfxBackend } from "../sfxboard/backend";
 import { mockCinematicBackend } from "../cinematic/backend";
 
@@ -14,7 +14,7 @@ interface Fixture {
 
 declare global {
   interface Window {
-    __ff?: { files: Record<string, string>; exports: Record<string, string>; renders?: unknown[]; cardFrames?: Record<string, number>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string };
+    __ff?: { files: Record<string, string>; exports: Record<string, string>; renders?: unknown[]; wavs?: unknown[]; wavFreeBytes?: number; cardFrames?: Record<string, number>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string };
   }
 }
 
@@ -76,6 +76,7 @@ export function mockBackend(): Backend {
         }
         if (j.kind === "remux") j.result = (views.get(j.key)?.path ?? "").replace(/\.mkv$/i, ".mp4");
         if (j.kind === "render") j.result = j.label;
+        if (j.kind === "wav") j.result = JSON.stringify(wavReport(wavAsked.get(j.id)!));
       }
     }
     emit();
@@ -85,6 +86,32 @@ export function mockBackend(): Backend {
     }
   };
   const asked = new Map<string, TranscribeParams>();
+  // Separate tracks: what each "wav" job was asked for, and the WAVs already written (for reuse).
+  const wavAsked = new Map<string, WavParams>();
+  const wavMade = new Set<string>();
+  const wavBytes = (it: WavItem) => {
+    const v = views.get(it.key);
+    const ch = v?.probe.audio[it.stream]?.channels ?? 2;
+    const rate = v?.probe.audio[it.stream]?.sampleRate ?? 48000;
+    const secs = it.frames?.length ? it.frames.reduce((n, [a, b]) => n + (b - a), 0) * ((it.fpsDen ?? 1) / (it.fpsNum ?? 60)) : (v?.probe.durationMs ?? 0) / 1000;
+    return Math.ceil(secs * rate) * ch * 3 + 4096;
+  };
+  const wavReport = (p: WavParams): WavReport => {
+    const sep = p.outDir.includes("\\") ? "\\" : "/";
+    return {
+      outDir: p.outDir,
+      items: p.items.map((it) => {
+        const v = views.get(it.key);
+        const path = `${p.outDir}${sep}${it.fileName}`;
+        const a = v?.probe.audio[it.stream];
+        if (!v || !a) return { fileName: it.fileName, path, written: false, reused: false, bytes: 0, channels: 0, sampleRate: 0, skipped: v ? `the recording has no audio track ${it.stream + 1}` : "The recording is offline" };
+        const id = `${path}|${it.key}|${it.stream}|${JSON.stringify(it.frames ?? null)}`;
+        const reused = wavMade.has(id);
+        wavMade.add(id);
+        return { fileName: it.fileName, path, written: !reused, reused, bytes: wavBytes(it), channels: a.channels, sampleRate: a.sampleRate, skipped: null };
+      }),
+    };
+  };
   const push = (kind: Job["kind"], key: string, label: string) => {
     if (jobs.some((j) => j.kind === kind && j.key === key && ["queued", "running"].includes(j.status.state))) return "";
     const id = `job${jobs.length + 1}`;
@@ -243,6 +270,16 @@ export function mockBackend(): Backend {
     },
     async exportRemux(key) {
       return push("remux", key, `MP4 copy of ${views.get(key)?.name ?? key}`);
+    },
+    async exportWavs(p) {
+      // Like the real job: every WAV written (or reused when the same one was asked for before), into outDir.
+      (g.wavs ??= []).push(p);
+      const id = push("wav", `wav-${(g.wavs as unknown[]).length}`, `Separate tracks: ${p.items.length} WAV${p.items.length === 1 ? "" : "s"}`);
+      wavAsked.set(id, p);
+      return id;
+    },
+    async exportWavSpace(p) {
+      return { needBytes: p.items.reduce((n, it) => n + wavBytes(it), 0), freeBytes: g.wavFreeBytes ?? 500e9, spareBytes: 256 * 1024 * 1024 };
     },
     async exportRender(p) {
       // Cinematic Open's effect clips each get their own job (keyed by their file); the quick render stays one job.

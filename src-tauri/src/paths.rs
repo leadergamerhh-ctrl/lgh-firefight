@@ -197,13 +197,33 @@ pub fn remove_own_dir(p: &std::path::Path) -> std::io::Result<()> {
 /// Extension of the temporary file an export remux writes next to the original before renaming it.
 pub const PARTIAL_EXT: &str = "firefight-part.mp4";
 
-/// Removes a half-written export temp file that Firefight itself just created (name ends in `.firefight-part.mp4`).
-/// Anything else is refused, so this can never remove a recording.
+/// Extension of a half-written WAV from Separate tracks (in the export folder, renamed into place when all are done).
+pub const PARTIAL_WAV_EXT: &str = "firefight-part.wav";
+
+/// True for the name of a temp file an export writes (`.firefight-part.mp4` or `.firefight-part.wav`).
+pub fn is_partial_name(p: &std::path::Path) -> bool {
+    p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(&format!(".{PARTIAL_EXT}")) || n.ends_with(&format!(".{PARTIAL_WAV_EXT}")))
+}
+
+/// Removes a half-written export temp file that Firefight itself just created (name ends in `.firefight-part.mp4`
+/// or `.firefight-part.wav`). Anything else is refused, so this can never remove a recording.
 pub fn discard_partial(p: &std::path::Path) {
-    let ok = p.file_name().and_then(|n| n.to_str()).map(|n| n.ends_with(&format!(".{PARTIAL_EXT}"))).unwrap_or(false);
-    if ok {
+    if is_partial_name(p) {
         let _ = std::fs::remove_file(p);
     }
+}
+
+/// Moves a finished export temp file over an older file that Eclipse Slash made itself (the caller has checked its
+/// own record of that file: same size and modified time). Only a `.firefight-part.wav` can be moved, only onto a
+/// `.wav` in the same folder.
+pub fn replace_own_export(part: &std::path::Path, dest: &std::path::Path) -> std::io::Result<()> {
+    let ok = part.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(&format!(".{PARTIAL_WAV_EXT}")))
+        && dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+        && part.parent() == dest.parent();
+    if !ok {
+        return Err(std::io::Error::other(format!("refusing to replace {}", dest.display())));
+    }
+    std::fs::rename(part, dest)
 }
 
 /// Renames without ever replacing an existing file (fails instead).
@@ -261,5 +281,20 @@ mod tests {
         let rec = tempfile::NamedTempFile::with_suffix(".mkv").unwrap();
         discard_partial(rec.path());
         assert!(rec.path().exists(), "discard_partial never removes a recording");
+        let wav = tempfile::NamedTempFile::with_suffix(".wav").unwrap();
+        discard_partial(wav.path());
+        assert!(wav.path().exists(), "nor a WAV that isn't a temp file");
+        let d = tempfile::tempdir().unwrap();
+        let (part, mine, rec2) = (d.path().join("a.firefight-part.wav"), d.path().join("a.wav"), d.path().join("a.mkv"));
+        std::fs::write(&part, b"new").unwrap();
+        std::fs::write(&mine, b"old").unwrap();
+        std::fs::write(&rec2, b"rec").unwrap();
+        assert!(replace_own_export(&part, &rec2).is_err(), "never onto anything but a WAV");
+        assert!(replace_own_export(&mine, &mine).is_err(), "only a temp file is moved");
+        let other = tempfile::tempdir().unwrap();
+        assert!(replace_own_export(&part, &other.path().join("a.wav")).is_err(), "only within its folder");
+        replace_own_export(&part, &mine).unwrap();
+        assert_eq!(std::fs::read(&mine).unwrap(), b"new");
+        assert_eq!(std::fs::read(&rec2).unwrap(), b"rec");
     }
 }

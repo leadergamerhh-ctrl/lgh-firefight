@@ -8,7 +8,8 @@ export interface ProbeInfo {
   durationMs: number;
   size: number;
   video: { codec: string; width: number; height: number; fpsNum: number; fpsDen: number; pixFmt: string } | null;
-  audio: { index: number; streamIndex: number; codec: string; channels: number; sampleRate: number; title: string | null }[];
+  /** channelLayout / startMs: 2.6+ (FFprobe's layout name; when the stream starts in the file's own timeline, ms). */
+  audio: { index: number; streamIndex: number; codec: string; channels: number; sampleRate: number; title: string | null; channelLayout?: string; startMs?: number }[];
 }
 
 export interface Done {
@@ -35,7 +36,39 @@ export interface MediaView {
   offline: boolean;
 }
 
-export type JobKind = "playable" | "remux" | "audio" | "analysis" | "render" | "proxy" | "transcribe" | "shots";
+/** Separate tracks: one WAV to write. The recording by its cache key; `stream` counts audio streams from 0. */
+export interface WavItem {
+  key: string;
+  stream: number;
+  /** `<recording>_A<N>_<TrackName>.wav` */
+  fileName: string;
+  /** "Only the parts I used": video-frame ranges [start, end) joined one after another; null = the whole stream. */
+  frames?: [number, number][] | null;
+  fpsNum?: number;
+  fpsDen?: number;
+}
+export interface WavParams {
+  outDir: string;
+  items: WavItem[];
+}
+export interface WavResult {
+  fileName: string;
+  path: string;
+  /** Written this time (false when reused from an earlier export, or skipped). */
+  written: boolean;
+  reused: boolean;
+  bytes: number;
+  channels: number;
+  sampleRate: number;
+  /** Why this track has no WAV, in plain English. */
+  skipped: string | null;
+}
+export interface WavReport {
+  outDir: string;
+  items: WavResult[];
+}
+
+export type JobKind = "playable" | "remux" | "audio" | "analysis" | "render" | "proxy" | "transcribe" | "shots" | "wav";
 export type JobStatus = { state: "queued" | "running" | "paused" | "done" | "cancelled" } | { state: "held" | "failed"; detail: string };
 
 export interface Job {
@@ -248,6 +281,10 @@ export interface Backend {
   /** One drawn frame (PNG) of an animated Cinematic Open card, into the app's cache (`set`: hex). Desktop only. */
   cardFrame?(set: string, index: number, data: Uint8Array): Promise<void>;
   exportRemux(key: string): Promise<string>;
+  /** Separate tracks: queue one WAV per audio stream into `outDir` (job kind "wav"; its result is a WavReport as JSON). */
+  exportWavs(params: WavParams): Promise<string>;
+  /** Separate tracks: bytes the WAVs still to write need (reused ones count nothing) and the free space there. */
+  exportWavSpace(params: WavParams): Promise<{ needBytes: number; freeBytes: number; spareBytes: number }>;
   exportRender(params: { out: string; segments: RenderSegment[]; height?: number; fps?: number; letterbox?: boolean; vignette?: number; music?: { key: string; offsetMs: number; db: number; fadeOutMs: number }; comic?: RenderComic; reuse?: boolean; overlays?: { path: string; startMs: number; endMs: number }[]; frames?: { set: string; fps: number; count: number } }): Promise<string>;
   endSession(): Promise<void>;
   /** URL of a file in a recording's cache folder. */

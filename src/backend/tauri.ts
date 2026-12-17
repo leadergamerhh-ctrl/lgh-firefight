@@ -69,6 +69,8 @@ export function tauriBackend(): Backend {
     exportWriteBytes: (path, data) => invoke("export_write_bytes", { path, data: Array.from(data) }),
     cardFrame: (set, index, data) => invoke("cine_card_frame", { set, index, data: Array.from(data) }),
     exportRemux: (key) => invoke("export_remux", { key }),
+    exportWavs: (params) => invoke("export_wavs", { params }),
+    exportWavSpace: (params) => invoke("export_wav_space", { params }),
     exportRender: (params) => invoke("export_render", { params }),
     endSession: () => invoke("end_session"),
     cacheUrl: (key, file) => `${base}/c/${key}/${encodeURIComponent(file)}`,
