@@ -11,7 +11,7 @@ import * as ops from "../edit/ops";
 import { tagForSlot } from "../edit/tagKeys";
 import type { Action } from "../state/keys";
 import { usePlay } from "../state/playhead";
-import { doRedo, doUndo, edit, fitZoom, mediaOf, nearestSafe, openDialog, project, safety, save, toast, useApp, importDialog, newProjectAction, openProjectDialog } from "../state/store";
+import { doRedo, doUndo, edit, fitZoom, mediaOf, moment, nearestSafe, openDialog, project, safety, save, toast, useApp, importDialog, newProjectAction, openProjectDialog } from "../state/store";
 import * as engine from "./playback/engine";
 import * as callout from "../state/callout";
 import { buildDoc } from "../callout/core";
@@ -565,6 +565,7 @@ function restoreNearest() {
 export function runAuto() {
   const ok = rippleEdit((p) => ops.applyAuto(p), "Auto rough cut");
   if (!ok) return;
+  moment("sweep");
   const cut = project().cutPile.filter((e) => e.auto).length;
   toast(`Auto rough cut done. ${cut} clip${cut === 1 ? "" : "s"} went to the Cut pile; fights are all still here.`, "good", [
     { label: "Undo", run: doUndo },

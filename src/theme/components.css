@@ -1019,3 +1019,23 @@ input[type="range"]:active::-webkit-slider-thumb {
 :root[data-motion="off"] .eclipse-mark:hover .corona {
   animation: none;
 }
+
+/* ---- finish pass: the first few rows of a list rise in one after another (later rows just appear) ---- */
+.list > *:nth-child(-n + 8) {
+  animation: rise-in var(--dur-base) var(--ease-out) backwards;
+}
+.list > *:nth-child(2) { animation-delay: calc(1 * var(--stagger)); }
+.list > *:nth-child(3) { animation-delay: calc(2 * var(--stagger)); }
+.list > *:nth-child(4) { animation-delay: calc(3 * var(--stagger)); }
+.list > *:nth-child(5) { animation-delay: calc(4 * var(--stagger)); }
+.list > *:nth-child(6) { animation-delay: calc(5 * var(--stagger)); }
+.list > *:nth-child(7) { animation-delay: calc(6 * var(--stagger)); }
+.list > *:nth-child(8) { animation-delay: calc(7 * var(--stagger)); }
+:root[data-motion="reduce"] .list > *:nth-child(-n + 8) {
+  animation-name: fade-in;
+  animation-duration: var(--dur-fade);
+  animation-delay: 0ms;
+}
+:root[data-motion="off"] .list > * {
+  animation: none;
+}
