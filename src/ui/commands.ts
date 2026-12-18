@@ -4,6 +4,7 @@
  */
 import { addTrack } from "../tracks/ops";
 import { importAudioDialog } from "../tracks/importAudio";
+import { stepSelected } from "./timeline/laneMove";
 import { exportWithPreset } from "../settings/exportPresets";
 import { switchWorkspace } from "../settings/workspaces";
 import { hms, layout, ms2f, f2ms, type Clip, type Placed, type Project } from "../edit/model";
@@ -531,6 +532,10 @@ export function run(a: Action) {
       set({ selTrack: id });
       return toast("Added a Music track. Right-click its name for templates, colour and more; drop audio files on it.", "good", undefined, 5000);
     }
+    case "moveUp":
+    case "moveDown":
+      if (!stepSelected(a === "moveUp" ? "up" : "down")) toast("Click a track or the SFX lane first. Alt+Up / Alt+Down moves it one place.", "info", undefined, 3500);
+      return;
     case "importAudio":
       return void importAudioDialog();
     case "callout":

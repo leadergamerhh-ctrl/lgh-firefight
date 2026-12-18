@@ -78,7 +78,8 @@ describe("Drag Anywhere exports", () => {
   });
 
   it("dragged, moved, free and trimmed sounds: new golden files, markers inside the sequence, SFX clips at their frames with trims and gain", () => {
-    const p = placed();
+    // 2.8: this golden file is the "SFX after every other track" layout, now an explicit choice (the default is under the picture).
+    const p = { ...placed(), sfxLaneAt: 99 };
     const xml = toXmeml(p);
     expect(checkXmeml(xml)).toEqual([]);
     golden("drag-track.xml", xml);

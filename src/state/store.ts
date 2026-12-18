@@ -12,6 +12,7 @@ import { applyChoice, type TrackChoice } from "../tracks/apply";
 import { guessLayout, saveLayout } from "../tracks/layouts";
 import { missingStreams, nameFor, streamLabel, syncTable } from "../tracks/trackTable";
 import { syncLock } from "../tracks/syncLock";
+import { withLaneStart } from "../tracks/sfxSlot";
 import { placeAudio } from "../tracks/importAudio";
 import { edgeProblem, safeEdge, type EdgeCtx } from "../analysis/edges";
 import { backend, type AppInfo, type AppSettings, type Job, type MediaView, type RecentInfo } from "../backend";
@@ -231,6 +232,8 @@ export function edit(f: (p: Project) => Project, label: string): boolean {
   next = syncLock(h.present, next);
   // Sounds pinned to a timeline time ride ripple edits before them, like markers (2.6 Drag Anywhere, §4.3).
   next = followRipple(h.present, next);
+  // 2.8: the first kept sound in a project places the SFX lane where Settings says new projects start it.
+  next = withLaneStart(h.present, next, get().settings.sfxBoard?.laneStart);
   set({ h: commit(h, next, label), dirty: true });
   scheduleAutosave();
   return true;

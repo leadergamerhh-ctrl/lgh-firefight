@@ -780,8 +780,7 @@ function drawHeads(ctx: CanvasRenderingContext2D, g: Geo, R: Rows) {
     }
   };
   head(R.v1, g.v1, "V1", "PICTURE", C.violet);
-  // The SFX lane's label; its show/hide and collapse buttons are DOM (Timeline).
-  if (R.sfx) head(R.sfx.y, R.sfx.h, R.sfx.h >= 20 * s ? "SFX" : "", "", C.gold);
+  // The SFX lane's header (name, grip, fold button) is DOM, like the audio tracks': see SfxLaneHeader.
   // Audio track headers are DOM (name, M/S/lock/sync, volume, drag): see TrackHeaders.
 }
 

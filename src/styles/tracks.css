@@ -305,11 +305,15 @@
 .tracks-head { display: flex; align-items: baseline; gap: 6px; }
 .tracks-head h3 { margin-right: 0; }
 
-/* 2.6 SFX lane: the collapse button in the lane's header (the label itself is drawn on the canvas). */
+/* 2.6 SFX lane: the collapse button in the lane's header (2.8: the header is a real DOM header like the tracks'). */
 .tl-sfx-fold {
-  position: absolute;
+  position: relative;
   display: grid;
   place-items: center;
+  flex: none;
+  width: 18px;
+  height: 16px;
+  margin-left: auto;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -407,4 +411,32 @@
 }
 .tl-sfx-ask span {
   min-width: 0;
+}
+
+/* 2.8 SFX lane header: the caption says where Premiere will put the lane; it flashes gold when the lane moves. */
+.sfxhead .tname {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.sfxhead .sfxwhere {
+  display: block;
+  color: var(--text-muted);
+  font: 600 9px/1.1 "JetBrains Mono", monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 1.2s var(--ease-out);
+}
+.sfxhead .sfxwhere.gold {
+  color: var(--gold);
+  transition: none;
+}
+.sfxhead.collapsed .tlabel {
+  display: none;
+}
+.sfxhead .tlabel {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
 }

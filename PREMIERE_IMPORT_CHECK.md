@@ -110,3 +110,13 @@ way it should. Do this once with a real recording, and again if Premiere has a m
 
 **If it fails:** send Claude Code a screenshot of the Premiere timeline with the markers panel open.
 
+
+## 2.8 Move the SFX lane: the 2-minute check
+
+1. In Eclipse Slash, open a project with a 4-track OBS recording and at least one kept sound.
+2. Drag the SFX lane's grip (the ⋮⋮ on its header) so it sits between Mic and Game. Its header should now say "→ A3 in Premiere" (or the number the Export dialog shows).
+3. Export → Premiere Pro with the SFX track ticked. The "Premiere tracks:" line in the dialog should list the same order you see on the timeline.
+4. Import the XML in Premiere and open the sequence. Check Premiere shows the SFX track between Mic and Game, with your sounds on it.
+5. Move the SFX lane to the very top and then to the very bottom, export each time, and check Premiere follows.
+
+**If it fails:** send Claude Code a screenshot of the timeline's track headers and of Premiere's track headers.

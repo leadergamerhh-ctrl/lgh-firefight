@@ -27,11 +27,12 @@ import { clipEnd, clipFrames, clipsOn, deleteClips, moveClips, razorAudio, setCl
 import { NO_TRACKS } from "../../tracks/trackTable";
 import type { AudioClip } from "../../edit/model";
 import { saidIn } from "../../state/callout";
-import { AudioLines, ChevronDown, ChevronRight, Filter, Magnet, MousePointer2, Scissors, Swords } from "lucide-react";
+import { AudioLines, Filter, Magnet, MousePointer2, Scissors, Swords } from "lucide-react";
 import { laneBlocks, laneRowCount, type LaneBlock } from "../../sfxboard/drag/laneLayout";
 import { duplicateBlock, pinBlock, playFromBlock, previewBlock, removeBlock, selectBlock, useLane } from "../../sfxboard/drag/laneActions";
 import { isFree, resolveCuePosition, sfxOf } from "../../sfxboard/engine/board";
 import { setSfxPrefs, useSfx, useSfxPrefs } from "../../sfxboard/store";
+import { sfxLaneAt } from "../../tracks/sfxSlot";
 import { blockAt, blockZone, type SfxDraw } from "./sfxLane";
 import { snapTargets, snapTo, type SnapTarget } from "../../sfxboard/drag/snapTargets";
 import { openSpot, useSpot } from "../../sfxboard/swipepicks/spotCommands";
@@ -137,7 +138,7 @@ export const Timeline = memo(function Timeline() {
   const laneShown = !!backend.sfx && laneOn && (blocks.length > 0 || extSfx || !!spot);
   const sfxH = laneShown ? sfxLanePx(laneRowCount(blocks), laneCollapsed, scale) : 0;
   // Vertical scroll is clamped to the tracks' height (V1 stays pinned).
-  const g0: Geo | null = p ? { ...geo(size.w, size.h, scale, zoom, scrollX, p.seq.fps, 0), sfx: sfxH } : null;
+  const g0: Geo | null = p ? { ...geo(size.w, size.h, scale, zoom, scrollX, p.seq.fps, 0), sfx: sfxH, sfxAt: sfxLaneAt(p) } : null;
   const maxY = g0 ? rows(g0, tracks).maxScrollY : 0;
   const scrollY = Math.max(0, Math.min(maxY, scrollY0));
   const g: Geo | null = g0 ? { ...g0, scrollY } : null;
@@ -315,6 +316,36 @@ export const Timeline = memo(function Timeline() {
   useEffect(() => {
     kick();
   });
+  // A sound dragged in from the panel: bring the SFX lane into view if it is scrolled out (glides with Motion Full; instant otherwise).
+  useEffect(() => {
+    if (!extSfx || !g || !laneShown) return;
+    const Rn = rows(g, tracks);
+    const L = Rn.sfx;
+    if (!L) return;
+    const view = Rn.areaBottom - Rn.a1;
+    const top = L.y + g.scrollY - Rn.a1;
+    let to = g.scrollY;
+    if (L.y < Rn.a1) to = top - 4 * scale;
+    else if (L.y + L.h > Rn.areaBottom) to = top + L.h - view + 4 * scale;
+    to = Math.max(0, Math.min(Rn.maxScrollY, Math.round(to)));
+    if (to === g.scrollY) return;
+    const from = g.scrollY;
+    if (useApp.getState().prefs.motion !== "full") {
+      useApp.setState({ scrollY: to });
+      return;
+    }
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 180);
+      const e = 1 - (1 - k) * (1 - k);
+      useApp.setState({ scrollY: Math.round(from + (to - from) * e) });
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extSfx]);
   useEffect(() => {
     setImageListener(kick);
     setWaveListener(kick);
@@ -852,12 +883,7 @@ export const Timeline = memo(function Timeline() {
         {menu ? <ClipMenu menu={menu} close={() => setMenu(null)} /> : null}
         {aMenu ? <AudioClipMenu menu={aMenu} close={() => setAMenu(null)} /> : null}
         {sMenu ? <SfxBlockMenu menu={sMenu} close={() => setSMenu(null)} /> : null}
-        {ask ? <LaneAsk text={ask.text} left={Math.max(g.head, Math.min(size.w - 360, xOf(g, ask.frame) - 120))} top={R.sfx ? R.sfx.y : 8} /> : null}
-        {R.sfx ? (
-          <button className="tl-sfx-fold" style={{ top: R.sfx.y + Math.max(0, (R.sfx.h - 16 * scale) / 2), left: g.head - 22 * scale, width: 18 * scale, height: Math.min(R.sfx.h, 16 * scale) }} onClick={() => setSfxPrefs({ laneCollapsed: !laneCollapsed })} title={laneCollapsed ? "Show the SFX lane full size" : "Collapse the SFX lane to a thin strip"} aria-label={laneCollapsed ? "Expand SFX lane" : "Collapse SFX lane"} aria-expanded={!laneCollapsed} data-testid="sfx-lane-fold">
-            <Ic i={laneCollapsed ? ChevronRight : ChevronDown} />
-          </button>
-        ) : null}
+        {ask ? <LaneAsk text={ask.text} left={Math.max(g.head, Math.min(size.w - 360, xOf(g, ask.frame) - 120))} top={R.sfx ? Math.max(R.a1, R.sfx.y) : 8} /> : null}
       </div>
     </div>
   );

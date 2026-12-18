@@ -10,7 +10,7 @@ export type Action =
   | "nextSuggestion" | "prevSuggestion" | "nextAuto" | "accept" | "reject" | "keepLock" | "trimAction" | "fightReel" | "swipe"
   | "tag1" | "tag2" | "tag3" | "tag4" | "tag5" | "tag6" | "tag7" | "tag8" | "insert" | "overwrite" | "snapping" | "maximise" | "help"
   | "newBin" | "rename" | "import" | "export" | "autoRoughCut" | "newProject" | "openProject" | "saveAs"
-  | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "importAudio" | "sfxSuggest" | "sfxNext"
+  | "callout" | "cleanUp" | "restoreWords" | "addTrack" | "moveUp" | "moveDown" | "importAudio" | "sfxSuggest" | "sfxNext"
   | "cinematic" | "cineBuild" | "cineShuffle" | "cineShuffleSlot" | "cineLock" | "cinePlay"
   | "tag9" | "tag10" | "tag11" | "tag12" | "tag13" | "tag14" | "tag15" | "tag16" | "tag17" | "tag18"
   | "ws1" | "ws2" | "ws3" | "ws4" | "ws5" | "ws6" | "ws7" | "ws8" | "ws9" | "exportPreset"
@@ -111,6 +111,8 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   help: { name: "Keyboard shortcuts", group: "App", keys: ["?"] },
   newBin: { name: "New bin", group: "App", keys: ["Ctrl+B"] },
   addTrack: { name: "Add an audio track (music, SFX, voiceover…)", group: "Timeline", keys: ["Ctrl+Shift+T"] },
+  moveUp: { name: "Move the selected track or SFX lane up", group: "Timeline", keys: ["Alt+ArrowUp"] },
+  moveDown: { name: "Move the selected track or SFX lane down", group: "Timeline", keys: ["Alt+ArrowDown"] },
   importAudio: { name: "Import audio (music, sound effects…)…", group: "App", keys: ["Ctrl+Alt+I"] },
   rename: { name: "Rename", group: "App", keys: ["F2"] },
   import: { name: "Add recordings…", group: "App", keys: ["Ctrl+I"] },

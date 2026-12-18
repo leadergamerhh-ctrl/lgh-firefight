@@ -9,6 +9,7 @@
  */
 import { LABEL_DEFAULT, type Label } from "../core/types";
 import { fpsValue, type AudioClip, type AudioFile, type Media, type Project, type TimelineTrack } from "../edit/model";
+import { orderWithSfx, sfxLaneAt } from "../tracks/sfxSlot";
 import { dbToGain, legacyTable, streamOn, tracksOf } from "../tracks/trackTable";
 import { events, isNtsc, pathUrl, premierePath, timebase, xmlEscape as x, type Event } from "./common";
 import { refKey, wavFrame, type WavRef } from "./septracks/wavPlan";
@@ -53,14 +54,20 @@ export function exportTracks(p: Project, opts: XmlOpts = {}): { on: TimelineTrac
   return { on, off };
 }
 
+/** Every track in the order Premiere gets it: the exported tracks with the SFX track(s) at the SFX lane's place. */
+export function exportedOrder(p: Project, opts: XmlOpts, sfxTracks: TimelineTrack[]): TimelineTrack[] {
+  const all = p.tracks ? tracksOf(p) : legacyTable(p.media);
+  return orderWithSfx(all, exportTracks(p, opts).on, sfxTracks, sfxLaneAt(p));
+}
+
 /** True while the project still exports the pre-1.2 bytes. */
 export const isLegacyExport = (p: Project, opts: XmlOpts = {}) => (p.tracksLegacy === true || !p.tracks) && !opts.exclude?.length && !opts.skipEmpty && (opts.stereo ?? "stereo") === "stereo" && opts.audio?.mode !== "wav";
 
 export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", opts: XmlOpts = {}): string {
   const legacy = isLegacyExport(p, opts);
-  // SFX Board's track(s) go after every other track, so the others keep their order and count.
+  // SFX Board's track(s) go where Hayden put the SFX lane on the timeline (2.8): what he sees is what Premiere gets.
   const sx = sfxPlan(p, opts.sfx);
-  const tracks = [...exportTracks(p, opts).on, ...sx.tracks];
+  const tracks = exportedOrder(p, opts, sx.tracks);
   const mono = !legacy && opts.stereo === "mono";
   const ev = events(p);
   const seqFps = p.seq.fps;

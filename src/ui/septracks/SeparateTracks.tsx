@@ -8,6 +8,8 @@ import { channelsLabel, estimateLine, mixTracks, type SepChoice } from "../../ex
 import { SFX_LAYOUTS, type SfxLayout } from "../../export/septracks/sfxLayout";
 import { planBytes, type WavPlan } from "../../export/septracks/wavPlan";
 import type { SfxPlan } from "../../sfxboard/exportPlan";
+import { closeDialog, useApp } from "../../state/store";
+import { orderWithSfx, SFX_SLOT, sfxLaneAt } from "../../tracks/sfxSlot";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -39,7 +41,8 @@ export function SeparateTracks(x: SeparateTracksProps) {
   const kept = sfx.marks.length;
   const onTrack = sfx.marks.filter((m) => m.onTrack).length;
   const split = x.stereo === "mono";
-  const aOn = [...x.on, ...(sfxOn ? sfx.tracks : [])];
+  const lane = sfxLaneAt(p);
+  const aOn = orderWithSfx(x.allTracks, x.on, sfxOn ? sfx.tracks : [], lane);
   // A-numbers as Premiere gets them: a track carrying stereo becomes two (L, R) when stereo is split.
   const twoOf = (t: TimelineTrack) => split && (sfx.tracks.includes(t) || channelsLabel(p, t) !== "mono");
   const numbers = new Map<string, string>();
@@ -57,6 +60,13 @@ export function SeparateTracks(x: SeparateTracksProps) {
     }
   }
   const mapLine = names.join(" · ");
+  // The table shows the tracks and the SFX track(s) in the order Premiere gets them (the SFX lane's place on the timeline).
+  const rowsInOrder: ({ sfx: false; t: TimelineTrack; i: number } | { sfx: true; t: TimelineTrack; k: number })[] = [];
+  x.allTracks.forEach((t, i) => {
+    if (i === lane) sfx.tracks.forEach((st, k) => rowsInOrder.push({ sfx: true, t: st, k }));
+    rowsInOrder.push({ sfx: false, t, i });
+  });
+  if (lane >= x.allTracks.length) sfx.tracks.forEach((st, k) => rowsInOrder.push({ sfx: true, t: st, k }));
   const sfxSummary = kept
     ? sfxOn
       ? `${plural(onTrack, "sound effect")} on ${plural(sfx.tracks.length, "SFX track")} · ${plural(kept, "marker")}${sfx.offline.length ? ` · ${sfx.offline.length} offline (marker only)` : ""}`
@@ -107,7 +117,24 @@ export function SeparateTracks(x: SeparateTracksProps) {
               <td>Picture</td>
               <td className="faint">video</td>
             </tr>
-            {x.allTracks.map((t, i) => {
+            {rowsInOrder.map((row) => {
+              if (row.sfx) {
+                const t = row.t;
+                return (
+                  <tr key={t.id} className={sfxOn ? "" : "off"} data-testid="export-row-sfx">
+                    <td>
+                      <input type="checkbox" checked={sfxOn} onChange={(e) => x.setChoice({ sfxTrack: e.target.checked })} aria-label={`Send ${t.name} (all SFX tracks)`} data-testid={`export-track-sfx-${row.k}`} />
+                    </td>
+                    <td className="mono">{numbers.get(t.id) ?? "–"}</td>
+                    <td>
+                      <span className="tag-dot" style={{ background: t.colour }} /> {t.name}
+                    </td>
+                    <td className="faint">{split ? "2 × mono (L, R)" : "stereo"}</td>
+                  </tr>
+                );
+              }
+              const t = row.t;
+              const i = row.i;
               const on = x.on.includes(t);
               return (
                 <tr key={t.id} className={on ? "" : "off"}>
@@ -124,24 +151,31 @@ export function SeparateTracks(x: SeparateTracksProps) {
                 </tr>
               );
             })}
-            {sfx.tracks.map((t, k) => (
-              <tr key={t.id} className={sfxOn ? "" : "off"}>
-                <td>
-                  <input type="checkbox" checked={sfxOn} onChange={(e) => x.setChoice({ sfxTrack: e.target.checked })} aria-label={`Send ${t.name} (all SFX tracks)`} data-testid={`export-track-sfx-${k}`} />
-                </td>
-                <td className="mono">{numbers.get(t.id) ?? "–"}</td>
-                <td>
-                  <span className="tag-dot" style={{ background: t.colour }} /> {t.name}
-                </td>
-                <td className="faint">{split ? "2 × mono (L, R)" : "stereo"}</td>
-              </tr>
-            ))}
           </tbody>
         </table>
       </div>
-      <span className="mono dim" data-testid="export-track-map-line">
-        {mapLine}
+      <span className="dim" data-testid="export-premiere-line">
+        Premiere tracks:{" "}
+        <span className="mono" data-testid="export-track-map-line">
+          {mapLine}
+        </span>
       </span>
+      {sfxOn ? (
+        <span className="dim" data-testid="export-sfx-where">
+          The SFX track{sfx.tracks.length === 1 ? "" : "s"} go{sfx.tracks.length === 1 ? "es" : ""} at {numbers.get(sfx.tracks[0]!.id)}
+          {sfx.tracks.length > 1 ? ` … ${numbers.get(sfx.tracks[sfx.tracks.length - 1]!.id)}` : ""} in Premiere, the same place as the SFX lane on the timeline.{" "}
+          <button
+            className="btn small ghost"
+            onClick={() => {
+              closeDialog();
+              useApp.setState({ selTrack: SFX_SLOT });
+            }}
+            data-testid="export-move-sfx"
+          >
+            Move the SFX lane
+          </button>
+        </span>
+      ) : null}
       <div className="row wrap">
         <label className="row">
           <input type="checkbox" checked={x.skipEmpty} onChange={(e) => x.setSkipEmpty(e.target.checked)} data-testid="export-skip-empty" /> Skip empty tracks

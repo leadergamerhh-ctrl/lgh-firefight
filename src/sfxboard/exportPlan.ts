@@ -1,6 +1,6 @@
 /**
  * What SFX Board adds to an export: one marker per approved sound that still sits on a kept clip, and (only when
- * Hayden turns it off) the sounds themselves on SFX tracks after every other track (Separate tracks). Orphaned cues (their
+ * Hayden turns it off) the sounds themselves on SFX tracks where the SFX lane sits (2.8; by default directly under the picture). Orphaned cues (their
  * footage was cut) and anything not approved never go out. With no approved cues the plan is empty and every
  * exporter writes exactly the bytes it always did.
  *

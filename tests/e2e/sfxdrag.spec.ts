@@ -37,7 +37,7 @@ async function lanePoint(page: Page, frame: number) {
     const r = cv.getBoundingClientRect();
     const sc = s.prefs.uiScale;
     const v1 = Math.round(28 * sc) + 6;
-    return { x: r.left + Number(cv.dataset.head) + (frame / sf) * s.zoom - s.scrollX + 1, y: r.top + v1 + Math.round(64 * sc) + 4 + Math.round(11 * sc) };
+    return { x: r.left + Number(cv.dataset.head) + (frame / sf) * s.zoom - s.scrollX + 1, y: r.top + v1 + Math.round(64 * sc) + 6 + Math.round(11 * sc) };
   }, frame);
 }
 
@@ -191,7 +191,7 @@ async function blockBox(page: Page, id: string) {
     const s = (window as unknown as W).__ffApp.getState();
     const r = (document.querySelector('[data-testid="timeline-canvas"]') as HTMLElement).getBoundingClientRect();
     const sc = s.prefs.uiScale;
-    return r.top + Math.round(28 * sc) + 6 + Math.round(64 * sc) + 4 + 1;
+    return r.top + Math.round(28 * sc) + 6 + Math.round(64 * sc) + 6 + 1;
   });
   return { x: a.x - 1, w: b.x - a.x, y: a.y, top, hit };
 }

@@ -46,7 +46,7 @@ const laneName = (layout: SfxLayout, group: string, n: number) => {
   return `SFX ${n + 1}`;
 };
 
-/** Lanes in the order they go to Premiere (after every other track). */
+/** Lanes in the order they go to Premiere, as one group placed where the SFX lane sits (2.8; the default is directly under the picture). */
 export function layoutSfx(items: SfxItem[], layout: SfxLayout = "overlap", idBase = "sfx-board"): SfxLane[] {
   const groupOf = (it: SfxItem) => (layout === "kind" ? (it.category ?? "uncategorised") : "all");
   const groups = layout === "kind" ? KIND_ORDER.filter((k) => items.some((it) => groupOf(it) === k)) : items.length ? ["all"] : [];

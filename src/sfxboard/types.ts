@@ -230,6 +230,10 @@ export interface SfxPrefs {
   /** 2.6 the SFX lane under V1: shown (default on) and collapsed to a thin strip. */
   lane?: boolean;
   laneCollapsed?: boolean;
+  /** 2.8 where the SFX lane starts in a new project (the first time it gets a kept sound): under the picture (default) or after the tracks. */
+  laneStart?: "under" | "after";
+  /** 2.8 the "you can drag the SFX lane" hint has been shown once. */
+  laneHintSeen?: boolean;
   /** 2.6 Drag Anywhere: hear a sound quietly when a drag rests for 300 ms (default on), and what a dragged sound snaps to. */
   dragPreview?: boolean;
   snapWords?: boolean;

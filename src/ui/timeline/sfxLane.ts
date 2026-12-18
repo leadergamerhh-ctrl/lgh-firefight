@@ -48,6 +48,8 @@ export function blockRect(g: Geo, R: Rows, b: LaneBlock, collapsed: boolean, df 
 /** The block under a point (topmost row first; the selected one wins a tie). */
 export function blockAt(g: Geo, R: Rows, d: Pick<SfxDraw, "blocks" | "collapsed" | "sel">, x: number, y: number): LaneBlock | null {
   if (!R.sfx || y < R.sfx.y || y > R.sfx.y + R.sfx.h || x < g.head) return null;
+  // The lane scrolls with the audio tracks: a part scrolled under the V1 strip or past the bottom isn't clickable.
+  if (y < R.a1 || y > R.areaBottom) return null;
   let hit: LaneBlock | null = null;
   for (const b of d.blocks) {
     const r = blockRect(g, R, b, d.collapsed);
@@ -71,6 +73,17 @@ const ellipsis = (ctx: CanvasRenderingContext2D, s: string, w: number) => {
 };
 
 export function drawSfxLane(ctx: CanvasRenderingContext2D, g: Geo, R: Rows, d: SfxDraw, f0: number, f1: number, hatch: CanvasPattern | null) {
+  if (!R.sfx || R.sfx.y + R.sfx.h < R.a1 || R.sfx.y > R.areaBottom) return;
+  // The lane scrolls with the audio tracks: keep it (and its blocks, ghost and bubble) inside the audio area.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, R.a1, g.width, R.areaBottom - R.a1);
+  ctx.clip();
+  drawSfxLaneInner(ctx, g, R, d, f0, f1, hatch);
+  ctx.restore();
+}
+
+function drawSfxLaneInner(ctx: CanvasRenderingContext2D, g: Geo, R: Rows, d: SfxDraw, f0: number, f1: number, hatch: CanvasPattern | null) {
   if (!R.sfx) return;
   // Lane ground and its top and bottom rules.
   ctx.fillStyle = T.tlTrackAlt;
@@ -138,8 +151,10 @@ export function drawPin(ctx: CanvasRenderingContext2D, g: Geo, R: Rows, f: numbe
   const x = Math.round(xOf(g, f)) + 0.5;
   if (x < g.head || x > g.width) return;
   const s = g.scale;
-  const top = R.sfx ? R.sfx.y : R.v1;
-  const bottom = R.sfx ? R.sfx.y + R.sfx.h : R.v1 + g.v1;
+  // Lane in view: the pin sits on it; scrolled out of view (or hidden): it sits on V1 and the stem stops there.
+  const inView = !!R.sfx && R.sfx.y + R.sfx.h > R.a1 && R.sfx.y < R.areaBottom;
+  const top = inView ? Math.max(R.a1, R.sfx!.y) : R.v1;
+  const bottom = inView ? Math.min(R.areaBottom, R.sfx!.y + R.sfx!.h) : R.v1 + g.v1;
   ctx.fillStyle = alpha(LIVE.gold, 0.85);
   ctx.fillRect(x - 0.75, g.ruler, 1.5, bottom - g.ruler);
   const cy = top + 8 * s;

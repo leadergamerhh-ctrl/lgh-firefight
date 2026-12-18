@@ -125,7 +125,9 @@ describe("SFX Board exports", () => {
 
   it("with the SFX track on: an \"SFX 1\" track after all others, reading the original files at their gain", () => {
     const base = sample();
-    const p = withCues(base, [cue(base, "TALK", 1500), cue(base, "FIGHT", 4000, { soundName: "Sad Trombone", soundHash: "h-tromb", soundPath: `${SOUNDS}\\Fails\\Sad Trombone.wav`, category: "fail", gainDb: 2 })], { exportTrack: true });
+    const p0 = withCues(base, [cue(base, "TALK", 1500), cue(base, "FIGHT", 4000, { soundName: "Sad Trombone", soundHash: "h-tromb", soundPath: `${SOUNDS}\\Fails\\Sad Trombone.wav`, category: "fail", gainDb: 2 })], { exportTrack: true });
+    // 2.8: the SFX lane sits where Hayden puts it; this case is "after every other track", chosen explicitly (the default is now under the picture).
+    const p = { ...p0, sfxLaneAt: 99 };
     const xml = toXmeml(p);
     expect(checkXmeml(xml)).toEqual([]);
     golden("sfx-track.xml", xml);

@@ -198,7 +198,7 @@ function Rules() {
       <h3 className="sub">Drag Anywhere</h3>
       {(
         [
-          ["lane", "Show the SFX lane under V1 when there are kept sounds"],
+          ["lane", "Show the SFX lane on the timeline when there are kept sounds"],
           ["dragPreview", "Hear a sound quietly when a drag rests on the timeline"],
           ["snapWords", "Snap dragged sounds to words"],
           ["snapVoice", "Snap dragged sounds to where talking starts and stops"],
@@ -211,6 +211,22 @@ function Rules() {
           <span>{label}</span>
         </label>
       ))}
+      <div className="setting">
+        <span>Where the SFX lane starts in a new project</span>
+        <div className="row seg" role="radiogroup" aria-label="Where the SFX lane starts in a new project">
+          {(
+            [
+              ["under", "Under the picture"],
+              ["after", "After my tracks"],
+            ] as const
+          ).map(([v, n]) => (
+            <button key={v} className={`btn small ${(p.laneStart ?? "under") === v ? "on" : ""}`} role="radio" aria-checked={(p.laneStart ?? "under") === v} onClick={() => void setSfxPrefs({ laneStart: v })} data-testid={`sfx-lane-start-${v}`}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="faint">You can drag the SFX lane anywhere among your tracks, and Premiere gets the same order. This only picks where it starts.</p>
       <p className="faint">Snapping to the playhead, clip edges, markers and other sounds is always on. Press S to switch snapping off, or hold Shift while dragging.</p>
       <div className="setting">
         <span>In Swipe review, pick sounds</span>

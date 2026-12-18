@@ -5,14 +5,21 @@
  * where it will land. "+ Add track" sits under the last one.
  */
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { TimelineTrack, TrackHeight } from "../../edit/model";
+import { setSfxPrefs, useSfxPrefs } from "../../sfxboard/store";
+import { premiereView, rangeLabel } from "../../tracks/premiereView";
+import { moveSfxLane, moveSlot, SFX_SLOT } from "../../tracks/sfxSlot";
+import { FREE_TRACK_COLOURS } from "../../theme/palette";
+import { Ic } from "../Icon";
+import { laneMoved, slotIds, stepSfxLane, stepTrack, useLaneMoved } from "./laneMove";
 import { edit, openDialog, toast, useApp, doUndo } from "../../state/store";
 import { importAudioDialog } from "../../tracks/importAudio";
 import { addTrack, deleteTrack, duplicateTrack, moveTrack, setTrack, soloOnly } from "../../tracks/ops";
 import { FREE_TEMPLATES, TRACK_SWATCHES } from "../../tracks/trackTable";
 import { refreshGains } from "../playback/engine";
-import { insertIndexAt, type Rows } from "./geometry";
+import { gapY, insertIndexAt, type Rows } from "./geometry";
 import { sfx } from "../sfx";
 
 interface Props {
@@ -39,7 +46,14 @@ export function TrackHeaders({ R, head, wrapTop, onScroll }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number; t: TimelineTrack } | null>(null);
   const [drag, setDrag] = useState<{ id: string; y: number; to: number } | null>(null);
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
-  const n = R.lanes.length;
+  const [sfxMenu, setSfxMenu] = useState<{ x: number; y: number } | null>(null);
+  const p = useApp((s) => s.h?.present);
+  // The Premiere A-number of every track (and the SFX lane): what the export will give, so a header matches Premiere.
+  const view = useMemo(() => (p ? premiereView(p) : null), [p]);
+  const label = (id: string, i: number) => {
+    const n = view?.byTrack.get(id);
+    return view?.sfx ? (n ? `A${n}` : "A–") : `A${i + 1}`;
+  };
 
   const startDrag = (e: React.PointerEvent, id: string) => {
     e.preventDefault();
@@ -56,9 +70,12 @@ export function TrackHeaders({ R, head, wrapTop, onScroll }: Props) {
     if (!drag) return;
     const d = drag;
     setDrag(null);
-    if (edit((p) => moveTrack(p, d.id, d.to), "Move track")) sfx("drop");
+    // With the SFX lane on screen the line's index counts the lane as one slot; hidden, it is a plain track index.
+    if (d.id === SFX_SLOT) {
+      if (edit((q) => moveSfxLane(q, d.to), "Move SFX lane")) laneMoved();
+    } else if (edit((q) => (R.sfx ? moveSlot(q, d.id, d.to) : moveTrack(q, d.id, d.to)), "Move track")) sfx("drop");
   };
-  const dropY = drag ? (drag.to < n ? R.lanes[drag.to]!.y - 1 : R.addY - 1) : 0;
+  const dropY = drag ? gapY(R, drag.to) : 0;
 
   return (
     <div className="theads" style={{ width: head, top: 0 }} onWheel={(e) => onScroll(e.deltaY)} data-testid="track-headers">
@@ -85,7 +102,7 @@ export function TrackHeaders({ R, head, wrapTop, onScroll }: Props) {
               ⋮⋮
             </span>
             <span className="tlabel">
-              {!small ? <span className="tid">A{l.i + 1}{t.kind === "free" ? " ✦" : ""}</span> : null}
+              {!small ? <span className="tid">{label(t.id, l.i)}{t.kind === "free" ? " ✦" : ""}</span> : null}
               {renaming === t.id ? (
                 <input
                   className="tname"
@@ -107,7 +124,7 @@ export function TrackHeaders({ R, head, wrapTop, onScroll }: Props) {
                 />
               ) : (
                 <span className="tname" onDoubleClick={() => setRenaming(t.id)} data-testid={`tname-${l.i}`}>
-                  {small ? `A${l.i + 1} ` : ""}
+                  {small ? `${label(t.id, l.i)} ` : ""}
                   {t.name}
                 </span>
               )}
@@ -162,6 +179,7 @@ export function TrackHeaders({ R, head, wrapTop, onScroll }: Props) {
           </div>
         );
       })}
+      {R.sfx && R.sfx.y + R.sfx.h >= R.a1 && R.sfx.y <= R.areaBottom ? <SfxLaneHeader R={R} head={head} sel={sel === SFX_SLOT} view={view} onGrip={startDrag} onMove={moveDrag} onEnd={endDrag} onCancel={() => setDrag(null)} openMenu={(x, y) => setSfxMenu({ x, y })} /> : null}
       {R.addY < R.areaBottom - 4 ? (
         <button className="taddbtn" style={{ top: Math.max(R.a1, R.addY + 2) }} onClick={(e) => setAddMenu({ x: e.clientX, y: e.clientY })} data-testid="add-track" title="Add a track for music, sound effects or voiceover (Ctrl+Shift+T)">
           + Add track
@@ -170,7 +188,90 @@ export function TrackHeaders({ R, head, wrapTop, onScroll }: Props) {
       {drag ? <div className="tdrop" style={{ top: dropY, width: "100vw" }} data-testid="track-drop-line" /> : null}
       {menu ? <TrackMenu at={menu} close={() => setMenu(null)} rename={() => setRenaming(menu.t.id)} /> : null}
       {addMenu ? <AddMenu at={addMenu} close={() => setAddMenu(null)} /> : null}
+      {sfxMenu ? <SfxLaneMenu at={sfxMenu} close={() => setSfxMenu(null)} /> : null}
     </div>
+  );
+}
+
+/** The SFX lane's header: violet bar, grip, name, where Premiere will put it, and the fold button. */
+function SfxLaneHeader({ R, head, sel, view, onGrip, onMove, onEnd, onCancel, openMenu }: { R: Rows; head: number; sel: boolean; view: ReturnType<typeof premiereView> | null; onGrip: (e: React.PointerEvent, id: string) => void; onMove: (e: React.PointerEvent) => void; onEnd: () => void; onCancel: () => void; openMenu: (x: number, y: number) => void }) {
+  const L = R.sfx!;
+  const sp = useSfxPrefs();
+  const collapsed = !!sp.laneCollapsed;
+  const small = L.h < 20;
+  const moved = useLaneMoved((s) => s.n);
+  const motion = useApp((s) => s.prefs.motion);
+  const [gold, setGold] = useState(false);
+  // Gold the moment the lane moves, then it fades back over 1.2 s (Motion Off: no fade, so it is held gold that long and snaps back).
+  useEffect(() => {
+    if (!moved) return;
+    setGold(true);
+    const t = setTimeout(() => setGold(false), motion === "off" ? 1200 : 60);
+    return () => clearTimeout(t);
+  }, [moved, motion]);
+  const where = view?.sfx ? `→ ${rangeLabel(view.sfx)} in Premiere` : "not in the export";
+  return (
+    <div
+      className={`thead sfxhead ${sel ? "sel" : ""} ${small ? "small" : ""} ${collapsed ? "collapsed" : ""}`}
+      style={{ top: L.y, height: L.h, width: head, clipPath: `inset(${Math.max(0, R.a1 - L.y)}px 0 ${Math.max(0, L.y + L.h - R.areaBottom)}px 0)` }}
+      onPointerDown={() => useApp.setState({ selTrack: SFX_SLOT })}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        useApp.setState({ selTrack: SFX_SLOT });
+        openMenu(e.clientX, e.clientY);
+      }}
+      data-testid="sfx-lane-head"
+      title="SFX lane: your kept sounds. Drag the grip to put it between any two tracks; Premiere gets the same order. Right-click for more."
+    >
+      <span className="tbar" style={{ background: FREE_TRACK_COLOURS.sfx, boxShadow: sel ? `0 0 8px ${FREE_TRACK_COLOURS.sfx}` : undefined }} />
+      <span className="tgrip" onPointerDown={(e) => onGrip(e, SFX_SLOT)} onPointerMove={onMove} onPointerUp={onEnd} onPointerCancel={onCancel} aria-label="Drag to move the SFX lane" role="button" title="Drag to move the SFX lane" data-testid="sfx-lane-grip">
+        ⋮⋮
+      </span>
+      <span className="tlabel">
+        <span className="tname">SFX</span>
+        {!small ? (
+          <span className={`sfxwhere ${gold ? "gold" : ""}`} data-testid="sfx-lane-where">
+            {where}
+          </span>
+        ) : null}
+      </span>
+      <button className="tl-sfx-fold" onClick={() => setSfxPrefs({ laneCollapsed: !collapsed })} title={collapsed ? "Show the SFX lane full size" : "Collapse the SFX lane to a thin strip"} aria-label={collapsed ? "Expand SFX lane" : "Collapse SFX lane"} aria-expanded={!collapsed} data-testid="sfx-lane-fold">
+        <Ic i={collapsed ? ChevronRight : ChevronDown} />
+      </button>
+    </div>
+  );
+}
+
+function SfxLaneMenu({ at, close }: { at: { x: number; y: number }; close: () => void }) {
+  useDismiss(close);
+  const sp = useSfxPrefs();
+  const slot = useApp((s) => (s.h ? s.h.present.sfxLaneAt : undefined));
+  const nTracks = useApp((s) => s.h?.present.tracks?.length ?? 0);
+  const pos = Math.max(0, Math.min(nTracks, typeof slot === "number" ? Math.round(slot) : 0));
+  const item = (label: string, f: () => void, testId: string, enabled = true) => (
+    <button
+      className="menu-item"
+      disabled={!enabled}
+      onClick={() => {
+        close();
+        f();
+      }}
+      data-testid={testId}
+    >
+      <span>{label}</span>
+    </button>
+  );
+  return createPortal(
+    <div className="menu" style={{ position: "fixed", left: Math.min(window.innerWidth - 250, at.x), top: Math.min(window.innerHeight - 300, at.y) }} role="menu" data-testid="sfx-lane-menu">
+      {item("Move up", () => stepSfxLane("up"), "sfx-lane-menu-up", pos > 0)}
+      {item("Move down", () => stepSfxLane("down"), "sfx-lane-menu-down", pos < nTracks)}
+      {item("Move to top", () => stepSfxLane("top"), "sfx-lane-menu-top", pos > 0)}
+      {item("Move to bottom", () => stepSfxLane("bottom"), "sfx-lane-menu-bottom", pos < nTracks)}
+      <div className="menu-sep" />
+      {item(sp.laneCollapsed ? "Expand" : "Collapse", () => setSfxPrefs({ laneCollapsed: !sp.laneCollapsed }), "sfx-lane-menu-fold")}
+      {item("Hide SFX lane", () => setSfxPrefs({ lane: false }), "sfx-lane-menu-hide")}
+    </div>,
+    document.body,
   );
 }
 
@@ -228,8 +329,11 @@ function TrackMenu({ at, close, rename }: { at: { x: number; y: number; t: Timel
   useDismiss(close);
   const t = useApp((s) => s.h?.present.tracks?.find((x) => x.id === at.t.id)) ?? at.t;
   const tracks = useApp((s) => s.h?.present.tracks);
+  const p = useApp((s) => s.h?.present);
+  // Move up/down step over the SFX lane as one slot while it is on screen.
+  const L = p ? slotIds(p) : [];
+  const k = L.indexOf(t.id);
   const i = tracks?.indexOf(t) ?? 0;
-  const n = tracks?.length ?? 0;
   const item = (label: string, f: () => void, key?: string, danger = false, testId?: string) => (
     <button
       className={`menu-item ${danger ? "danger" : ""}`}
@@ -264,8 +368,8 @@ function TrackMenu({ at, close, rename }: { at: { x: number; y: number; t: Timel
           }, undefined, false, "track-menu-duplicate")
         : null}
       {item(t.include ? "Switch off (leave out of the sound and every export)" : "Switch on", () => quick(t.id, { include: !t.include }), undefined, false, "track-menu-include")}
-      {i > 0 ? item("Move up", () => edit((p) => moveTrack(p, t.id, i - 1), "Move track")) : null}
-      {i < n - 1 ? item("Move down", () => edit((p) => moveTrack(p, t.id, i + 2), "Move track")) : null}
+      {k > 0 ? item("Move up", () => void stepTrack(t.id, "up"), undefined, false, "track-menu-up") : null}
+      {k >= 0 && k < L.length - 1 ? item("Move down", () => void stepTrack(t.id, "down"), undefined, false, "track-menu-down") : null}
       <div className="menu-sep" />
       <div className="menu-tags" role="group" aria-label="Height">
         {heights.map(([h, name]) => (

@@ -215,6 +215,12 @@ export interface Project {
    * exports byte-identically until its table changes (DEVLOG 38). Cleared by any change to the table.
    */
   tracksLegacy?: boolean;
+  /**
+   * 2.8: where the SFX lane sits among the audio tracks = how many entries of the track table are above it.
+   * 0 (or absent) = directly under the picture; the table's length = after every track. The same place is where
+   * the SFX track(s) go in Premiere. Always read it through `sfxLaneAt()` (src/tracks/sfxSlot.ts), which clamps.
+   */
+  sfxLaneAt?: number;
   /** SFX Board: Hayden's sound decisions and its per-project rules (format 5). Absent: nothing decided yet. */
   sfx?: import("../sfxboard/types").SfxProject;
   /** Cinematic Open (2.1): Hayden's HUD corrections per recording, and later his intro versions. Absent: nothing yet. */

@@ -5,6 +5,7 @@
  */
 import { NEUTRAL } from "../theme/palette";
 import { uid, type AudioClip, type Project, type TimelineTrack } from "../edit/model";
+import { combinedIds, moveSlot, sfxLaneAt } from "./sfxSlot";
 import { FREE_TEMPLATES, newTrack, tracksOf, withTracks } from "./trackTable";
 
 /** Changes that only affect how the timeline looks or sounds here (not the export): they keep a legacy project legacy. */
@@ -21,6 +22,9 @@ export function setTrack(p: Project, id: string, patch: Partial<Omit<TimelineTra
   return keys.every((k) => VIEW_ONLY.includes(k)) ? { ...p, tracks: next } : withTracks(p, next);
 }
 
+/** After the table changed, keeps the SFX lane next to the same neighbours: `bump` tracks were added (+) or removed (-) above it. */
+const withLane = (p: Project, next: Project, bump: number): Project => (bump && p.sfxLaneAt !== undefined ? { ...next, sfxLaneAt: Math.max(0, sfxLaneAt(p) + bump) } : next);
+
 /** A name not used by another track: "Music", "Music 2"… */
 export function uniqueName(tracks: TimelineTrack[], name: string): string {
   const taken = new Set(tracks.map((t) => t.name.toLowerCase()));
@@ -34,7 +38,7 @@ export function addTrack(p: Project, template: string = "Extra", at?: number, co
   const tpl = FREE_TEMPLATES.find((t) => t.name === template) ?? { name: template, colour: colour ?? NEUTRAL };
   const t = newTrack("free", uniqueName(tr, tpl.name), colour ?? tpl.colour);
   const i = at === undefined ? tr.length : Math.max(0, Math.min(tr.length, at));
-  return { p: withTracks(p, [...tr.slice(0, i), t, ...tr.slice(i)]), id: t.id };
+  return { p: withLane(p, withTracks(p, [...tr.slice(0, i), t, ...tr.slice(i)]), i <= sfxLaneAt(p) ? 1 : 0), id: t.id };
 }
 
 /** Duplicates a free track with copies of its clips, right below it. */
@@ -45,7 +49,8 @@ export function duplicateTrack(p: Project, id: string): { p: Project; id: string
   if (!t || t.kind !== "free") return { p, id: null };
   const copy: TimelineTrack = { ...t, id: uid("t"), name: uniqueName(tr, `${t.name} copy`), solo: false };
   const clips: AudioClip[] = (p.audioClips ?? []).filter((c) => c.trackId === id).map((c) => ({ ...c, id: uid("ac"), trackId: copy.id }));
-  return { p: { ...withTracks(p, [...tr.slice(0, i + 1), copy, ...tr.slice(i + 1)]), audioClips: [...(p.audioClips ?? []), ...clips] }, id: copy.id };
+  const next = { ...withTracks(p, [...tr.slice(0, i + 1), copy, ...tr.slice(i + 1)]), audioClips: [...(p.audioClips ?? []), ...clips] };
+  return { p: withLane(p, next, i + 1 <= sfxLaneAt(p) ? 1 : 0), id: copy.id };
 }
 
 /** Deletes a free track and its clips (undo brings both back). A recording's track can only be switched off. */
@@ -53,19 +58,24 @@ export function deleteTrack(p: Project, id: string): Project {
   const tr = tracksOf(p);
   const t = tr.find((x) => x.id === id);
   if (!t || t.kind !== "free") return p;
-  return { ...withTracks(p, tr.filter((x) => x.id !== id)), audioClips: (p.audioClips ?? []).filter((c) => c.trackId !== id) };
+  const next = { ...withTracks(p, tr.filter((x) => x.id !== id)), audioClips: (p.audioClips ?? []).filter((c) => c.trackId !== id) };
+  return withLane(p, next, tr.indexOf(t) < sfxLaneAt(p) ? -1 : 0);
 }
 
-/** Moves a track to position `to` (0…n, before the track now at `to`). */
+/**
+ * Moves a track to position `to` among the TRACKS (0…n, before the track now at `to`). The SFX lane stays next to the
+ * same neighbours. To move through the SFX lane as one more slot (what the timeline does when the lane is shown),
+ * use `moveSlot` / `moveSfxLane` from sfxSlot.ts.
+ */
 export function moveTrack(p: Project, id: string, to: number): Project {
   const tr = tracksOf(p);
-  const i = tr.findIndex((t) => t.id === id);
-  if (i < 0) return p;
+  if (!tr.some((t) => t.id === id)) return p;
   const dest = Math.max(0, Math.min(tr.length, to));
-  if (dest === i || dest === i + 1) return p;
-  const rest = tr.filter((t) => t.id !== id);
-  const at = dest > i ? dest - 1 : dest;
-  return withTracks(p, [...rest.slice(0, at), tr[i]!, ...rest.slice(at)]);
+  const from = tr.findIndex((t) => t.id === id);
+  if (dest === from || dest === from + 1) return p;
+  const L = combinedIds(p);
+  // Translate "before track `dest`" into a gap in the combined list.
+  return moveSlot(p, id, dest >= tr.length ? L.length : L.indexOf(tr[dest]!.id));
 }
 
 /** Switches a track on or off for the timeline sound and every export (a recording's tracks included). */

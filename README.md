@@ -238,6 +238,12 @@ on the timeline, and every decision is one undo step.
 EDL gets a comment per sound, the markers CSV a row, and **Sound cue sheet (CSV)** lists every sound with its time,
 level and file. With no approved sounds, every export is exactly what it was before SFX Board.
 
+**Move the SFX lane anywhere (2.8).** The SFX lane is one more row among your audio tracks. Drag the ⋮⋮ grip on its header,
+right-click it (Move up, Move down, Move to top, Move to bottom, Collapse, Hide), or select it and press **Alt+Up** /
+**Alt+Down**. Its header says where Premiere will put it ("→ A2 in Premiere"), and the Export screen lists the Premiere
+tracks in the same order, so what you see is what Premiere gets. It starts directly under the picture; Settings → SFX Board
+→ **Where the SFX lane starts in a new project** can start it after your tracks instead.
+
 **Where its files live:**
 - The library index: `%LOCALAPPDATA%\LGH Eclipse Slash\sound-library.json`. **Rescan all** in Settings → SFX Board
   rebuilds it. Deleting the file just makes it scan again.

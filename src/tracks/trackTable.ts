@@ -165,7 +165,11 @@ export function placeStreams(tracks: TimelineTrack[], media: Media[], only?: Set
 /** Applies a new table to the project; any real change ends legacy (byte-identical) export. */
 export function withTracks(p: Project, tracks: TimelineTrack[]): Project {
   if (tracks === p.tracks) return p;
-  return { ...p, tracks, tracksLegacy: false };
+  // The SFX lane keeps its relative spot when the table is replaced: top stays top, bottom stays bottom, else it is clamped.
+  const old = tracksOf(p).length;
+  const at = typeof p.sfxLaneAt === "number" && Number.isFinite(p.sfxLaneAt) ? p.sfxLaneAt : undefined;
+  const lane = at === undefined ? {} : { sfxLaneAt: old > 0 && at >= old ? tracks.length : Math.max(0, Math.min(tracks.length, Math.round(at))) };
+  return { ...p, tracks, tracksLegacy: false, ...lane };
 }
 
 /** Puts the project's recordings' streams on tracks (after recordings were added, removed or (un)ticked). */

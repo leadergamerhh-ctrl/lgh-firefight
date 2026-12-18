@@ -15,8 +15,10 @@ export interface Geo {
   fps: Fps;
   /** Vertical scroll of the audio tracks (V1 stays pinned at the top). */
   scrollY: number;
-  /** 2.6 SFX lane height under V1 (pinned like V1); 0 or absent = no lane, and every other row sits where it always did. */
+  /** SFX lane height; 0 or absent = no lane, and every other row sits where it always did. */
   sfx?: number;
+  /** 2.8 Where the SFX lane sits in the audio stack: how many tracks are above it (clamped). Absent = directly under V1. */
+  sfxAt?: number;
 }
 
 export function geo(width: number, height: number, scale: number, zoom: number, scrollX: number, fps: Fps, scrollY = 0): Geo {
@@ -38,8 +40,10 @@ export interface Lane {
 
 export interface Rows {
   v1: number;
-  /** The SFX lane under V1 (null when it isn't shown). */
+  /** The SFX lane, scrolling with the audio tracks (null when it isn't shown). */
   sfx: { y: number; h: number } | null;
+  /** How many audio tracks sit above the SFX lane (its slot among the tracks); 0 when it isn't shown. */
+  sfxSlot: number;
   /** Top of the audio area. */
   a1: number;
   /** Bottom of the audio area (above the overview strip). */
@@ -63,20 +67,27 @@ export const laneH = (t: TimelineTrack, scale: number) => Math.round((t.collapse
 
 export function rows(g: Geo, tracks: readonly TimelineTrack[] = []): Rows {
   const v1 = g.ruler + 6;
-  const sfx = g.sfx ? { y: v1 + g.v1 + 4, h: g.sfx } : null;
-  const a1 = sfx ? sfx.y + sfx.h + 6 : v1 + g.v1 + 6;
+  const a1 = v1 + g.v1 + 6;
   const areaBottom = Math.max(a1 + 10, g.height - g.overview - 4);
   const lanes: Lane[] = [];
+  const slot = g.sfx ? Math.max(0, Math.min(tracks.length, Math.round(g.sfxAt ?? 0))) : 0;
+  let sfx: Rows["sfx"] = null;
   let acc = 0;
+  const placeSfx = () => {
+    sfx = { y: a1 + acc - g.scrollY, h: g.sfx! };
+    acc += g.sfx! + GAP;
+  };
   tracks.forEach((t, i) => {
+    if (g.sfx && i === slot) placeSfx();
     const h = laneH(t, g.scale);
     lanes.push({ t, i, y: a1 + acc - g.scrollY, h });
     acc += h + GAP;
   });
+  if (g.sfx && slot >= tracks.length) placeSfx();
   const addRow = Math.round(24 * g.scale);
   const contentH = acc + addRow;
   const maxScrollY = Math.max(0, contentH - (areaBottom - a1));
-  return { v1, sfx, a1, areaBottom, lanes, contentH, maxScrollY, bottom: Math.min(areaBottom, a1 + acc - g.scrollY), addY: a1 + acc - g.scrollY };
+  return { v1, sfx, sfxSlot: slot, a1, areaBottom, lanes, contentH, maxScrollY, bottom: Math.min(areaBottom, a1 + acc - g.scrollY), addY: a1 + acc - g.scrollY };
 }
 
 /** The audio lane under y (only inside the visible audio area). */
@@ -85,10 +96,37 @@ export function laneAt(R: Rows, y: number): Lane | null {
   return R.lanes.find((l) => y >= l.y && y < l.y + l.h) ?? null;
 }
 
-/** The gap between tracks nearest y, as an index 0…n (for the drag-to-reorder insertion line). */
+/**
+ * The gap nearest y, as an index into the combined list (the audio tracks with the SFX lane as one slot),
+ * for the drag-to-reorder insertion line. With no SFX lane shown this is simply 0…n over the tracks.
+ */
 export function insertIndexAt(R: Rows, y: number): number {
-  for (const l of R.lanes) if (y < l.y + l.h / 2) return l.i;
-  return R.lanes.length;
+  const below = R.sfx ? R.sfxSlot : -1;
+  for (const l of R.lanes) {
+    if (R.sfx && l.i === R.sfxSlot && y < R.sfx.y + R.sfx.h / 2) return l.i;
+    if (y < l.y + l.h / 2) return l.i + (R.sfx && l.i >= below ? 1 : 0);
+  }
+  if (R.sfx && R.sfxSlot >= R.lanes.length && y < R.sfx.y + R.sfx.h / 2) return R.lanes.length;
+  return R.lanes.length + (R.sfx ? 1 : 0);
+}
+
+/** Top y of the gap whose combined index is `to` (where the insertion line is drawn). */
+export function gapY(R: Rows, to: number): number {
+  const n = R.lanes.length;
+  const sl = R.sfx ? R.sfxSlot : -1;
+  // Walk the combined list.
+  let k = 0;
+  for (let i = 0; i <= n; i++) {
+    if (R.sfx && i === sl) {
+      if (k === to) return R.sfx.y - 1;
+      k++;
+    }
+    if (i < n) {
+      if (k === to) return R.lanes[i]!.y - 1;
+      k++;
+    }
+  }
+  return R.addY - 1;
 }
 
 export const xOf = (g: Geo, frame: number) => g.head + (f2ms(frame, g.fps) / 1000) * g.zoom - g.scrollX;

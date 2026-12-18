@@ -811,3 +811,17 @@ Errors now say what happened, then why, then what to do. The raw technical text 
 | Music folder error | raw error | plain cause + what to do |
 
 Our own plain messages (for example "Cancelled. Nothing was exported…") are kept word for word.
+
+## 2.8 Move the SFX lane
+
+| Where | Kind | Text |
+|---|---|---|
+| SFX lane header | caption | "→ A2 in Premiere" / "→ A2–A3 in Premiere" / "not in the export" |
+| SFX lane header | tooltip | "SFX lane: your kept sounds. Drag the grip to put it between any two tracks; Premiere gets the same order. Right-click for more." |
+| SFX lane menu | items | Move up · Move down · Move to top · Move to bottom · Collapse / Expand · Hide SFX lane |
+| First move | toast | "You can now drag the SFX lane anywhere. Premiere gets the same order." |
+| Export dialog | line | "Premiere tracks: V1 · A1 SFX 1 · A2 Mix …" |
+| Export dialog | note + link | "The SFX track goes at A2 in Premiere, the same place as the SFX lane on the timeline." · "Move the SFX lane" |
+| Settings → SFX Board | setting | "Where the SFX lane starts in a new project": Under the picture · After my tracks |
+| Keys | names | "Move the selected track or SFX lane up" / "…down" (Alt+Up / Alt+Down) |
+| Alt+Up/Down with nothing selected | toast | "Click a track or the SFX lane first. Alt+Up / Alt+Down moves it one place." |
