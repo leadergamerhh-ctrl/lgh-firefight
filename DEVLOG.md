@@ -691,6 +691,12 @@ Each entry gives what changed and why.
       checked on the median of 5 drops because single drops vary with unrelated panel redraws. The real-app smoke
       now drags the kept card onto the timeline, drops a pin, keeps a pick, nudges it and checks both sounds in the
       Premiere XML. Not done: "drag a block onto the panel to remove it" (Delete and right-click → Remove do it).
+    - **Shipping fix (2.6, found by the Windows CI build):** on a PC whose graphics chip refuses to decode, the proxy
+      job switches the whole session to the processor; a filmstrip/motion pass (or shot finder) failing on the graphics
+      chip at that same moment re-read that switch, saw "hardware off" and skipped its own retry, so the recording had
+      no filmstrip. The retry now depends only on the flags the pass started with (`ffmpeg::with_hw_fallback`).
+      Tests: a unit test that switches hardware off mid-pass, and `tests/hw_fallback.rs`, which forces D3D11VA on Linux
+      (it fails there the same way) and checks analysis, filmstrip, proxy and shots all finish.
       Version 2.6.0 (covers Drag Anywhere and Separate tracks).
 
 46. **2.6 Premiere Separate Tracks** (`docs/PREMIERE_SEPARATE_TRACKS_PROGRESS.md`): every audio track, and the sound

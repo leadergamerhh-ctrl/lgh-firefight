@@ -121,7 +121,7 @@ impl Tools {
     /// Decoder hardware acceleration flags: D3D11VA on Windows (AMD Radeon), none elsewhere. Once the graphics chip
     /// has refused to decode (no device, a driver problem), the rest of the session decodes on the processor.
     pub fn hwaccel(&self) -> &'static [&'static str] {
-        if cfg!(windows) && !HW_OFF.load(Ordering::Relaxed) {
+        if (cfg!(windows) || FORCE_HW.load(Ordering::Relaxed)) && !HW_OFF.load(Ordering::Relaxed) {
             &["-hwaccel", "d3d11va"]
         } else {
             &[]
@@ -151,6 +151,23 @@ pub enum RunError {
 
 /// Set when hardware decoding failed once: later runs leave `-hwaccel` out.
 static HW_OFF: AtomicBool = AtomicBool::new(false);
+/// Tests only: ask for D3D11VA on any system, where it fails like a PC whose graphics chip refuses to decode.
+static FORCE_HW: AtomicBool = AtomicBool::new(false);
+
+/// Tests only (see `FORCE_HW`): exercises the "graphics chip refused" path on Linux and macOS.
+pub fn force_hwaccel_for_tests() {
+    FORCE_HW.store(true, Ordering::Relaxed);
+}
+
+/// Runs `pass` with these decoder flags and, if it fails (not cancelled) while hardware decoding was asked for, once
+/// more on the processor. The retry depends only on the flags this call started with: another job can switch
+/// hardware decoding off for the session while this one is running, and that must not cancel this job's retry.
+pub fn with_hw_fallback<T>(hw: &[&str], mut pass: impl FnMut(&[&str]) -> Result<T, RunError>) -> Result<T, RunError> {
+    match pass(hw) {
+        Err(RunError::Failed(_)) if !hw.is_empty() => pass(&[]),
+        r => r,
+    }
+}
 
 /// True when FFmpeg's error is about the hardware decoder itself (no device, setup failed), not the media.
 pub fn hw_decode_failed(err: &str) -> bool {
@@ -235,7 +252,32 @@ fn run_once(tools: &Tools, args: &[String], cancel: &Cancel, on_ms: &mut dyn FnM
 
 #[cfg(test)]
 mod tests {
-    use super::{hw_decode_failed, without_hwaccel};
+    use super::{hw_decode_failed, with_hw_fallback, without_hwaccel, RunError, HW_OFF};
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn the_processor_retry_survives_another_job_switching_hardware_off() {
+        // The 2.6 Windows CI failure: the proxy job found the graphics chip refusing and switched hardware decoding off
+        // for the session while the filmstrip pass was failing on it; the filmstrip then skipped its own retry.
+        let mut calls: Vec<usize> = Vec::new();
+        let r = with_hw_fallback(&["-hwaccel", "d3d11va"], |hw| {
+            calls.push(hw.len());
+            if hw.is_empty() {
+                Ok(7)
+            } else {
+                HW_OFF.store(true, Ordering::Relaxed); // the other job, meanwhile
+                Err(RunError::Failed("Device creation failed: -1313558101.".into()))
+            }
+        });
+        HW_OFF.store(false, Ordering::Relaxed);
+        assert_eq!(r.unwrap(), 7);
+        assert_eq!(calls, [2, 0], "hardware first, then the processor");
+        // Cancelled is never retried; without hardware flags there is nothing to fall back from.
+        let mut n = 0;
+        assert!(matches!(with_hw_fallback(&["-hwaccel", "d3d11va"], |_| -> Result<(), RunError> { n += 1; Err(RunError::Cancelled) }), Err(RunError::Cancelled)));
+        assert!(with_hw_fallback(&[], |_| -> Result<(), RunError> { n += 1; Err(RunError::Failed("bad file".into())) }).is_err());
+        assert_eq!(n, 2);
+    }
 
     #[test]
     fn a_missing_graphics_chip_means_decode_on_the_processor() {

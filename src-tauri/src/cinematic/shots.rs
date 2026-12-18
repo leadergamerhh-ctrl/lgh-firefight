@@ -4,7 +4,7 @@
 //! flat whatever the recording's length.
 use super::features::{cam_step, grey, look, CamStep, Look, H, W};
 use super::hud::{self, Hud, HudStep};
-use crate::ffmpeg::{command, Cancel, RunError, Tools};
+use crate::ffmpeg::{command, with_hw_fallback, Cancel, RunError, Tools};
 use serde::Serialize;
 use std::io::Read;
 use std::path::Path;
@@ -220,12 +220,7 @@ fn window(s: &[Sample], end_ms: f64) -> ShotWindow {
 /// Decodes the recording at 2 fps, 320×180 RGB, and measures it. Hardware decode first, software if refused.
 /// `between` runs every few frames: it waits while the job is held (Hayden is playing video) and stops on cancel.
 pub fn run(tools: &Tools, src: &Path, dur_ms: f64, cancel: &Cancel, progress: &dyn Fn(f64), between: &dyn Fn() -> Result<(), RunError>) -> Result<ShotIndex, RunError> {
-    match pass(tools, tools.hwaccel(), src, dur_ms, cancel, progress, between) {
-        Ok(r) => Ok(r),
-        Err(RunError::Cancelled) => Err(RunError::Cancelled),
-        Err(_) if !tools.hwaccel().is_empty() => pass(tools, &[], src, dur_ms, cancel, progress, between),
-        Err(e) => Err(e),
-    }
+    with_hw_fallback(tools.hwaccel(), |hw| pass(tools, hw, src, dur_ms, cancel, progress, between))
 }
 
 fn pass(tools: &Tools, pre: &[&str], src: &Path, dur_ms: f64, cancel: &Cancel, progress: &dyn Fn(f64), between: &dyn Fn() -> Result<(), RunError>) -> Result<ShotIndex, RunError> {

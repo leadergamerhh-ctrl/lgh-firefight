@@ -5,7 +5,7 @@
 //! density — menus and scoreboards are full of sharp edges) and JPEG sprite sheets of 10×10 thumbnails to the cache
 //! (filmstrip). Keyframe timestamps come from FFmpeg's showinfo filter. When keyframes are sparse (> 2.5 s apart),
 //! a second pass samples the picture at 2 fps for motion, measuring change over the same 2 s span.
-use crate::ffmpeg::{command, Cancel, RunError, Tools};
+use crate::ffmpeg::{command, with_hw_fallback, Cancel, RunError, Tools};
 use serde::Serialize;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -112,16 +112,12 @@ pub fn run(tools: &Tools, src: &Path, out_dir: &Path, dur_ms: f64, cancel: &Canc
     let pattern = out_dir.join("thumbs_%03d.jpg");
     let graph = format!("[0:v:0]scale={MW}:{MH}:flags=fast_bilinear,split=2[a][b];[a]format=gray,showinfo[mo];[b]format=yuvj420p,tile={SHEET}x{SHEET}[th]");
     let extra = vec!["-map".into(), "[th]".into(), "-fps_mode".into(), "passthrough".into(), "-q:v".into(), "5".into(), "-start_number".into(), "0".into(), pattern.to_string_lossy().to_string()];
-    let mut pre: Vec<&str> = tools.hwaccel().to_vec();
-    pre.extend(["-skip_frame", "nokey"]);
-    let keyframes = |pre: &[&str], progress: &mut dyn FnMut(f64)| grey_frames(tools, pre, src, &graph, &extra, cancel, dur_ms, progress);
-    let (frames, times) = match keyframes(&pre, progress) {
-        Ok(r) => r,
-        Err(RunError::Cancelled) => return Err(RunError::Cancelled),
-        // Hardware decode refused: once more in software.
-        Err(_) if !tools.hwaccel().is_empty() => keyframes(&["-skip_frame", "nokey"], progress)?,
-        Err(e) => return Err(e),
-    };
+    // Hardware decode first; once more in software if it's refused (keyframes only, either way).
+    let (frames, times) = with_hw_fallback(tools.hwaccel(), |hw| {
+        let mut pre: Vec<&str> = hw.to_vec();
+        pre.extend(["-skip_frame", "nokey"]);
+        grey_frames(tools, &pre, src, &graph, &extra, cancel, dur_ms, progress)
+    })?;
     let n = frames.len().min(times.len());
     let sheets = n.div_ceil(SHEET * SHEET);
     let mut gaps: Vec<f64> = times[..n].windows(2).map(|w| w[1] - w[0]).collect();
@@ -135,11 +131,7 @@ pub fn run(tools: &Tools, src: &Path, out_dir: &Path, dur_ms: f64, cancel: &Canc
     if !(spacing <= 2500.0) && dur_ms > 6000.0 {
         // Sparse keyframes: sample at 2 fps (full decode) and measure change over 2 s (4 samples).
         let g2 = format!("[0:v:0]fps=2,scale={MW}:{MH}:flags=fast_bilinear,format=gray,showinfo[mo]");
-        let pre2: Vec<&str> = tools.hwaccel().to_vec();
-        let r = grey_frames(tools, &pre2, src, &g2, &[], cancel, dur_ms, progress).or_else(|e| match e {
-            RunError::Cancelled => Err(e),
-            _ => grey_frames(tools, &[], src, &g2, &[], cancel, dur_ms, progress),
-        })?;
+        let r = with_hw_fallback(tools.hwaccel(), |hw| grey_frames(tools, hw, src, &g2, &[], cancel, dur_ms, progress))?;
         let (f2, _) = r;
         samples = (0..f2.len())
             .map(|i| MotionSample { t_ms: i as f64 * 500.0, diff: if i < 4 { f32::NAN } else { frame_diff(&f2[i - 4], &f2[i]) }, edges: edge_density(&f2[i]) })
