@@ -84,7 +84,7 @@
   border-radius: 50%;
   border: 2px solid color-mix(in srgb, var(--white) 15%, transparent);
   border-top-color: var(--orange);
-  animation: spin 0.9s linear infinite;
+  animation: spin var(--dur-loop-fast) var(--ease-linear) infinite;
 }
 .spinner.tiny {
   width: 11px;
@@ -99,7 +99,7 @@
 }
 .logo-spin .ring {
   transform-origin: 256px 256px;
-  animation: spin 2.4s linear infinite;
+  animation: spin var(--dur-loop-slow) var(--ease-linear) infinite;
 }
 .btn.big {
   height: calc(40px * var(--scale));
@@ -798,7 +798,7 @@
   inset: 0 auto 0 0;
   border-radius: 3px;
   background: var(--ok);
-  transition: width 300ms var(--ease);
+  transition: width var(--dur-base) var(--ease);
 }
 .runtime.over .runtime-bar > span {
   background: var(--danger);
@@ -977,7 +977,7 @@
   display: block;
   height: 100%;
   background: var(--gold);
-  transition: width 300ms linear;
+  transition: width var(--dur-base) var(--ease-linear);
 }
 
 /* ---------- dialogs ---------- */
@@ -1107,7 +1107,7 @@
   display: block;
   height: 100%;
   background: var(--gold);
-  transition: width 220ms var(--ease);
+  transition: width var(--dur-base) var(--ease);
 }
 .tot {
   font: 600 calc(12px * var(--scale)) var(--mono);
@@ -1157,11 +1157,11 @@
   box-shadow: var(--shadow-float);
   touch-action: none;
   cursor: grab;
-  transition: transform 180ms var(--ease), opacity 180ms var(--ease);
+  transition: transform var(--dur-fast) var(--ease), opacity 180ms var(--ease);
 }
 .card.current {
   z-index: 3;
-  animation: cardIn 180ms var(--ease);
+  animation: cardIn var(--dur-fast) var(--ease);
 }
 .card.current:active {
   cursor: grabbing;
@@ -1178,7 +1178,7 @@
   pointer-events: none;
 }
 .card.bounce {
-  animation: bounce 380ms var(--ease);
+  animation: bounce var(--dur-slow) var(--ease);
 }
 @keyframes cardIn {
   from {
@@ -1205,7 +1205,7 @@
 .swipe.reduce .card.current,
 .swipe.reduce .card.bounce {
   animation: none;
-  transition: opacity 120ms linear;
+  transition: opacity var(--dur-fast) var(--ease-linear);
 }
 .swipe.reduce .card.next {
   transform: none;
@@ -1376,7 +1376,7 @@
   color: var(--on-gold);
   font-weight: 700;
   white-space: nowrap;
-  animation: pop 180ms var(--ease);
+  animation: pop var(--dur-fast) var(--ease);
 }
 .swipe-hints {
   display: flex;
@@ -1393,7 +1393,7 @@
   align-items: center;
   gap: 12px;
   text-align: center;
-  animation: pop 220ms var(--ease);
+  animation: pop var(--dur-base) var(--ease);
 }
 .swipe-end h2 {
   margin: 0;

@@ -351,7 +351,7 @@
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color var(--dur-fast) var(--ease-out), background 120ms var(--ease-out);
 }
 .sep-mode:hover {
   border-color: var(--gold-hover);

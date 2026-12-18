@@ -70,9 +70,13 @@ export interface MediaRt {
   thumbs?: { times: number[]; sheets: number; cols: number; rows: number; w: number; h: number };
 }
 
+export type MotionMode = "full" | "reduced" | "off";
+
 export interface Prefs {
   uiScale: number;
+  /** True for Reduced and Off: the canvas and the sound effects read this one. */
   reduceMotion: boolean;
+  motion: MotionMode;
   sfx: boolean;
   sfxVolume: number;
   snapping: boolean;
@@ -123,7 +127,7 @@ interface State {
 export const hooks: { analysed: (key: string) => void; jobDone: (j: Job) => void; attached: (key: string) => void } = { analysed: () => {}, jobDone: () => {}, attached: () => {} };
 
 let toastId = 0;
-const DEFAULT_PREFS: Prefs = { uiScale: 1, reduceMotion: false, sfx: true, sfxVolume: 0.6, snapping: true, swipeHints: true };
+const DEFAULT_PREFS: Prefs = { uiScale: 1, reduceMotion: false, motion: "full", sfx: true, sfxVolume: 0.6, snapping: true, swipeHints: true };
 
 export const useApp = create<State>(() => ({
   screen: "intro",
@@ -171,10 +175,31 @@ export const mediaOf = (key: string): Media | undefined => get().h?.present.medi
 export function toast(text: string, kind: Toast["kind"] = "info", actions?: Toast["actions"], ttl = 5000): number {
   const id = ++toastId;
   set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, kind, actions, ttl }] }));
-  if (ttl > 0) window.setTimeout(() => dismissToast(id), ttl);
+  if (ttl > 0) startToastTimer(id, ttl);
   return id;
 }
-export const dismissToast = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+
+// A toast under the pointer waits (its gold hairline pauses too) and then gets the time it had left.
+const toastTimers = new Map<number, { timer: number; left: number; since: number }>();
+function startToastTimer(id: number, left: number) {
+  toastTimers.set(id, { timer: window.setTimeout(() => dismissToast(id), left), left, since: Date.now() });
+}
+export function pauseToast(id: number) {
+  const t = toastTimers.get(id);
+  if (!t) return;
+  window.clearTimeout(t.timer);
+  t.left = Math.max(800, t.left - (Date.now() - t.since));
+}
+export function resumeToast(id: number) {
+  const t = toastTimers.get(id);
+  if (t) startToastTimer(id, t.left);
+}
+export const dismissToast = (id: number) => {
+  const t = toastTimers.get(id);
+  if (t) window.clearTimeout(t.timer);
+  toastTimers.delete(id);
+  set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) }));
+};
 export const openDialog = (d: Dialog) => set({ dialog: d });
 export const closeDialog = () => set({ dialog: null });
 
@@ -256,7 +281,8 @@ export function nearestSafe(key: string, srcMs: number): number {
 export async function boot() {
   const [info, settings] = await Promise.all([backend.appInfo(), backend.settingsGet().catch(() => ({}) as AppSettings)]);
   const sysReduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  const prefs: Prefs = { ...DEFAULT_PREFS, uiScale: settings.uiScale ?? 1, reduceMotion: settings.reduceMotion ?? sysReduce, sfx: settings.sfx ?? true, sfxVolume: settings.sfxVolume ?? 0.6, swipeHints: settings.swipeHints ?? true };
+  const motion: MotionMode = settings.motion ?? ((settings.reduceMotion ?? sysReduce) ? "reduced" : "full");
+  const prefs: Prefs = { ...DEFAULT_PREFS, uiScale: settings.uiScale ?? 1, motion, reduceMotion: motion !== "full", sfx: settings.sfx ?? true, sfxVolume: settings.sfxVolume ?? 0.6, swipeHints: settings.swipeHints ?? true };
   set({ info, settings, prefs, keymap: mergeKeymap(settings.keymap) });
   backend.onJobs(onJobs);
   void backend.jobs().then(onJobs);
@@ -273,9 +299,14 @@ export async function saveSettings(patch: Partial<AppSettings>) {
 }
 
 export function setPrefs(patch: Partial<Prefs>) {
-  const prefs = { ...get().prefs, ...patch };
+  const was = get().prefs;
+  const next = { ...was, ...patch };
+  // Motion and the older Reduce motion switch stay in step: either one can be set.
+  if (patch.motion !== undefined) next.reduceMotion = patch.motion !== "full";
+  else if (patch.reduceMotion !== undefined) next.motion = patch.reduceMotion ? (was.motion === "full" ? "reduced" : was.motion) : "full";
+  const prefs = next;
   set({ prefs });
-  void saveSettings({ uiScale: prefs.uiScale, reduceMotion: prefs.reduceMotion, sfx: prefs.sfx, sfxVolume: prefs.sfxVolume, swipeHints: prefs.swipeHints });
+  void saveSettings({ uiScale: prefs.uiScale, reduceMotion: prefs.reduceMotion, motion: prefs.motion, sfx: prefs.sfx, sfxVolume: prefs.sfxVolume, swipeHints: prefs.swipeHints });
 }
 
 export function setKeymap(km: Keymap) {

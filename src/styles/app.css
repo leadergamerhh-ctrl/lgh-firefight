@@ -193,7 +193,7 @@ label {
   position: absolute;
   inset: 0 auto 0 0;
   background: color-mix(in srgb, var(--gold) 22%, transparent);
-  transition: width 300ms linear;
+  transition: width var(--dur-base) var(--ease-linear);
 }
 .chip > span {
   position: relative;
@@ -532,7 +532,7 @@ details summary {
   color: var(--dim);
 }
 .gold-pulse {
-  animation: goldpulse 600ms var(--ease);
+  animation: goldpulse var(--dur-hero) var(--ease);
 }
 @keyframes goldpulse {
   0% {
@@ -575,7 +575,7 @@ details summary {
   height: 3px;
   background: var(--gold);
   background-size: 200% 100%;
-  animation: update-sheen 3.2s linear infinite;
+  animation: update-sheen var(--dur-loop-slow) var(--ease-linear) infinite;
 }
 [data-motion="reduce"] .update-card::before {
   animation: none;
@@ -640,10 +640,10 @@ details summary {
   border-radius: inherit;
   background: var(--gold);
   box-shadow: 0 0 12px color-mix(in srgb, var(--gold) 60%, transparent);
-  transition: width var(--t-med) linear;
+  transition: width var(--t-med) var(--ease-linear);
 }
 .update-progress .bar i.unknown {
-  animation: update-scan 1.2s ease-in-out infinite alternate;
+  animation: update-scan var(--dur-loop) var(--ease-in-out) infinite alternate;
 }
 @keyframes update-rise {
   from {

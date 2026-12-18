@@ -1,4 +1,4 @@
-import { dismissToast, useApp } from "../state/store";
+import { dismissToast, pauseToast, resumeToast, useApp } from "../state/store";
 
 export function Toasts() {
   const toasts = useApp((s) => s.toasts);
@@ -7,7 +7,14 @@ export function Toasts() {
   return (
     <div className={behind ? "toasts behind" : "toasts"} role="status" aria-live="polite" data-testid="toasts">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.kind}`} data-testid="toast">
+        <div
+          key={t.id}
+          className={`toast ${t.kind}`}
+          data-testid="toast"
+          style={t.ttl ? ({ "--ttl": `${t.ttl}ms` } as React.CSSProperties) : undefined}
+          onPointerEnter={() => pauseToast(t.id)}
+          onPointerLeave={() => resumeToast(t.id)}
+        >
           <span className="msg">{t.text}</span>
           {t.actions?.map((a) => (
             <button

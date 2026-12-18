@@ -228,13 +228,20 @@ export function LookSection() {
           <input type="checkbox" checked={look.clipText} onChange={(e) => set({ clipText: e.target.checked })} data-testid="mk-clip-text" />
           <span>Label text in timeline clips</span>
         </label>
-        <label className="setting check">
-          <input type="checkbox" checked={prefs.reduceMotion} onChange={(e) => setPrefs({ reduceMotion: e.target.checked })} />
-          <span>Reduce motion (no slides or shakes; quick fades instead)</span>
+        <label className="setting">
+          <span>Motion</span>
+          <select value={prefs.motion} onChange={(e) => setPrefs({ motion: e.target.value as "full" | "reduced" | "off" })} data-testid="mk-motion" aria-describedby="mk-motion-hint">
+            <option value="full">Full</option>
+            <option value="reduced">Reduced</option>
+            <option value="off">Off</option>
+          </select>
         </label>
+        <p className="hint" id="mk-motion-hint">
+          Full animates panels, menus and swipe cards. Reduced keeps quick fades and drops slides and bursts. Off shows every change at once.
+        </p>
         <label className="setting check">
           <input type="checkbox" checked={introOn} onChange={(e) => void saveSettings({ introSeen: !e.target.checked })} />
-          <span>Play the intro on start</span>
+          <span>Play the opening animation when Eclipse Slash starts</span>
         </label>
         <label className="setting check">
           <input type="checkbox" checked={prefs.sfx} onChange={(e) => setPrefs({ sfx: e.target.checked })} />

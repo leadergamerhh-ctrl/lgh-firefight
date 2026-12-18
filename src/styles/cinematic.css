@@ -375,7 +375,7 @@
   opacity: 1;
 }
 .cine-screen video.dissolve {
-  animation: cine-dissolve 600ms var(--ease) both;
+  animation: cine-dissolve var(--dur-hero) var(--ease) both;
 }
 @keyframes cine-dissolve {
   from {
@@ -424,7 +424,7 @@
   height: auto;
   border: 0.5cqw solid var(--white);
   box-shadow: 0 0.6cqw 1.6cqw var(--cine-shade);
-  animation: cine-pop 220ms var(--ease-out) both;
+  animation: cine-pop var(--dur-base) var(--ease-out) both;
 }
 .cine-comic-panel.p0 { left: 4%; top: 8%; rotate: -4deg; }
 .cine-comic-panel.p1 { left: 36%; top: 6%; rotate: 3deg; }
@@ -443,7 +443,7 @@
   font-size: 4cqw;
   border: 0.3cqw solid var(--black);
   border-radius: 40%;
-  animation: cine-pop 260ms var(--ease-out) both;
+  animation: cine-pop var(--dur-base) var(--ease-out) both;
 }
 .cine-sticker.s0 { left: 12%; top: 16%; rotate: -8deg; }
 .cine-sticker.s1 { right: 14%; bottom: 20%; rotate: 7deg; }
@@ -478,11 +478,11 @@
 }
 .cine-fx.flash {
   background: var(--white);
-  animation: cine-flash 220ms var(--ease-out) forwards;
+  animation: cine-flash var(--dur-base) var(--ease-out) forwards;
 }
 .cine-fx.dip {
   background: var(--black);
-  animation: cine-flash 420ms var(--ease) forwards;
+  animation: cine-flash var(--dur-slow) var(--ease) forwards;
 }
 @keyframes cine-flash {
   from {
@@ -527,7 +527,7 @@
   text-transform: uppercase;
   letter-spacing: 0.18em;
   pointer-events: none;
-  animation: fade 400ms var(--ease) both;
+  animation: fade var(--dur-slow) var(--ease) both;
 }
 .cine-overlay-card.solo {
   background: var(--black);
@@ -593,7 +593,7 @@
   font-size: 5.2cqw;
   font-weight: 700;
   text-shadow: 0.25cqw 0 var(--cine-split-a), -0.25cqw 0 var(--cine-split-b);
-  animation: cine-glitch 1.6s steps(2) infinite;
+  animation: cine-glitch var(--dur-loop) steps(2) infinite;
 }
 .cine-overlay-card.k-location.p-clean span {
   font: 300 3.2cqw var(--font-ui);
@@ -639,7 +639,7 @@
   background: var(--gold);
   transform: skewY(-6deg);
   box-shadow: 0 0 2cqw var(--gold-glow);
-  animation: cine-slash 520ms var(--ease-out) both;
+  animation: cine-slash var(--dur-hero) var(--ease-out) both;
 }
 @keyframes cine-slash {
   from {
@@ -670,7 +670,7 @@
   z-index: -1;
 }
 .cine-overlay-card.p-corona .cine-card-lines span {
-  animation: cine-corona 900ms var(--ease-out) both;
+  animation: cine-corona var(--dur-hero) var(--ease-out) both;
 }
 @keyframes cine-corona {
   from {
@@ -786,7 +786,7 @@
   overflow: hidden;
   cursor: pointer;
   color: var(--white);
-  animation: cine-drop-in 360ms var(--ease-out) both;
+  animation: cine-drop-in var(--dur-slow) var(--ease-out) both;
 }
 @keyframes cine-drop-in {
   from {

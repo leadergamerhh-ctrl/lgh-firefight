@@ -61,9 +61,9 @@ export function App() {
   // Motion and scale on the root, so CSS follows them everywhere.
   useEffect(() => {
     const r = document.documentElement;
-    r.dataset.motion = prefs.reduceMotion ? "reduce" : "full";
+    r.dataset.motion = prefs.motion === "full" ? "full" : prefs.motion === "off" ? "off" : "reduce";
     r.style.setProperty("--scale", String(prefs.uiScale));
-  }, [prefs.reduceMotion, prefs.uiScale]);
+  }, [prefs.motion, prefs.uiScale]);
 
   // Global keyboard: one dispatcher, rebindable keymap. Swipe review and dialogs handle their own keys.
   useEffect(() => {

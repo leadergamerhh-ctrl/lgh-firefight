@@ -16,7 +16,7 @@ export type SectionId = "look" | "workspaces" | "labels" | "tags" | "detection" 
 
 /** Each section: its name in the dialog, the `custom` fields and the plain settings.json fields it carries. */
 export const SECTIONS: { id: SectionId; name: string; custom: (keyof Custom)[]; plain: (keyof AppSettings)[] }[] = [
-  { id: "look", name: "Look (accent, size, motion, sounds)", custom: ["look"], plain: ["uiScale", "reduceMotion", "sfx", "sfxVolume", "introSeen", "swipeHints"] },
+  { id: "look", name: "Look (accent, size, motion, sounds)", custom: ["look"], plain: ["uiScale", "reduceMotion", "motion", "sfx", "sfxVolume", "introSeen", "swipeHints"] },
   { id: "workspaces", name: "Workspaces", custom: ["workspaces"], plain: [] },
   { id: "labels", name: "Labels", custom: ["labels"], plain: [] },
   { id: "tags", name: "Tags for new projects", custom: [], plain: [] },
@@ -79,6 +79,8 @@ function plainField(k: keyof AppSettings, v: unknown): unknown {
       return num(v, 0, 1);
     case "cacheCapGb":
       return num(v, 1, 2000);
+    case "motion":
+      return v === "full" || v === "reduced" || v === "off" ? v : undefined;
     case "reduceMotion":
     case "sfx":
     case "introSeen":

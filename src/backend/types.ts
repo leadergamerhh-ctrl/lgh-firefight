@@ -173,6 +173,8 @@ export interface AppSettings {
   recentInfo?: Record<string, RecentInfo>;
   uiScale?: number;
   reduceMotion?: boolean | null;
+  /** Motion: Full, Reduced (fades only) or Off. Older settings files only have `reduceMotion`. */
+  motion?: "full" | "reduced" | "off" | null;
   sfx?: boolean;
   sfxVolume?: number;
   cacheCapGb?: number;

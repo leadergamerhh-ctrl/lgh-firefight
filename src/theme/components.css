@@ -358,7 +358,7 @@ progress {
   background: var(--white);
   box-shadow: 0 0 6px 1px var(--gold-glow);
   transform-origin: 2px calc(0.5em + 1.5px);
-  animation: eclipse-orbit 1s linear infinite;
+  animation: eclipse-orbit var(--dur-loop-fast) var(--ease-linear) infinite;
 }
 @keyframes eclipse-orbit {
   to {
@@ -384,7 +384,7 @@ progress {
   transform-box: view-box;
 }
 .eclipse-mark.orbit .bead {
-  animation: eclipse-orbit 1.4s linear infinite;
+  animation: eclipse-orbit var(--dur-loop-fast) var(--ease-linear) infinite;
 }
 :root[data-motion="reduce"] .eclipse-mark.orbit .bead {
   animation: none;
@@ -517,7 +517,7 @@ progress {
   padding: 0;
   cursor: pointer;
   position: relative;
-  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) linear;
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-linear);
 }
 .mk-swatch:hover {
   transform: scale(1.08);
@@ -663,4 +663,262 @@ progress {
 .mk-table th {
   color: var(--dim);
   font-weight: 500;
+}
+
+/* =====================================================================================================================
+   Motion layer (polish pass). Only transform and opacity move; every duration and easing is a token, so Motion = Reduced
+   or Off (data-motion on the root) turns the movement down everywhere at once. Quick fades use --dur-fade.
+   ===================================================================================================================== */
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 6px));
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(16px, 10px);
+  }
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes toast-life {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* buttons: press squeezes, release springs back; primary gets one light sweep per hover */
+.btn {
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-snap), box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+.btn:active {
+  transform: scale(0.97);
+  transition-duration: var(--dur-instant);
+  transition-timing-function: var(--ease-out);
+}
+.btn.primary {
+  position: relative;
+  overflow: hidden;
+}
+.btn.primary::after {
+  content: "";
+  position: absolute;
+  inset: -2px auto -2px 0;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--white) 38%, transparent), transparent);
+  transform: translateX(-120%) skewX(-20deg);
+  pointer-events: none;
+}
+.btn.primary:hover::after {
+  animation: sweep var(--dur-slow) var(--ease-out) 1;
+}
+
+/* toggles (M, S, lock, pressed buttons): the state change pops */
+.btn[aria-pressed],
+.icon-btn[aria-pressed],
+.btn.on,
+.chip.toggle {
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-snap);
+}
+.btn[aria-pressed="true"],
+.btn.on,
+.chip.toggle.on {
+  animation: toggle-pop var(--dur-base) var(--ease-snap) 1;
+}
+@keyframes toggle-pop {
+  from {
+    transform: scale(0.9);
+  }
+}
+
+/* inputs: the gold ring grows in */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  transition: box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+input,
+select,
+textarea {
+  transition: box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+/* tabs: the gold underline grows from the middle, the pane rises in */
+.tab {
+  position: relative;
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.tab::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 2px;
+  background: var(--gold);
+  transform: scaleX(0);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.tab.on::after,
+.tab[aria-selected="true"]::after {
+  transform: scaleX(1);
+}
+.settings-pane > *,
+.tab-pane {
+  animation: rise-in var(--dur-base) var(--ease-out) 1;
+}
+
+/* menus, popovers: fade + 4 px slide + scale from the anchor */
+.menu {
+  transform-origin: top left;
+  animation: menu-in var(--dur-base) var(--ease-out) 1;
+}
+
+/* dialogs: dim fades, the dialog rises */
+.scrim {
+  animation: fade-in var(--dur-fade) var(--ease-out) 1;
+}
+.dialog {
+  animation: dialog-in var(--dur-slow) var(--ease-out) 1;
+}
+
+/* toasts: slide in from the bottom right, stack with a smooth reflow, gold hairline shows the time left */
+.toast {
+  position: relative;
+  overflow: hidden;
+  animation: toast-in var(--dur-base) var(--ease-out) 1;
+}
+.toast[style*="--ttl"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--gold);
+  transform-origin: left;
+  animation: toast-life var(--ttl) var(--ease-linear) 1 forwards;
+}
+.toast:hover::after {
+  animation-play-state: paused;
+}
+
+/* sliders: the thumb grows on hover and while dragging */
+input[type="range"]::-webkit-slider-thumb {
+  transition: transform var(--dur-fast) var(--ease-snap);
+}
+input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+/* lists and bins: items rise in once, on first load only (the list adds .enter for a moment) */
+.stagger-in > * {
+  animation: rise-in var(--dur-base) var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 8) * var(--stagger));
+}
+
+/* skeletons: graphite blocks with a slow shimmer, in place of spinners and blank waits */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-hover);
+  border-radius: var(--radius-sm);
+  min-height: 1em;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--white) 6%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: shimmer var(--dur-loop) var(--ease-linear) infinite;
+}
+
+/* progress bars: a gold leading edge on the fill */
+.bar > span,
+.bar > i,
+.bar .fill {
+  position: relative;
+}
+.bar > span::after,
+.bar > i::after,
+.bar .fill::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: var(--gold-hover);
+  box-shadow: 0 0 8px var(--gold-glow);
+}
+
+/* Off: nothing animates at all (the durations are 0, this also stops looping effects) */
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation: none !important;
+}
+/* Busy indicators keep turning even with Motion off: a frozen spinner looks like a hang */
+:root[data-motion="off"] .spinner {
+  animation: spin var(--dur-loop-fast) var(--ease-linear) infinite !important;
+}
+:root[data-motion="off"] .eclipse-busy::after,
+:root[data-motion="off"] .eclipse-mark.orbit .bead {
+  animation: eclipse-orbit var(--dur-loop-fast) var(--ease-linear) infinite !important;
+}
+/* Reduced: no movement; fades only */
+:root[data-motion="reduce"] .btn.primary::after,
+:root[data-motion="reduce"] .skeleton::after {
+  animation: none;
+}
+:root[data-motion="reduce"] .menu,
+:root[data-motion="reduce"] .dialog,
+:root[data-motion="reduce"] .toast,
+:root[data-motion="reduce"] .settings-pane > *,
+:root[data-motion="reduce"] .stagger-in > * {
+  animation-name: fade-in;
+  animation-duration: var(--dur-fade);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) *,
+  :root:not([data-motion]) *::before,
+  :root:not([data-motion]) *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }

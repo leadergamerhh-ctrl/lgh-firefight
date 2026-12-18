@@ -50,7 +50,7 @@
   border-radius: 50%;
   background: var(--orange);
   vertical-align: 2px;
-  animation: ptab-pulse 1.4s ease-in-out infinite;
+  animation: ptab-pulse var(--dur-loop) var(--ease-in-out) infinite;
 }
 @keyframes ptab-pulse {
   50% {
@@ -104,7 +104,7 @@
   height: 2px;
   width: var(--pct);
   background: var(--gold);
-  transition: width 400ms linear;
+  transition: width var(--dur-slow) var(--ease-linear);
 }
 .callout-note {
   padding: 6px 8px;
@@ -239,7 +239,7 @@
   border-radius: 3px;
   padding: 1px 0;
   cursor: text;
-  transition: background-color 90ms linear, color 90ms linear;
+  transition: background-color var(--dur-instant) var(--ease-linear), color 90ms linear;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -374,11 +374,11 @@
   stroke-linecap: round;
   stroke-dasharray: 200;
   stroke-dashoffset: 200;
-  animation: glyph-draw 1.8s var(--ease) forwards;
+  animation: glyph-draw var(--dur-hero) var(--ease) forwards;
 }
 .callout-glyph circle {
   fill: var(--gold);
-  animation: ptab-pulse 1.6s ease-in-out 1.6s infinite;
+  animation: ptab-pulse var(--dur-loop) var(--ease-in-out) 1.6s infinite;
 }
 @keyframes glyph-draw {
   to {

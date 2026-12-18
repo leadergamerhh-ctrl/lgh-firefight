@@ -343,3 +343,39 @@ test("2.4: choose the cache folder; it switches after a restart and a missing dr
   await expect(dlg.getByTestId("cache-folder-missing")).toContainText("G:\\unplugged\\Eclipse Slash cache");
   await expect(dlg.getByTestId("cache-folder-next")).toHaveCount(0);
 });
+
+test("polish: Motion is Full, Reduced or Off, applies to the whole app, is saved, and Off stops looping decoration", async ({ page }) => {
+  await openSession(page);
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-motion", "full");
+  const dlg = await openSettings(page, "app");
+  const sel = dlg.getByTestId("mk-motion");
+  await sel.selectOption("reduced");
+  await expect(root).toHaveAttribute("data-motion", "reduce");
+  expect(await ff<string>(page, "g.settings.motion")).toBe("reduced");
+  expect(await ff<boolean>(page, "g.settings.reduceMotion")).toBe(true);
+  // Reduced: durations are 0, quick fades stay (the browser may print 0ms as 0s, so compare as milliseconds).
+  const ms = (name: string) =>
+    page.evaluate((n) => {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+      return v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000;
+    }, name);
+  expect(await ms("--dur-base")).toBe(0);
+  expect(await ms("--dur-fade")).toBe(120);
+  await sel.selectOption("off");
+  await expect(root).toHaveAttribute("data-motion", "off");
+  expect(await ms("--dur-fade")).toBe(0);
+  // Off still lets a busy spinner turn.
+  const spin = await page.evaluate(() => {
+    const el = document.createElement("div");
+    el.className = "spinner";
+    document.body.appendChild(el);
+    const a = getComputedStyle(el).animationName;
+    el.remove();
+    return a;
+  });
+  expect(spin).toBe("spin");
+  await sel.selectOption("full");
+  await expect(root).toHaveAttribute("data-motion", "full");
+  expect(await ff<boolean>(page, "g.settings.reduceMotion")).toBe(false);
+});

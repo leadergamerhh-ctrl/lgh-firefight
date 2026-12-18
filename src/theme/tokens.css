@@ -44,10 +44,23 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-fast: 90ms;
-  --dur-base: 160ms;
-  --dur-slow: 280ms;
+  /* Motion: arriving things ease out, leaving things ease in (about 70% as long), small controls overshoot a hair. */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
+  --dur-hero: 700ms;
+  --dur-fade: var(--dur-base);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-snap: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --stagger: 28ms;
+  --ease-linear: linear;
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* Endless loops (spinners, pulses): not tied to Motion, Off stops decorative ones, busy spinners keep turning. */
+  --dur-loop-fast: 1s;
+  --dur-loop: 2s;
+  --dur-loop-slow: 3.2s;
   --font-display: "Chakra Petch", "Inter", system-ui, sans-serif;
   --font-ui: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -78,7 +91,21 @@
   color-scheme: dark;
 }
 :root[data-motion="reduce"] {
+  /* Reduced: movement and bursts go, quick fades stay. */
+  --dur-instant: 0ms;
   --dur-fast: 0ms;
   --dur-base: 0ms;
   --dur-slow: 0ms;
+  --dur-hero: 0ms;
+  --dur-fade: 120ms;
+  --stagger: 0ms;
+}
+:root[data-motion="off"] {
+  --dur-instant: 0ms;
+  --dur-fast: 0ms;
+  --dur-base: 0ms;
+  --dur-slow: 0ms;
+  --dur-hero: 0ms;
+  --dur-fade: 0ms;
+  --stagger: 0ms;
 }
