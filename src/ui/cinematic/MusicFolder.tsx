@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { backend } from "../../backend";
 import type { FolderSong } from "../../cinematic/backend";
 import { chooseMusic, musicOf } from "../../cinematic/musicStore";
+import { explain } from "../../state/problem";
 import { saveSettings, useApp } from "../../state/store";
 
 const fmt = (ms: number) => {
@@ -25,7 +26,7 @@ export function MusicFolder() {
     backend.cinematic
       .musicFolder(folder)
       .then((l) => live && (setSongs(l), setErr(null)))
-      .catch((e: unknown) => live && (setSongs(null), setErr(String((e as Error)?.message ?? e))));
+      .catch((e: unknown) => live && (setSongs(null), setErr(`${explain(e).cause} ${explain(e).step}`)));
     return () => {
       live = false;
     };

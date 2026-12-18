@@ -13,7 +13,7 @@ import { toEdl } from "../../export/edl";
 import { exportTracks, toXmeml, type XmlOpts } from "../../export/xmeml";
 import { audible, streamOn, tracksOf } from "../../tracks/trackTable";
 import { runtimeMs } from "../../edit/ops";
-import { closeDialog, edit, toast, useApp } from "../../state/store";
+import { closeDialog, edit, reportProblem, toast, useApp } from "../../state/store";
 import { mixTracks, sepChoice, type SepChoice } from "../../export/septracks/choice";
 import { wavPlan } from "../../export/septracks/wavPlan";
 import { folderOf, NoSpaceError, writeWavs } from "../../state/septracks";
@@ -97,7 +97,7 @@ export function ExportDialog() {
   const base = (p.name || "Eclipse Slash rough cut").replace(/[\\/:*?"<>|]/g, "_");
 
   const makeCopies = async () => {
-    for (const m of mkv) await backend.exportRemux(m.key).catch((e) => toast(String(e), "bad"));
+    for (const m of mkv) await backend.exportRemux(m.key).catch((e) => reportProblem("Couldn't make the MP4 copy.", e));
     useApp.setState({ jobsOpen: true });
     toast("Making MP4 copies next to your MKV files. They never replace anything.", "info");
   };
@@ -155,7 +155,7 @@ export function ExportDialog() {
       closeDialog();
     } catch (e) {
       if (e instanceof NoSpaceError) setNoSpace(e.message);
-      else toast(`Couldn't export: ${e instanceof Error ? e.message : e}`, "bad", undefined, 9000);
+      else reportProblem("Couldn't export.", e);
     } finally {
       setBusy(false);
       setProgress(null);

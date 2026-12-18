@@ -437,9 +437,9 @@ export function run(a: Action) {
     case "redo":
       return doRedo();
     case "save":
-      return void save().then((ok) => ok && toast("Saved.", "good", undefined, 2000));
+      return void save().then((ok) => ok && toast("Project saved.", "good", undefined, 2000));
     case "saveAs":
-      return void save(true).then((ok) => ok && toast("Saved.", "good", undefined, 2000));
+      return void save(true).then((ok) => ok && toast("Project saved.", "good", undefined, 2000));
     case "nextSuggestion":
       return jumpSuggestion(1);
     case "prevSuggestion":

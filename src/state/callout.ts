@@ -9,7 +9,7 @@ import { FRAME_MS } from "../core/types";
 import { allWords, type Transcript, type VoiceTrack, type Word } from "../callout/types";
 import { DEFAULT_CLEANUP, wordsOfClip, applyCleanup, cleanupPlan, deleteWords, findHits, indexWords, restorePill, sequenceWords, wordFrames, type CleanupGuard, type CleanupOpts, type CleanupPlan, type Hit, type SeqWord, type WordIndex } from "../callout/core";
 import { layout, uid, type Clip, type Media, type Project } from "../edit/model";
-import { closeDialog, doUndo, edit, hooks, maybeAnalyse, mediaOf, openDialog, project, saveSettings, toast, useApp } from "./store";
+import { closeDialog, doUndo, edit, hooks, maybeAnalyse, mediaOf, openDialog, project, reportProblem, saveSettings, toast, useApp } from "./store";
 import { sendTalk } from "./analysis";
 import { custom } from "../settings/store";
 import { usePlay } from "./playhead";
@@ -134,7 +134,7 @@ export async function transcribe(key: string, manual = false): Promise<void> {
     cset((s) => ({ problem: omit(s.problem, key) }));
   } catch (e) {
     problem(key, e instanceof Error ? e.message : String(e));
-    if (manual) toast(e instanceof Error ? e.message : String(e), "bad", undefined, 8000);
+    if (manual) reportProblem("Couldn't transcribe this recording.", e);
   }
 }
 

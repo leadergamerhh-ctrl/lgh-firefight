@@ -13,7 +13,7 @@ import type { ObsLayout } from "../../backend/types";
 import { ROLE_COLOURS, TAG_COLOURS, TRACK_SWATCHES } from "../../theme/palette";
 import { ACCENT_PRESETS, accentWarnings } from "../../theme/accent";
 import { T } from "../../theme/tokens";
-import { edit, saveSettings, setPrefs, setSettings, toast, useApp } from "../../state/store";
+import { edit, reportProblem, saveSettings, setPrefs, setSettings, toast, useApp } from "../../state/store";
 import { setCalloutSettings, useCalloutSettings } from "../../state/callout";
 import { DIR_ARROW, DIR_NAME, DIRS, FILTERS, type SwipeAct } from "../../swipe/deck";
 import { custom, resetSection, setCustom, useCustom } from "../../settings/store";
@@ -121,7 +121,7 @@ const save = (title: string, def: string, ext: string, name: string, text: strin
   void backend
     .saveAs({ title, defaultPath: def, ext, name })
     .then((path) => (path ? backend.exportWrite(path, text).then(() => toast(`${done} ${path.split(/[\\/]/).pop()}`, "good")) : undefined))
-    .catch((e) => toast(`Couldn't save it: ${e instanceof Error ? e.message : e}`, "bad"));
+    .catch((e) => reportProblem("Couldn't save that file.", e));
 
 // ------------------------------------------------------------------ Workspaces
 

@@ -6,7 +6,7 @@ import { activeOf, sourceCandidates, styleById, targetOf } from "../../cinematic
 import { useMusic } from "../../cinematic/musicStore";
 import { REPLAY_TIPS, shotList, shotListText } from "../../cinematic/shotList";
 import { useCinematic } from "../../cinematic/store";
-import { toast, useApp } from "../../state/store";
+import { reportProblem, toast, useApp } from "../../state/store";
 
 export function ShotList() {
   const p = useApp((s) => s.h?.present ?? null);
@@ -26,7 +26,7 @@ export function ShotList() {
     if (!out) return;
     await backend.exportWrite(out, text).then(
       () => toast(`Saved ${out.split(/[\\/]/).pop()}`, "good"),
-      (e: unknown) => toast(`Couldn't save: ${e instanceof Error ? e.message : e}`, "bad"),
+      (e: unknown) => reportProblem("Couldn't save the shot list.", e),
     );
   };
   return (

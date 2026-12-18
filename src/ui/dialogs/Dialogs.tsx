@@ -7,13 +7,53 @@ import { LABEL_INFO } from "../../core/types";
 import { f2ms, hms } from "../../edit/model";
 import * as ops from "../../edit/ops";
 import { ACTIONS, prettyKey, type Action, panelOnly } from "../../state/keys";
-import { closeDialog, edit, mediaOf, newProjectAction, openDialog, project, restoreFrom, setSettings, toast, useApp } from "../../state/store";
+import { closeDialog, edit, mediaOf, newProjectAction, openDialog, project, reportProblem, restoreFrom, setSettings, toast, useApp } from "../../state/store";
 import { doRemove, doRemoveRange, run, runAuto, runBulk, startNew } from "../commands";
 import { useCustom } from "../../settings/store";
 import { ExportDialog } from "./Export";
 import { Modal } from "./Modal";
 import { SettingsDialog } from "./Settings";
 import { TracksDialog } from "./Tracks";
+
+function ProblemDetails({ what, cause, step, raw }: { what: string; cause: string; step: string; raw: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Modal
+      title="What went wrong"
+      onClose={closeDialog}
+      testId="details-dialog"
+      footer={
+        <>
+          <button
+            className="btn"
+            data-testid="details-copy"
+            onClick={() => {
+              void navigator.clipboard?.writeText(`${what} ${cause}\n\n${raw}`).then(
+                () => setCopied(true),
+                () => toast("Couldn't copy. Select the text under Details and copy it yourself.", "warn"),
+              );
+            }}
+          >
+            {copied ? "Copied" : "Copy details"}
+          </button>
+          <button className="btn primary" data-autofocus onClick={closeDialog}>
+            Close
+          </button>
+        </>
+      }
+    >
+      <p className="lead">{what}</p>
+      <p>{cause}</p>
+      <p className="dim">{step}</p>
+      <details data-testid="details-raw">
+        <summary>Details</summary>
+        <pre className="mono" style={{ whiteSpace: "pre-wrap", userSelect: "text" }}>
+          {raw}
+        </pre>
+      </details>
+    </Modal>
+  );
+}
 
 export function Dialogs() {
   const d = useApp((s) => s.dialog);
@@ -106,7 +146,7 @@ export function Dialogs() {
           footer={
             <>
               <button className="btn" onClick={closeDialog}>
-                No, start fresh
+                Start fresh
               </button>
               <button
                 className="btn primary"
@@ -132,6 +172,8 @@ export function Dialogs() {
       return <NewFromTemplate />;
     case "rename":
       return <Rename what={d.what} id={d.id} value={d.value} />;
+    case "details":
+      return <ProblemDetails what={d.what} cause={d.cause} step={d.step} raw={d.raw} />;
     case "confirm":
       return (
         <Modal
@@ -382,7 +424,7 @@ function Relink({ mediaKey }: { mediaKey: string }) {
       toast(`Found it: ${v.name}`, "good");
       closeDialog();
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "bad", undefined, 8000);
+      reportProblem("Couldn't use that file.", e);
     } finally {
       setBusy(false);
     }

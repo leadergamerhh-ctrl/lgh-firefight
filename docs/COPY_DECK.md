@@ -783,3 +783,31 @@ Review sheet for every user-visible string: **where · kind · old text · new t
 | `src/ui/timeline/TrackHeaders.tsx:252` | aria-label | Colour | — |
 | `src/ui/timeline/TrackHeaders.tsx:268` | aria-label | Height | — |
 | `src/ui/timeline/TrackHeaders.tsx:286` | toast | Deleted ${t.name}. | — |
+
+## M2 changes (reviewed text)
+
+Errors now say what happened, then why, then what to do. The raw technical text sits behind **Details** (a "What went wrong" box with **Copy details**).
+
+| Where | Old text | New text |
+|---|---|---|
+| Any failed action | the raw system error | "Couldn't <do the thing>. <plain cause> <what to do>" + Details |
+| Open project | raw error | "Couldn't open that project." |
+| Save | "Couldn't save: <raw>" | "Couldn't save your project." |
+| Restore | raw error | "Couldn't restore that project." |
+| Add recordings | "Couldn't add recordings: <raw>" | "Couldn't add those recordings." |
+| Analyse | "Couldn't start the analysis: <raw>" | "Couldn't start the analysis." |
+| Import audio | "Couldn't import audio: <raw>" | "Couldn't import that audio." |
+| Export | "Couldn't export: <raw>" | "Couldn't export." |
+| MP4 copy | raw error | "Couldn't make the MP4 copy." |
+| Intro export / shot list / preview | "Couldn't export/save/render: <raw>" | "Couldn't export the intro." / "Couldn't save the shot list." / "Couldn't render the intro preview." |
+| Shortcuts file | "Couldn't save them: <raw>" | "Couldn't save your shortcuts file." |
+| Transcribe | raw error | "Couldn't transcribe this recording." |
+| Relink | raw error | "Couldn't use that file." |
+| Background job failed | "<label>: <detail>" | "<label> didn't finish." + Details |
+| Save (menu / Ctrl+S) | "Saved." | "Project saved." |
+| MP4 copy done | "MP4 copy ready: <path>" | "MP4 copy ready. Saved to <path>" |
+| Render done | "Rendered <path>" | "Render finished. Saved to <path>" |
+| Restore dialog | "No, start fresh" | "Start fresh" |
+| Music folder error | raw error | plain cause + what to do |
+
+Our own plain messages (for example "Cancelled. Nothing was exported…") are kept word for word.

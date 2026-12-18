@@ -767,3 +767,8 @@ Each entry gives what changed and why.
   worked but Vulkan didn't: note the message in Jobs.
 - **Callout on real voices.** Accuracy is measured on a synthetic voice with exact truth. Hayden's own Mic and Party
   tracks (accent, mic, game bleed) are the real test: skim one transcript and fix a few words by double-clicking.
+
+## Polish M2 (text pass)
+- Added `src/state/problem.ts`, `reportProblem`, and the "What went wrong" Details dialog.
+- No selector changes were needed. `septracks.spec.ts` ("Cancelled. Nothing was exported") passes unchanged: plain messages we wrote are passed through as written.
+- `sfxboard.spec.ts` "G opens ideas" failed once in a full run and passed on re-run (timing, untouched by this change).

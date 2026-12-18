@@ -18,7 +18,7 @@ import { activeOf, styleById } from "../../cinematic/intro";
 import { useMusic } from "../../cinematic/musicStore";
 import { myStyles } from "../../cinematic/commands";
 import { usePlay } from "../../state/playhead";
-import { toast, useApp } from "../../state/store";
+import { reportProblem, toast, useApp } from "../../state/store";
 import { audible, roleOf, streamOn, tracksOf } from "../../tracks/trackTable";
 import type { RenderSegment } from "../../backend/types";
 import { approvedIntroSounds } from "./ExportCinematic";
@@ -97,7 +97,7 @@ export function IntroExport() {
       await backend.exportWrite(path, xml);
       toast(`Exported ${path.split(/[\\/]/).pop()}: a separate "Cinematic Open – ${v.name}" sequence.${notes.length ? ` ${notes.join(" ")}` : ""}`, "good", undefined, 9000);
     } catch (e) {
-      toast(`Couldn't export: ${e instanceof Error ? e.message : e}`, "bad", undefined, 9000);
+      reportProblem("Couldn't export the intro.", e);
     }
   };
   const editList = async () => {
@@ -110,7 +110,7 @@ export function IntroExport() {
       await backend.exportWrite(csv, editListCsv(p, v, offline));
       toast(`Saved ${path.split(/[\\/]/).pop()} and ${csv.split(/[\\/]/).pop()}`, "good", undefined, 8000);
     } catch (e) {
-      toast(`Couldn't save: ${e instanceof Error ? e.message : e}`, "bad", undefined, 9000);
+      reportProblem("Couldn't save the shot list.", e);
     }
   };
   const render = async () => {
@@ -135,7 +135,7 @@ export function IntroExport() {
       useApp.setState({ jobsOpen: true });
       toast("Rendering the intro preview in the background (1080p).", "info");
     } catch (e) {
-      toast(`Couldn't render: ${e instanceof Error ? e.message : e}`, "bad", undefined, 9000);
+      reportProblem("Couldn't render the intro preview.", e);
     }
   };
   const frames = msToF(v.built.lengthMs, p.seq.fps);

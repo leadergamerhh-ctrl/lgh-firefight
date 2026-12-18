@@ -30,6 +30,7 @@ import {
   closeDialog,
   previewSettings,
   project,
+  reportProblem,
   saveSettings,
   type SettingsTab,
   setKeymap,
@@ -425,7 +426,7 @@ function Keys() {
             void backend
               .saveAs({ title: "Export shortcuts", defaultPath: "Eclipse Slash shortcuts.eclipse-keys", ext: "eclipse-keys", name: "Shortcuts" })
               .then((path) => (path ? backend.exportWrite(path, JSON.stringify({ kind: KEYS_KIND, keymap: km }, null, 2)).then(() => toast("Shortcuts saved.", "good")) : undefined))
-              .catch((e) => toast(`Couldn't save them: ${e instanceof Error ? e.message : e}`, "bad"))
+              .catch((e) => reportProblem("Couldn't save your shortcuts file.", e))
           }
           data-testid="keys-export"
         >

@@ -4,7 +4,7 @@
  */
 import { create } from "zustand";
 import { backend } from "../backend";
-import { useApp, saveSettings, toast } from "../state/store";
+import { useApp, saveSettings, reportProblem } from "../state/store";
 import { resolveLibrary } from "./library/autoTag";
 import { emptyTaste, learn, parseTaste, type Decision, type Taste } from "./engine/taste";
 import { DEFAULT_PREFS, type LibraryState, type SfxPrefs, type Sound, type SoundEdit } from "./types";
@@ -49,7 +49,7 @@ async function run(f: () => Promise<LibraryState>, fail: string) {
   try {
     apply(await f());
   } catch (e) {
-    toast(`${fail}: ${(e as Error)?.message ?? e}`, "warn");
+    reportProblem(fail, e);
   }
 }
 

@@ -6,7 +6,7 @@
 import { backend, type MediaView } from "../backend";
 import type { AudioFile } from "../edit/model";
 import { usePlay } from "../state/playhead";
-import { edit, project, toast, useApp } from "../state/store";
+import { edit, project, reportProblem, toast, useApp } from "../state/store";
 import { addAudioFiles, placeFiles } from "./freeClips";
 import { addTrack } from "./ops";
 import { tracksOf } from "./trackTable";
@@ -53,7 +53,7 @@ export async function importAudioPaths(paths: string[], trackId?: string | null,
     if (r.failed.length) toast(r.failed.map((f) => f.message).join(" "), "bad", undefined, 9000);
     if (r.skipped.length) toast(`Skipped ${r.skipped.length} file${r.skipped.length === 1 ? "" : "s"} that aren't audio Eclipse Slash can read (WAV, MP3, M4A, AAC, FLAC, OGG).`, "warn");
   } catch (e) {
-    toast(`Couldn't import audio: ${e instanceof Error ? e.message : e}`, "bad", undefined, 8000);
+    reportProblem("Couldn't import that audio.", e);
   }
 }
 

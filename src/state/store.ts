@@ -3,6 +3,7 @@
  * toasts and preferences. Edits go through `edit(op, label)`, so every change is one undo step.
  */
 import { followRipple } from "../sfxboard/drag/ripple";
+import { explain, problemText } from "./problem";
 import { create } from "zustand";
 import { NO_FILTER, type ClipFilter } from "../edit/filter";
 import { applyPreset } from "../analysis/presets";
@@ -56,6 +57,7 @@ export type Dialog =
   | { kind: "rename"; what: "project" | "bin" | "tag" | "marker" | "track"; id?: string; value: string }
   | { kind: "backups" }
   | { kind: "newFromTemplate" }
+  | { kind: "details"; what: string; cause: string; step: string; raw: string }
   | { kind: "confirm"; title: string; body: string; ok: string; danger?: boolean; run: () => void };
 
 export interface MediaRt {
@@ -193,6 +195,11 @@ export function pauseToast(id: number) {
 export function resumeToast(id: number) {
   const t = toastTimers.get(id);
   if (t) startToastTimer(id, t.left);
+}
+/** A problem in plain English: what happened and what to do, with the raw text one click away under Details. */
+export function reportProblem(what: string, err: unknown, ttl = 9000): number {
+  const e = explain(err);
+  return toast(problemText(what, err), "bad", [{ label: "Details", run: () => openDialog({ kind: "details", what: what.replace(/[.:]?\s*$/, "."), cause: e.cause, step: e.step, raw: e.raw }) }], ttl);
 }
 export const dismissToast = (id: number) => {
   const t = toastTimers.get(id);
@@ -348,7 +355,7 @@ export async function openProjectAt(path: string) {
     remember(path);
     toast(`Opened ${p.name}.`, "good");
   } catch (e) {
-    toast(e instanceof Error ? e.message : String(e), "bad", undefined, 8000);
+    reportProblem("Couldn't open that project.", e);
   }
 }
 
@@ -402,7 +409,7 @@ export async function save(as = false): Promise<boolean> {
     void backend.recoveryClear();
     return true;
   } catch (e) {
-    toast(`Couldn't save: ${e instanceof Error ? e.message : e}`, "bad", undefined, 8000);
+    reportProblem("Couldn't save your project.", e);
     return false;
   }
 }
@@ -444,7 +451,7 @@ export function restoreFrom(json: string) {
     set({ dirty: true });
     toast("Restored your unsaved work. Save it to keep it.", "good", undefined, 8000);
   } catch (e) {
-    toast(e instanceof Error ? e.message : String(e), "bad");
+    reportProblem("Couldn't restore that project.", e);
   }
 }
 
@@ -508,7 +515,7 @@ export async function importPaths(paths: string[]) {
       for (const k of temp) delete media[k];
       return { media };
     });
-    toast(`Couldn't add recordings: ${e instanceof Error ? e.message : e}`, "bad", undefined, 8000);
+    reportProblem("Couldn't add those recordings.", e);
   }
 }
 
@@ -556,7 +563,7 @@ export async function analyseRecordings(keys: string[]) {
     if (n < keys.length) toast(`${keys.length - n} recording${keys.length - n === 1 ? " is" : "s are"} offline: relink ${keys.length - n === 1 ? "it" : "them"} first.`, "warn");
     else toast(n === 1 ? "Analysing. The clips appear when it's done." : `Analysing ${n} recordings, one at a time.`, "info");
   } catch (e) {
-    toast(`Couldn't start the analysis: ${e instanceof Error ? e.message : e}`, "bad", undefined, 8000);
+    reportProblem("Couldn't start the analysis.", e);
   }
 }
 
@@ -722,12 +729,12 @@ function onJobs(jobs: Job[]) {
   for (const j of finished) {
     if (j.kind === "remux" && j.result) {
       quiet((p) => ({ ...p, media: p.media.map((m) => (m.key === j.key ? { ...m, mp4Copy: j.result } : m)) }));
-      toast(`MP4 copy ready: ${j.result}`, "good", undefined, 8000);
+      toast(`MP4 copy ready. Saved to ${j.result}`, "good", undefined, 8000);
     }
-    if (j.kind === "render" && j.result) toast(`Rendered ${j.result}`, "good", undefined, 8000);
+    if (j.kind === "render" && j.result) toast(`Render finished. Saved to ${j.result}`, "good", undefined, 8000);
     hooks.jobDone(j);
   }
-  for (const j of failed) toast(`${j.label}: ${"detail" in j.status ? j.status.detail : "failed"}`, "bad", [{ label: "Show jobs", run: () => set({ jobsOpen: true }) }], 9000);
+  for (const j of failed) reportProblem(`${j.label} didn't finish.`, "detail" in j.status ? j.status.detail : "");
 }
 
 // ------------------------------------------------------------------ view helpers
