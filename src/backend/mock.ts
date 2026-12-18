@@ -14,7 +14,7 @@ interface Fixture {
 
 declare global {
   interface Window {
-    __ff?: { files: Record<string, string>; exports: Record<string, string>; renders?: unknown[]; wavs?: unknown[]; wavFreeBytes?: number; cardFrames?: Record<string, number>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string };
+    __ff?: { files: Record<string, string>; exports: Record<string, string>; renders?: unknown[]; wavs?: unknown[]; wavFreeBytes?: number; cardFrames?: Record<string, number>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string; pickFolder?: string; restarts?: number };
   }
 }
 
@@ -25,6 +25,14 @@ export function mockBackend(): Backend {
   } catch {
     /* private mode */
   }
+  // The cache folder, decided once per start like the desktop app (a new choice takes effect after a restart).
+  const CACHE_SUBDIR = "Eclipse Slash cache";
+  const DEFAULT_CACHE = "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache";
+  const cacheFor = (f: string | undefined) => (f?.trim() ? `${f.trim().replace(/\\$/, "")}\\${CACHE_SUBDIR}` : DEFAULT_CACHE);
+  const cacheAtStart = ((): { dir: string; missing: string | null } => {
+    const want = cacheFor(g.settings.cacheFolder);
+    return want !== DEFAULT_CACHE && /unplugged/i.test(want) ? { dir: DEFAULT_CACHE, missing: want } : { dir: want, missing: null };
+  })();
   let fixtures: Record<string, Fixture> | null = null;
   const extra = new Map<string, Fixture>();
   const all = async () => ({ ...(await load()), ...Object.fromEntries(extra) });
@@ -206,7 +214,17 @@ export function mockBackend(): Backend {
     async setPlaying() {},
     async setOpenKeys() {},
     async cacheStats() {
-      return { bytes: 1.2e9, entries: views.size, free: 220e9, capBytes: (g.settings.cacheCapGb ?? 50) * 2 ** 30, dir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache" };
+      // Like paths::cache_dir: decided once per run; a picked folder on a drive that's gone falls back to the default.
+      const want = cacheFor(g.settings.cacheFolder);
+      const missing = cacheAtStart.missing;
+      return { bytes: 1.2e9, entries: views.size, free: 220e9, capBytes: (g.settings.cacheCapGb ?? 50) * 2 ** 30, dir: cacheAtStart.dir, next: want !== cacheAtStart.dir && want !== missing ? want : null, missing };
+    },
+    async checkCacheFolder(path) {
+      if (!/^[A-Za-z]:\\/.test(path) || /unplugged/i.test(path)) throw new Error("That folder isn't there.");
+      return { dir: `${path.replace(/\\$/, "")}\\${CACHE_SUBDIR}`, free: 480e9 };
+    },
+    async restartApp() {
+      g.restarts = (g.restarts ?? 0) + 1;
     },
     async cacheClear() {
       return 0;
@@ -299,7 +317,7 @@ export function mockBackend(): Backend {
       return g.pickAudio ?? [...extra.keys()].filter((k) => /\.(wav|mp3|m4a|aac|flac|ogg)$/i.test(k));
     },
     async pickFolder() {
-      return "E:\\VIDEO DIRECTOR\\Recordings";
+      return g.pickFolder ?? "E:\\VIDEO DIRECTOR\\Recordings";
     },
     async pickProject() {
       return Object.keys(g.files).find((f) => /\.(eclipse|firefight)$/.test(f)) ?? null;

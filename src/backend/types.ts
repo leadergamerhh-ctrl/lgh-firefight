@@ -121,6 +121,10 @@ export interface CacheStats {
   free: number;
   capBytes: number;
   dir: string;
+  /** The cache folder Hayden picked, when it takes effect at the next start (differs from `dir`). */
+  next?: string | null;
+  /** A picked cache folder that wasn't there at start (drive unplugged): the default is used meanwhile. */
+  missing?: string | null;
 }
 
 export interface RenderSegment {
@@ -172,6 +176,8 @@ export interface AppSettings {
   sfx?: boolean;
   sfxVolume?: number;
   cacheCapGb?: number;
+  /** A folder Hayden picked for the cache (Eclipse Slash makes its own "Eclipse Slash cache" folder inside). Empty: the default. */
+  cacheFolder?: string;
   introSeen?: boolean;
   swipeHints?: boolean;
   callout?: Partial<CalloutSettings>;
@@ -262,6 +268,10 @@ export interface Backend {
   setOpenKeys(keys: string[]): Promise<void>;
   cacheStats(): Promise<CacheStats>;
   cacheClear(): Promise<number>;
+  /** Checks a folder Hayden picked for the cache (it exists, Eclipse Slash can make its own folder in it). */
+  checkCacheFolder(path: string): Promise<{ dir: string; free: number }>;
+  /** Restarts the app (after a change that needs a fresh start, such as the cache folder). */
+  restartApp(): Promise<void>;
   relink(key: string, path: string): Promise<MediaView>;
   findRelink(key: string, folder: string): Promise<string | null>;
   pathsExist(paths: string[]): Promise<boolean[]>;

@@ -298,3 +298,48 @@ test("2.4: with auto-analyse off, recordings wait for Analyse", async ({ page })
   await box.check();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ff: { settings: { custom?: { defaults?: { autoAnalyse?: boolean } } } } }).__ff.settings.custom?.defaults?.autoAnalyse)).toBe(true);
 });
+
+test("2.4: choose the cache folder; it switches after a restart and a missing drive falls back", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __ff: object }).__ff = { files: {}, exports: {}, jobsSpeed: 4, settings: { introSeen: true }, deleted: [], pickFolder: "F:\\Cache" };
+  });
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("new-project").click();
+  let dlg = await openSettings(page, "cache");
+  await expect(dlg.getByTestId("cache-folder")).toBeVisible();
+  await expect(dlg.getByTestId("cache-folder-default")).toHaveCount(0);
+  await expect(dlg.getByTestId("cache-folder-next")).toHaveCount(0);
+
+  // Picking a folder saves it and says where the cache goes after a restart; nothing moves now.
+  await dlg.getByTestId("cache-folder-pick").click();
+  await expect(page.getByText(/New cache folder: F:\\Cache\\Eclipse Slash cache/)).toBeVisible();
+  await expect(dlg.getByTestId("cache-folder-next")).toContainText("F:\\Cache\\Eclipse Slash cache");
+  expect(await ff<string>(page, "g.settings.cacheFolder")).toBe("F:\\Cache");
+  await dlg.getByTestId("cache-folder-restart").click();
+  await expect.poll(() => ff<number>(page, "g.restarts ?? 0")).toBe(1);
+
+  // Back to the default: the setting clears and the restart note goes.
+  await dlg.getByTestId("cache-folder-default").click();
+  await expect(dlg.getByTestId("cache-folder-next")).toHaveCount(0);
+  expect(await ff<string>(page, "g.settings.cacheFolder")).toBe("");
+
+  // A folder that isn't there is refused with a plain message and nothing is saved.
+  await page.evaluate(() => ((window as unknown as { __ff: { pickFolder: string } }).__ff.pickFolder = "Z:\\unplugged drive"));
+  await dlg.getByTestId("cache-folder-pick").click();
+  await expect(dlg.getByTestId("cache-folder-error")).toContainText("Pick another folder");
+  expect(await ff<string>(page, "g.settings.cacheFolder")).toBe("");
+  await page.keyboard.press("Escape");
+
+  // Saved folder on a drive that's gone at start: the default is used and Settings says why.
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("ff-mock-settings") ?? "{}");
+    localStorage.setItem("ff-mock-settings", JSON.stringify({ ...saved, cacheFolder: "G:\\unplugged" }));
+  });
+  await page.reload();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("new-project").click();
+  dlg = await openSettings(page, "cache");
+  await expect(dlg.getByTestId("cache-folder-missing")).toContainText("G:\\unplugged\\Eclipse Slash cache");
+  await expect(dlg.getByTestId("cache-folder-next")).toHaveCount(0);
+});

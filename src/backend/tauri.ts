@@ -52,6 +52,8 @@ export function tauriBackend(): Backend {
     setOpenKeys: (keys) => invoke("set_open_keys", { keys }),
     cacheStats: () => invoke("cache_stats"),
     cacheClear: () => invoke("cache_clear"),
+    checkCacheFolder: (path) => invoke("check_cache_folder", { path }),
+    restartApp: () => invoke("restart_app"),
     relink: (key, path) => invoke("relink", { key, path }),
     findRelink: (key, folder) => invoke("find_relink", { key, folder }),
     pathsExist: (paths) => invoke("paths_exist", { paths }),

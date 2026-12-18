@@ -502,6 +502,12 @@ export function browserBackend(): Backend {
       const keys = await idbKeys();
       return { bytes: est?.usage ?? 0, entries: keys.filter((k) => k.startsWith("v/")).length, free: Math.max(0, (est?.quota ?? 0) - (est?.usage ?? 0)), capBytes: (settings.cacheCapGb ?? 50) * 2 ** 30, dir: "This browser's storage" };
     },
+    async checkCacheFolder() {
+      throw new Error("The browser edition keeps its cache in this browser's storage.");
+    },
+    async restartApp() {
+      location.reload();
+    },
     async cacheClear() {
       const before = (await navigator.storage?.estimate?.().catch(() => null))?.usage ?? 0;
       const keep = new Set(openKeys);

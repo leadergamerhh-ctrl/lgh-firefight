@@ -26,6 +26,7 @@ import {
   WorkspacesSection,
 } from "../settings/Customise";
 import {
+  autosaveNow,
   closeDialog,
   previewSettings,
   project,
@@ -599,6 +600,76 @@ function Updates() {
 
 // ------------------------------------------------------------------ Cache
 
+/**
+ * Where the cache lives (2.4): Hayden picks a folder, Eclipse Slash makes its own "Eclipse Slash cache" folder in it
+ * and switches at the next start, so no job ever has files in two places. The old folder is left as it is.
+ */
+function CacheFolder({ st, reload }: { st: CacheStats; reload: () => void }) {
+  const picked = useApp((s) => s.settings.cacheFolder ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const choose = async () => {
+    setErr(null);
+    const f = await backend.pickFolder();
+    if (!f) return;
+    setBusy(true);
+    try {
+      const r = await backend.checkCacheFolder(f);
+      await saveSettings({ cacheFolder: f });
+      toast(`New cache folder: ${r.dir} (${gb(r.free)} free). It's used after a restart.`, "good");
+    } catch (e) {
+      setErr(`${e instanceof Error ? e.message : String(e)} Pick another folder.`);
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  };
+  const backToDefault = async () => {
+    setErr(null);
+    await saveSettings({ cacheFolder: "" });
+    reload();
+  };
+  const restart = async () => {
+    await autosaveNow();
+    await backend.restartApp();
+  };
+  return (
+    <div className="col" data-testid="cache-folder">
+      <div className="row">
+        <button className="btn" onClick={() => void choose()} disabled={busy} data-testid="cache-folder-pick" title="Pick a folder on a drive with more room; Eclipse Slash makes its own folder inside it">
+          Choose cache folder…
+        </button>
+        {picked ? (
+          <button className="btn ghost" onClick={() => void backToDefault()} data-testid="cache-folder-default">
+            Use the default folder
+          </button>
+        ) : null}
+      </div>
+      {err ? (
+        <p className="hint warn" role="alert" data-testid="cache-folder-error">
+          {err}
+        </p>
+      ) : null}
+      {st.missing ? (
+        <p className="hint warn" role="status" data-testid="cache-folder-missing">
+          Your cache folder {st.missing} isn't there (is that drive plugged in?). Eclipse Slash is using the default folder until it's back.
+        </p>
+      ) : null}
+      {st.next ? (
+        <div className="row hint" role="status" data-testid="cache-folder-next">
+          <span className="grow">
+            After a restart, new playable copies, proxies and analysis go to <span className="mono">{st.next}</span>. What's already in the
+            current folder stays there (use Clear cache first if you want that space back).
+          </span>
+          <button className="btn small" onClick={() => void restart()} data-testid="cache-folder-restart" title="Saves your project, then restarts Eclipse Slash">
+            Restart now
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const WEB = import.meta.env.VITE_WEB === "1";
 const gb = (b: number) => `${(b / 2 ** 30).toFixed(1)} GB`;
 
@@ -653,6 +724,7 @@ function Cache() {
         <span className="mono val">{cap} GB</span>
       </label>
       {WEB ? null : <p className="hint">Proxies pause by themselves when the drive has less than 5 GB free.</p>}
+      {WEB || !st ? null : <CacheFolder st={st} reload={load} />}
       <div className="row">
         <button
           className="btn danger"
