@@ -349,6 +349,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   const px = xOf(g, st.frame);
   if (px >= g.head - 1 && px <= W + 1) {
     const x = Math.round(px) + 0.5;
+    ctx.fillStyle = alpha(LIVE.gold, 0.16);
+    ctx.fillRect(Math.round(px) - 1, 0, 3, R.bottom); // soft glow beside the line
     ctx.fillStyle = LIVE.gold;
     ctx.fillRect(Math.round(px), 0, 1, R.bottom);
     const cy = 8 * s;

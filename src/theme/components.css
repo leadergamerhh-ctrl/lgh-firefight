@@ -922,3 +922,21 @@ input[type="range"]:active::-webkit-slider-thumb {
     transition-duration: 1ms !important;
   }
 }
+
+/* ---- M3: screen entrances (opacity only on .app so fixed children stay put) ---- */
+.start {
+  animation: fade-in var(--dur-base) var(--ease-out) 1;
+}
+.start-card {
+  animation: rise-in var(--dur-slow) var(--ease-out) 1;
+}
+.app {
+  animation: fade-in var(--dur-base) var(--ease-out) 1;
+}
+.swipe {
+  animation: fade-in var(--dur-fast) var(--ease-out) 1;
+}
+/* Cards spring back with a little overshoot when they settle. */
+.card {
+  transition: transform var(--dur-base) var(--ease-snap), opacity var(--dur-fast) var(--ease-out);
+}
