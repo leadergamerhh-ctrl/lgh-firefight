@@ -4,6 +4,7 @@
  * (colour, duplicate, delete, move, height, collapse, add track). Drag a header to reorder; a glowing line shows
  * where it will land. "+ Add track" sits under the last one.
  */
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import type { TimelineTrack, TrackHeight } from "../../edit/model";
 import { edit, openDialog, toast, useApp, doUndo } from "../../state/store";
@@ -202,7 +203,7 @@ export function addFromTemplate(name: string, at?: number) {
 
 function AddMenu({ at, close }: { at: { x: number; y: number }; close: () => void }) {
   useDismiss(close);
-  return (
+  return createPortal(
     <div className="menu" style={{ position: "fixed", left: Math.min(window.innerWidth - 220, at.x), top: Math.min(window.innerHeight - 200, at.y) }} role="menu" data-testid="add-track-menu">
       {FREE_TEMPLATES.map((t) => (
         <button
@@ -218,7 +219,8 @@ function AddMenu({ at, close }: { at: { x: number; y: number }; close: () => voi
           </span>
         </button>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -246,7 +248,7 @@ function TrackMenu({ at, close, rename }: { at: { x: number; y: number; t: Timel
     ["M", "Medium"],
     ["L", "Large"],
   ];
-  return (
+  return createPortal(
     <div className="menu" style={{ position: "fixed", left: Math.min(window.innerWidth - 250, at.x), top: Math.min(window.innerHeight - 460, at.y) }} role="menu" data-testid="track-menu">
       {item("Rename", rename, "F2", false, "track-menu-rename")}
       <div className="menu-tags" role="group" aria-label="Colour">
@@ -293,6 +295,7 @@ function TrackMenu({ at, close, rename }: { at: { x: number; y: number; t: Timel
             "track-menu-delete",
           )
         : null}
-    </div>
+    </div>,
+    document.body,
   );
 }

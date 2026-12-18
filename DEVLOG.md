@@ -772,3 +772,8 @@ Each entry gives what changed and why.
 - Added `src/state/problem.ts`, `reportProblem`, and the "What went wrong" Details dialog.
 - No selector changes were needed. `septracks.spec.ts` ("Cancelled. Nothing was exported") passes unchanged: plain messages we wrote are passed through as written.
 - `sfxboard.spec.ts` "G opens ideas" failed once in a full run and passed on re-run (timing, untouched by this change).
+
+## 2.7.33: track menu clicks did nothing
+- **Cause:** the track menu and the "+ Add track" menu were drawn inside the track-header strip, which is click-through on purpose (`pointer-events: none` in `tracks.css`, so clicks reach the timeline). The menus inherited that, so every click on a menu item fell through to the timeline canvas underneath (Playwright: "timeline-canvas intercepts pointer events"). Both the click-through rule and the menu placement date from the original Tracks work (`1bee1a5`, `5adf09a`), so this was **not** caused by the 2.7 polish. It simply had no test that used a real click.
+- **Fix:** both menus now render into `document.body` (`createPortal`), the same pattern as the SFX panel. Looks, position, clamping, animation, Escape and click-outside are unchanged. The other menus (clip, audio clip, Cinematic badge, Editor) are not inside any click-through parent, so they were left alone.
+- **Tests:** new `tests/e2e/trackmenu.spec.ts` with real mouse clicks (add track; rename, colour, heights, collapse, switch off/on, duplicate, move up/down, add below, delete; delete with clips + Ctrl+Z; click-outside and Escape; Motion Full/Reduced/Off). On the old code 5 of 7 failed; on the new code all 7 pass.
