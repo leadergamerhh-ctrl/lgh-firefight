@@ -195,6 +195,23 @@ function Rules() {
         <input type="checkbox" checked={p.hearApproved} onChange={(e) => void setSfxPrefs({ hearApproved: e.target.checked })} />
         <span>Hear approved sounds while the timeline plays</span>
       </label>
+      <h3 className="sub">Drag Anywhere</h3>
+      {(
+        [
+          ["lane", "Show the SFX lane under V1 when there are kept sounds"],
+          ["dragPreview", "Hear a sound quietly when a drag rests on the timeline"],
+          ["snapWords", "Snap dragged sounds to words"],
+          ["snapVoice", "Snap dragged sounds to where talking starts and stops"],
+          ["snapGame", "Snap dragged sounds to game hits"],
+          ["momentNote", "After a move, say when the new spot looks like a different moment"],
+        ] as const
+      ).map(([k, label]) => (
+        <label className="setting check" key={k}>
+          <input type="checkbox" checked={p[k] !== false} onChange={(e) => void setSfxPrefs({ [k]: e.target.checked })} data-testid={`sfx-set-${k}`} />
+          <span>{label}</span>
+        </label>
+      ))}
+      <p className="faint">Snapping to the playhead, clip edges, markers and other sounds is always on. Press S to switch snapping off, or hold Shift while dragging.</p>
       <div className="setting">
         <span>In Swipe review, pick sounds</span>
         <div className="row seg" role="radiogroup" aria-label="When to pick sounds in Swipe review">

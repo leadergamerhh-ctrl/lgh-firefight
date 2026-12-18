@@ -196,3 +196,35 @@ Measured in a release build on the development container (not the SER8):
 
 Run it with `cargo test --release --test septracks -- --ignored --nocapture one_hour` (it builds a 1-hour test file
 first, which takes several minutes). On the SER8 the write speed of the export drive will matter most.
+
+## Drag Anywhere (2.6): a 2-hour edit with 200 kept sounds
+
+Measured in Chromium on the development container (mock build, not the SER8), by
+`tests/e2e/sfxdrag.spec.ts` › "Drag Anywhere timings…" (runs in the normal UI suite):
+
+| What | Result (3 runs) | Target |
+| --- | --- | --- |
+| Timeline draw while dragging a sound (snapping on, 95th percentile) | 2.3–4.0 ms | < 16.7 ms (60 fps) |
+| Drop → block drawn at its new place (median of 5 drops) | 34–43 ms | ≤ 50 ms |
+| Drop → block drawn (slowest single drop) | 74–93 ms | — |
+| Ctrl+G → three cards for the spot on screen | 38–92 ms | ≤ 1 s |
+| Swipe Picks cached preview start (existing test) | 27–44 ms | ≤ 150 ms |
+
+The slowest single drops are not Drag Anywhere's own work (the drop itself takes about 14 ms of script): any edit on
+this 2-hour, 200-sound project redraws the panels, and a plain `M` (marker) press on the same project measured
+9–72 ms. The median is under budget; the slow tail is worth a look on the SER8.
+
+## Tracks (2.4, measured in 2.6): a 2-hour recording with 8 tracks + 4 free tracks
+
+Measured by `src/export/tracksPerf.test.ts` (runs in `npm test`, development container, not the SER8): a 2-hour
+recording with 8 audio tracks, 180 clips on the timeline and 4 sync-locked free tracks holding 240 clips.
+
+| What | Result | Target |
+| --- | --- | --- |
+| Ripple delete with sync lock (236 clips move) | 4.3 ms | instant (< 16.7 ms) |
+| Save project / open project | 1 ms / 1 ms (0.15 MB file) | < 1 s |
+| Premiere XML, all 12 audio tracks (linked mode) | 30 ms (2.7 MB) | < 2 s |
+| Premiere XML, WAV-per-track mode | 30 ms | < 2 s |
+| EDL | 2 ms | < 1 s |
+
+The XML checker passes on both XML files and finds all 12 A-tracks.

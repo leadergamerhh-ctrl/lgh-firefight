@@ -12,11 +12,13 @@ import { fx } from "../../ui/fx";
 import { clock } from "../engine/cues";
 import { resolveCuePosition, sfxOf, usesOf } from "../engine/board";
 import { setGain } from "../engine/decide";
-import { keepCard } from "../swipepicks/commands";
+import { keepCard, pickPrefs } from "../swipepicks/commands";
 import { sfxPrefs, useSfx } from "../store";
 import type { SfxCue, Sound } from "../types";
 import type { SfxSoundPayload } from "../../ui/dnd";
 import { openSpot } from "../swipepicks/spotCommands";
+import { momentNote } from "../swipepicks/spotMode";
+import { ideaCtx } from "../actions";
 import { cueSpan } from "./laneLayout";
 import { useLane } from "./laneActions";
 import { duplicateCue, guardAt, moveCue, nudgeCue, placeSound, trimHead, trimTail } from "./ops";
@@ -57,9 +59,11 @@ export function quietNotes(p: Project, hash: string | null, seqF: number, except
   return notes;
 }
 
-const done = (what: string, p: Project, id: string | null, seqF: number, hash: string | null) => {
+const done = (what: string, p: Project, id: string | null, seqF: number, hash: string | null, extra: string | null = null) => {
   if (id) useLane.setState({ sel: id });
   const notes = quietNotes(p, hash, seqF, id ?? undefined);
+  // "Moment here looks like Hype · Suggest for this spot?" (the button is right there in the toast).
+  if (extra) notes.push(id ? `${extra} · Suggest for this spot?` : extra);
   // "Suggest for this spot" for 4.5 s after a drop or move; ignoring it does nothing.
   const acts = id ? [{ label: "Suggest for this spot", run: () => openSpot(seqF, "block", id) }, { label: "Undo", run: doUndo }] : [{ label: "Undo", run: doUndo }];
   toast(`${what}${notes.length ? ` · ${notes.join(" · ")}` : ""}`, notes.length ? "warn" : "good", acts, 4500);
@@ -155,7 +159,10 @@ export function moveBlock(id: string, seqF: number, copy: boolean): boolean {
       }
       return log(y, `SFX Board · Drag Anywhere: ${copy ? "copied" : "moved"} "${q.soundName ?? "sound"}" to ${clock(msOf(x, f))}`);
     }, `${copy ? "Duplicate" : "Move"} sound "${q.soundName ?? "sound"}"`);
-    if (ok) done(copy ? `Added a copy of "${q.soundName ?? "the sound"}".` : `Moved "${q.soundName ?? "the sound"}".`, project()!, newId, f, q.soundHash);
+    if (!ok) return;
+    const now = project()!;
+    const mn = !copy && sfxPrefs().momentNote !== false ? momentNote(now, q, from?.seqF ?? null, f, ideaCtx(), pickPrefs()) : null;
+    done(copy ? `Added a copy of "${q.soundName ?? "the sound"}".` : `Moved "${q.soundName ?? "the sound"}".`, now, newId, f, q.soundHash, mn);
   };
   guarded(p, q.category, f, q.override ? (from?.clip?.id ?? null) : null, go);
   return true;

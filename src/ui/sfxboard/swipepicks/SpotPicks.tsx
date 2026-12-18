@@ -2,7 +2,7 @@
  * 2.6 Drag Anywhere · "Picks for 0:12.4": three cards matched to one exact spot (a pin, or a kept sound Hayden asked
  * to re-suggest). Same cards, swipes and keys as the per-clip hand; Esc or "Remove pin" puts the panel back.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "../../../edit/model";
 import { useApp } from "../../../state/store";
 import { useCustom } from "../../../settings/store";
@@ -38,6 +38,21 @@ export function SpotPicks({ p }: { p: Project }) {
   const reduce = useApp((s) => s.prefs.reduceMotion);
   const [focus, setFocus] = useState(0);
   useEffect(() => setFocus(0), [spot]);
+  // Keyboard first: the cards take focus when a spot opens (1/2/3, arrows, Esc work at once), and the timeline gets
+  // it back when they close.
+  const root = useRef<HTMLDivElement>(null);
+  const spotKey = spot ? `${spot.kind}:${spot.seqF}:${spot.cueId ?? ""}` : "";
+  useEffect(() => {
+    if (!spotKey || browse) return;
+    root.current?.focus({ preventScroll: true });
+  }, [spotKey, browse]);
+  useEffect(() => {
+    const el = root;
+    return () => {
+      const a = document.activeElement;
+      if (!a || a === document.body || (el.current && el.current.contains(a))) (document.querySelector('[data-testid="timeline-canvas"]') as HTMLElement | null)?.focus({ preventScroll: true });
+    };
+  }, []);
   const h = spotHand(p);
   if (!spot || !h) return null;
   const { picks, cards } = h;
@@ -103,7 +118,7 @@ export function SpotPicks({ p }: { p: Project }) {
   };
 
   return (
-    <div className={`sp spot ${reduce ? "reduce" : ""}`} tabIndex={0} onKeyDown={onKey} data-testid="spot">
+    <div ref={root} className={`sp spot ${reduce ? "reduce" : ""}`} tabIndex={0} onKeyDown={onKey} data-testid="spot">
       <div className="row sp-top">
         <span className="spot-pin" aria-hidden />
         <strong data-testid="spot-title">Picks for {time}</strong>

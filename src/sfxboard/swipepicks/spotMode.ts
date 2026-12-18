@@ -11,7 +11,8 @@ import { NEIGHBOUR_GUARD_MS, type IdeaCtx } from "../engine/ideas";
 import { buildContext, detectIntents, type ClipContext, type RankedIntent } from "../engine/context";
 import { rankPool, wantedCats, type Candidate } from "../engine/fit";
 import { rejectedFor } from "../engine/picks";
-import type { Intent, PickPrefs } from "../engine/palette";
+import { INTENT_NAME, type Intent, type PickPrefs } from "../engine/palette";
+import type { Category } from "../types";
 
 /** Where the cards are for: a pin, or a kept sound's block ("Suggest for this spot"). */
 export interface Spot {
@@ -37,8 +38,8 @@ export interface SpotPicks {
 /** Within this distance of a clip edge, the why-line says "near a cut". */
 export const NEAR_CUT_MS = 250;
 
-/** Picks for one exact timeline frame. `intent` = the Moment Hayden chose for this spot (null = detect). */
-export function spotPicks(p: Project, spot: Spot, ctx: IdeaCtx, prefs: PickPrefs, intent: Intent | null = null, skipped: ReadonlySet<string> = new Set()): SpotPicks {
+/** The moment around one timeline frame: the clip under it, the listening context, and any one-line note. */
+function spotContext(p: Project, spot: Spot, ctx: IdeaCtx): { at: ReturnType<typeof srcFrameAt>; cue: CueCandidate; c: ClipContext; note: string | null; rejected: Set<string> } {
   const s = sfxOf(p);
   const seqMs = f2ms(spot.seqF, p.seq.fps);
   const at = srcFrameAt(p, spot.seqF);
@@ -69,6 +70,29 @@ export function spotPicks(p: Project, spot: Spot, ctx: IdeaCtx, prefs: PickPrefs
     c = buildContext(null, { inMs: 0, outMs: 4000, markers: [], reactionMs: null }, cue, { tagNames: [], guarded: false, guardName: null, nearProtected: false });
     note = "No footage here, so nothing to match against: showing big-moment and transition sounds.";
   }
+  return { at, cue, c, note, rejected };
+}
+
+/**
+ * "Moment here looks like Hype": after Hayden moves a kept sound, the moment type at its new spot when that differs
+ * from where it came from and the sound's category isn't one that moment calls for (null = nothing to say).
+ */
+export function momentNote(p: Project, q: { category: Category | null }, fromF: number | null, toF: number, ctx: IdeaCtx, prefs: PickPrefs): string | null {
+  const top = (f: number) => {
+    const r = spotContext(p, { seqF: f, kind: "block" }, ctx);
+    return r.at ? (detectIntents(r.c, prefs.words, null)[0] ?? null) : null;
+  };
+  const now = top(toF);
+  if (!now || (q.category && prefs.palette[now.intent].includes(q.category))) return null;
+  if (fromF !== null && top(fromF)?.intent === now.intent) return null;
+  return `Moment here looks like ${INTENT_NAME[now.intent].split(" / ")[0]}`;
+}
+
+/** Picks for one exact timeline frame. `intent` = the Moment Hayden chose for this spot (null = detect). */
+export function spotPicks(p: Project, spot: Spot, ctx: IdeaCtx, prefs: PickPrefs, intent: Intent | null = null, skipped: ReadonlySet<string> = new Set()): SpotPicks {
+  const s = sfxOf(p);
+  const seqMs = f2ms(spot.seqF, p.seq.fps);
+  const { at, cue, c, note, rejected } = spotContext(p, spot, ctx);
   const intents = detectIntents(c, prefs.words, intent ?? (at ? null : "big"));
   const fams = new Set(ctx.sounds.filter((x) => rejected.has(x.hash) && x.family).map((x) => x.family));
   if (fams.size) for (const x of ctx.sounds) if (fams.has(x.family)) rejected.add(x.hash);

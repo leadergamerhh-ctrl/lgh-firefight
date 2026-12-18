@@ -280,6 +280,33 @@ suit each moment, and **Reset learning**.
 Nothing about this needs the internet or costs anything. Your sound files are only read. With nothing kept, every
 export is exactly what it was before.
 
+## Drag Anywhere: put sounds exactly where you want
+
+Every kept sound is a block on the **SFX lane** under V1, at its real time and length. Nothing is ever added on its
+own: a sound only lands where you keep or drop it.
+
+- **Drag a sound in.** Every Swipe Picks card and every library row has a **⠿ grip**. Drag it over the timeline: a
+  ghost block shows where it lands and a gold line shows what it snaps to. Let go to keep it there. Shift+Enter puts
+  the focused card on the playhead.
+- **Move, copy, trim, level.** Drag a block's middle to move it (Alt: copy), its edges to trim (the hit stays put;
+  hold Ctrl on the start edge to keep the start instead), and its top line up or down for the level. `,` `.` nudge a
+  selected sound one frame, `<` `>` ten frames.
+- **Snapping.** Playhead, clip edges, markers, other sounds, words, where talking starts and stops, and game hits.
+  S turns snapping off; holding Shift while dragging ignores it for that drag.
+- **Picks for any spot.** Ctrl+G drops a gold pin at the playhead (or right-click → *Pick sounds for this spot*, or
+  drag **♪ Pin** from the SFX Board header). You get three cards matched to that exact moment; Keep puts the
+  sound's hit on the pin. Esc removes the pin and adds nothing.
+- **Swap in place.** Right-click a block → *Suggest for this spot* (three cards) or *Swap sound…* (your library).
+  The new sound takes the same spot and timing; your level stays if you changed it.
+- **Guardrails.** A comedy sound on a protected clip (Cinematic, Emotional…) asks one line first. Too many sounds
+  close together, or the same one again, only warns. Every action is one Ctrl+Z.
+- **Edits keep up.** A sound on footage stays on that moment when you trim, move or ripple; a sound pinned to
+  timeline time stays at that time, like a marker. Playback and every export (Premiere XML markers and SFX track,
+  EDL, markers CSV, cue sheet) use the new positions and trims. The cue sheet gets a *Placed by* column once
+  something was dragged or picked. With no sounds moved, exports are the same as 2.5.
+- **Settings → SFX Board → Drag Anywhere** turns the lane, the quiet drag preview, snapping to words / talking /
+  game hits, and the "Moment here looks like…" note on or off.
+
 ## Cinematic Open: your story intro, auto-edited
 
 Cinematic Open (`Alt+O`, the **Cinematic Open** tab) builds a cinematic intro from your footage, cut to a song you
@@ -363,7 +390,7 @@ shortcut by name, shows only the ones you changed, saves and loads your keymap a
 | `Shift+Delete` | Ripple delete (the selected clips, or the marked in–out range) |
 | `Alt+←` / `Alt+→` | Move the clip one place left / right |
 | `Alt+,` / `Alt+.` | Nudge one frame |
-| `,` / `.` | Insert / overwrite the source monitor's marked range at the playhead |
+| `,` / `.` | Insert / overwrite the source monitor's marked range at the playhead (with a sound selected on the SFX lane: nudge it one frame) |
 
 | Timeline | |
 |---|---|
@@ -371,6 +398,8 @@ shortcut by name, shows only the ones you changed, saves and loads your keymap a
 | `=` / `-` / `\` | Zoom in / out / to fit |
 | `M` | Marker |
 | `S` | Snapping on/off |
+| `Ctrl+G` | Drop a pin at the playhead: three sound cards for that spot (`Esc` removes it) |
+| `<` / `>` | Nudge the selected sound on the SFX lane ten frames |
 
 | Review | |
 |---|---|
@@ -517,6 +546,11 @@ playback), and moving the cache folder (Storage shows where it is).
 | Projects | Wherever you save them (`*.eclipse`; older `*.firefight` files open and save in place) |
 
 In the portable copy, all of these are in `Eclipse Slash data\` next to `Eclipse Slash.exe`.
+
+Short on space? **Settings → Storage → Choose cache folder…** moves the cache to another drive (Eclipse Slash makes an
+`Eclipse Slash cache` folder inside the one you pick). It switches at the next start; "Restart now" saves your
+project first. What's in the old folder stays there until you use Clear cache. If that drive is unplugged when you
+start, Eclipse Slash uses the default folder and Settings tells you.
 
 **To clear the cache**, use Settings → Storage → **Clear cache**. It shows how much space the cache uses. You can
 also set a size limit there (default 50 GB). Past it, the recordings you used least recently are removed from the

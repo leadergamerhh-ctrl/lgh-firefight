@@ -575,8 +575,14 @@ Each entry gives what changed and why.
     - **Auto-analyse switch** (Settings → Defaults, on by default): off means a new recording only gets its playable
       copy, audio and proxy; Analysis and Shots wait for "Analyse" (Bin, per recording or all). Rust test
       `auto_analyse.rs` proves the queue skips exactly those two jobs and that Analyse adds each once.
-    - **Cache folder choice: back end only** (`paths::cache_dir_for`, `check_cache_folder`, `restart_app`). The
-      Settings UI for it is not built yet; the 2-hour 8+4-track performance run is not done. Both are open.
+    - **Cache folder choice** (`paths::cache_dir_for`, `check_cache_folder`, `restart_app`; Settings → Storage →
+      "Choose cache folder…"). Eclipse Slash makes its own "Eclipse Slash cache" folder inside the one Hayden picks and
+      switches at the next start ("Restart now" saves first), so no job ever has files in two places; the old folder is
+      left alone. A picked drive that's unplugged at start falls back to the default and Settings says so. e2e:
+      customise.spec › "choose the cache folder" (finished in 2.6).
+    - **2-hour 8+4-track run** (finished in 2.6, `src/export/tracksPerf.test.ts`): 8 source tracks + 4 sync-locked
+      free tracks with 240 clips; ripple delete 4 ms, save/load 1 ms each, Premiere XML 30 ms (2.7 MB), EDL 2 ms.
+      Numbers in PERFORMANCE.md.
 
 44. **SFX Board · Swipe Picks (2.5, on top of 2.4; `docs/SFX_SWIPE_PICKS_PROGRESS.md`).** "Give me three options;
     if I don't like one, replace it with another one. If I don't like all three, let me re-roll. But the sound effect
@@ -676,6 +682,16 @@ Each entry gives what changed and why.
       moved suggested sound reads "Dragged" in the cue sheet's "Placed by" column; the tail trim (`soundEndMs`) now
       exports (the clip's out point and length), which changes nothing when there is no tail trim. Playback starts
       each sound from the cue's lead (hit minus file start), so a head trim plays from the trimmed point.
+    - **M4 · Polish and checks.** Settings → SFX Board → Drag Anywhere (lane, drag preview, snap to words / talking /
+      game hits, "Moment here looks like…" note); the note itself (after a move onto a different kind of moment, in
+      the toast next to "Suggest for this spot"); the spot cards take keyboard focus when they open (found by the
+      new 1366×768 + Reduce motion test: Esc after Ctrl+G didn't clear the pin while focus stayed on the timeline).
+      Timings on a 2-hour edit with 200 sounds in PERFORMANCE.md: drag draw p95 2–4 ms, drop → drawn median 34–43 ms
+      (slowest single drop 74–93 ms, same as any edit on that project), spot cards 38–92 ms. The drop budget is
+      checked on the median of 5 drops because single drops vary with unrelated panel redraws. The real-app smoke
+      now drags the kept card onto the timeline, drops a pin, keeps a pick, nudges it and checks both sounds in the
+      Premiere XML. Not done: "drag a block onto the panel to remove it" (Delete and right-click → Remove do it).
+      Version 2.6.0 (covers Drag Anywhere and Separate tracks).
 
 46. **2.6 Premiere Separate Tracks** (`docs/PREMIERE_SEPARATE_TRACKS_PROGRESS.md`): every audio track, and the sound
     effects, on their own tracks in Premiere.

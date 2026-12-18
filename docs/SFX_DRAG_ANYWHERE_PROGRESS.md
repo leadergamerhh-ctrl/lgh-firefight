@@ -90,6 +90,26 @@ Paste the Drag Anywhere prompt again to carry on. Resume from the first unticked
     attack on pin + pins not saved, swap keeps gain/timing, skipped), `dragExport.test.ts` (3), e2e +3 (pin + keep
     + undo and Esc; Suggest + Swap + ♪ pin drag; Swap sound… library + Browse/Close).
   - Added to PREMIERE_IMPORT_CHECK.md: "2.6 Drag Anywhere: the 3-minute check".
-- [ ] M4 · Polish + final verification (2.6.0)
+- [x] M4 · Polish + final verification (2.6.0)
+  - Settings → SFX Board → **Drag Anywhere**: SFX lane shown, quiet drag preview, snap to words / talking / game hits,
+    "Moment here looks like…" note (all on by default; searchable in Settings).
+  - **"Moment here looks like Hype · Suggest for this spot?"** in the move toast when a kept sound lands on a
+    different kind of moment and its category doesn't fit there (`momentNote`, unit-tested; the toast's
+    "Suggest for this spot" button is right there).
+  - Spot cards take keyboard focus on open (1/2/3, arrows, Esc at once) and give it back to the timeline on close.
+  - Checks: 1366×768 + Reduce motion e2e (settings saved, a block moves with one undo, the spot cards fit, no ping),
+    privacy (every new e2e flow asserts zero off-machine requests), timings on a 2-hour / 200-sound edit (see
+    PERFORMANCE.md), real-app smoke extended with drag → pin → keep → nudge → export.
+  - Version bumped once to **2.6.0** (also covers Premiere Separate Tracks). README: "Drag Anywhere: put sounds exactly
+    where you want" and the new keys in the keyboard map.
+  - Not done: dragging a block onto the panel to remove it (Delete or right-click → Remove the sound do it; this was
+    optional in the prompt's file list, not an acceptance item).
 
-Resume here: M4.
+All milestones done. Needs Hayden: the 3-minute Premiere check (PREMIERE_IMPORT_CHECK.md, "2.6 Drag Anywhere").
+
+## Final full suite (2.6.0, with the cache folder and the 8+4-track run)
+
+13/13 passed: tsc, eslint, vitest 46 files / 556 tests, Rust (106 test binaries' results all ok, incl. safety audit),
+real pipeline, Callout ground truth, ground truth 56, mock build, Playwright 80, browser edition 3, real-app smoke
+(phase 1: 13 steps, Callout: 8 steps, SFX Board + Cinematic Open: 10 steps, including a real pointer drag of a kept
+sound onto the timeline, a Ctrl+G pin kept and nudged, and an XML with 2 SFX markers), recordings byte-identical.

@@ -481,3 +481,167 @@ test("Swap sound…: any library sound for a kept sound's spot, same id and timi
   expect(await cues(page)).toHaveLength(1);
   expect((await cues(page))[0]!.soundName).toBe("Bonk");
 });
+
+// ---------- M4: settings, small screen, Reduce motion ----------
+
+test("Settings → SFX Board → Drag Anywhere switches are saved; at 1366×768 with Reduce motion a block still moves (one undo) and the spot cards fit on screen", async ({ browser }) => {
+  const ctx = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1366, height: 768 } });
+  const page = await ctx.newPage();
+  const urls = watchRequests(page);
+  await openSpoken(page);
+  await addLibrary(page);
+  const sfxSetting = (k: string) => page.evaluate((k) => (window as unknown as { __ff: { settings: { sfxBoard?: Record<string, unknown> } } }).__ff.settings.sfxBoard?.[k], k);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByTestId("settings-dialog").getByRole("tab", { name: "SFX Board" }).click();
+  for (const k of ["lane", "dragPreview", "snapWords", "snapVoice", "snapGame", "momentNote"]) await expect(page.getByTestId(`sfx-set-${k}`)).toBeChecked();
+  await page.getByTestId("sfx-set-dragPreview").uncheck();
+  await expect.poll(() => sfxSetting("dragPreview")).toBe(false);
+  await page.getByTestId("sfx-set-snapWords").uncheck();
+  await expect.poll(() => sfxSetting("snapWords")).toBe(false);
+  await page.getByTestId("sfx-set-snapWords").check();
+  await expect.poll(() => sfxSetting("snapWords")).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
+
+  await keepOne(page);
+  const [q] = await cues(page);
+  const f0 = await hitFrame(page, q!.id);
+  const fps = await seqFps(page);
+  await zoomTo(page, f0);
+  const b = await blockBox(page, q!.id);
+  const body = { x: b.x + b.w / 2, y: b.y };
+  await page.keyboard.down("Shift"); // free, so it lands where it's dropped
+  await pointerDrag(page, body, { x: body.x + 60, y: body.y });
+  await page.keyboard.up("Shift");
+  await expect.poll(() => hitFrame(page, q!.id)).not.toBe(f0);
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => hitFrame(page, q!.id)).toBe(f0);
+
+  await page.getByTestId("timeline-canvas").focus();
+  await setFrame(page, f0 + 2 * Math.round(fps));
+  await page.keyboard.press("Control+g");
+  await expect(page.getByTestId("spot")).toBeVisible();
+  await expect(page.getByTestId("spot")).toHaveClass(/reduce/);
+  const card = await page.getByTestId("spot-card").first().boundingBox();
+  expect(card).not.toBeNull();
+  expect(card!.x + card!.width).toBeLessThanOrEqual(1366);
+  expect(card!.y + card!.height).toBeLessThanOrEqual(768);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("spot")).toHaveCount(0);
+  expect(await cues(page)).toHaveLength(1);
+  expect(offsite(urls)).toEqual([]);
+  await ctx.close();
+});
+
+test("Drag Anywhere timings on a 2-hour edit with 200 kept sounds: drag draws inside a 60 fps frame, drop → block drawn ≤ 50 ms, spot cards ≤ 1 s", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openSpoken(page);
+  await addLibrary(page);
+  await keepOne(page);
+  const [q0] = await cues(page);
+  // Grow the edit to two hours (the real clips repeated with new ids) and spread 200 kept sounds across it, pinned
+  // to timeline time so each sits where it's put.
+  const info = await page.evaluate((id0) => {
+    type It = { kind: string; frames?: number; clip?: { id: string; inF: number; outF: number; mediaKey: string } };
+    const w = window as unknown as { __ffApp: { getState(): { h: { present: { seq: { fps: [number, number]; items: It[] }; media: { key: string; fps: [number, number] }[]; sfx: { cues: Record<string, unknown>[] } } } }; setState(p: object): void } };
+    const s = w.__ffApp.getState();
+    const p = s.h.present;
+    const sf = p.seq.fps[0] / p.seq.fps[1];
+    const base = p.seq.items.filter((i) => i.kind === "clip");
+    const lenOf = (i: It) => {
+      const m = p.media.find((x) => x.key === i.clip!.mediaKey)!;
+      return Math.round(((i.clip!.outF - i.clip!.inF) * sf) / (m.fps[0] / m.fps[1]));
+    };
+    const items: It[] = [];
+    let total = 0;
+    for (let n = 0; total < 7200 * sf; n++) {
+      const i = base[n % base.length]!;
+      items.push({ ...i, clip: { ...i.clip!, id: n < base.length ? i.clip!.id : `long-${n}` } });
+      total += lenOf(i);
+    }
+    const q = p.sfx.cues.find((c) => c.id === id0)!;
+    const many = Array.from({ length: 199 }, (_, n) => ({ ...q, id: `perf-q-${n}`, anchor: "sequence", seqF: Math.round(((n + 1) * total) / 201) }));
+    w.__ffApp.setState({ h: { ...s.h, present: { ...p, seq: { ...p.seq, items }, sfx: { ...p.sfx, cues: [...p.sfx.cues, ...many] } } } });
+    return { frames: total, clips: items.length };
+  }, q0!.id);
+  expect(info.frames / (await seqFps(page))).toBeGreaterThanOrEqual(7200);
+  expect(await cues(page)).toHaveLength(200);
+
+  const f0 = await hitFrame(page, q0!.id);
+  await zoomTo(page, f0);
+  const b = await blockBox(page, q0!.id);
+  const body = { x: b.x + b.w / 2, y: b.y };
+  // Warm-up drag (not measured), then undo it.
+  await page.keyboard.down("Shift");
+  await pointerDrag(page, body, { x: body.x + 40, y: body.y });
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => hitFrame(page, q0!.id)).toBe(f0);
+
+  // A long drag with snapping on (ghost, drop line, snap search every move), collecting draw costs and frame gaps.
+  await page.evaluate(() => {
+    const w = window as unknown as { __ffDrawMs: number[]; __gaps: number[]; __on: boolean };
+    w.__ffDrawMs.length = 0;
+    w.__gaps = [];
+    w.__on = true;
+    let last = performance.now();
+    const tick = (t: number) => {
+      w.__gaps.push(t - last);
+      last = t;
+      if (w.__on) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.mouse.move(body.x, body.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 120; i++) await page.mouse.move(body.x + (i % 60) * 4, body.y + (i % 2));
+  await page.mouse.move(body.x, body.y);
+  await page.mouse.up();
+  const r = await page.evaluate(() => {
+    const w = window as unknown as { __ffDrawMs: number[]; __gaps: number[]; __on: boolean };
+    w.__on = false;
+    return { draw: [...w.__ffDrawMs], gaps: w.__gaps.slice(2) };
+  });
+  // Drop → the block drawn at its new place: five drops, from the pointerup event to the end of the draw showing it.
+  const drops: number[] = [];
+  let from = await hitFrame(page, q0!.id);
+  for (let n = 0; n < 5; n++) {
+    const bb = await blockBox(page, q0!.id);
+    const at = { x: bb.x + bb.w / 2, y: bb.y };
+    await page.evaluate(() => {
+      const w = window as unknown as { __pu: number; __ffDrawEnd: number };
+      w.__pu = 0;
+      addEventListener("pointerup", (e) => {
+        w.__pu = e.timeStamp;
+        w.__ffDrawEnd = 0;
+      }, { capture: true, once: true });
+    });
+    await page.keyboard.down("Shift");
+    await pointerDrag(page, at, { x: at.x + (n % 2 ? -50 : 50), y: at.y });
+    await page.keyboard.up("Shift");
+    const ms = await page.waitForFunction(() => {
+      const w = window as unknown as { __pu: number; __ffDrawEnd: number };
+      return w.__ffDrawEnd > 0 && w.__pu > 0 && w.__ffDrawEnd > w.__pu ? w.__ffDrawEnd - w.__pu : false;
+    }, undefined, { timeout: 3000 });
+    drops.push((await ms.jsonValue()) as number);
+    await expect.poll(() => hitFrame(page, q0!.id)).not.toBe(from);
+    from = await hitFrame(page, q0!.id);
+  }
+  const pct = (xs: number[], k: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(k * xs.length))] ?? 0;
+
+  // Spot cards: Ctrl+G → three cards on screen.
+  await page.getByTestId("timeline-canvas").focus();
+  await setFrame(page, f0 + 300);
+  const t0 = Date.now();
+  await page.keyboard.press("Control+g");
+  await expect(page.getByTestId("spot-card").first()).toBeVisible();
+  const handMs = Date.now() - t0;
+  await page.keyboard.press("Escape");
+
+  const out = { sounds: 200, hours: +(info.frames / (await seqFps(page)) / 3600).toFixed(2), dragDrawP95: +pct(r.draw, 0.95).toFixed(2), dragDraws: r.draw.length, frameGapP95: +pct(r.gaps, 0.95).toFixed(1), dropToPixelsMedianMs: +pct(drops, 0.5).toFixed(1), dropToPixelsMaxMs: +Math.max(...drops).toFixed(1), spotHandMs: handMs };
+  console.log(`Drag Anywhere timings: ${JSON.stringify(out)}`);
+  expect(out.dragDraws).toBeGreaterThan(10);
+  expect(out.dragDrawP95, "a drag frame's draw fits a 60 fps frame").toBeLessThan(16.7);
+  expect(out.dropToPixelsMedianMs, "drop → block drawn (median of 5 drops)").toBeLessThanOrEqual(50);
+  expect(out.spotHandMs, "spot cards on screen").toBeLessThanOrEqual(1000);
+});

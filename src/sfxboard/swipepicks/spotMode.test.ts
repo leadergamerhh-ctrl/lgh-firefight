@@ -17,7 +17,7 @@ import type { Word } from "../../callout/types";
 import { emptyTaste } from "../engine/taste";
 import type { Safety } from "../../state/analysis";
 import { placeSound, replaceCueSound } from "../drag/ops";
-import { spotPicks } from "./spotMode";
+import { momentNote, spotPicks } from "./spotMode";
 
 let n = 0;
 function snd(name: string, durMs = 800, o: Partial<Sound> = {}): Sound {
@@ -144,5 +144,18 @@ describe("Smart picks for any spot", () => {
     const top = a.pool[0]!.sound.hash;
     const b = spotPicks(p, { seqF: f, kind: "pin" }, CTX, PREFS, null, new Set([top]));
     expect(b.pool.map((c) => c.sound.hash)).not.toContain(top);
+  });
+
+  it("moving a fail sound from 'oh no' to a loud 'let's go' says the moment looks like Hype; a fitting sound or the same moment says nothing", () => {
+    const p = proj();
+    const from = seqAt(p, 0, 5000);
+    const to = seqAt(p, 2, 22_300);
+    const fail = { category: SOUNDS[0]!.category };
+    expect(fail.category).toBe("fail");
+    expect(momentNote(p, fail, from, to, CTX, PREFS)).toBe("Moment here looks like Hype");
+    expect(momentNote(p, { category: "hype" }, from, to, CTX, PREFS)).toBeNull();
+    expect(momentNote(p, fail, from, from + 1, CTX, PREFS)).toBeNull();
+    // Past the last clip there is no footage to judge, so nothing is said.
+    expect(momentNote(p, fail, from, 10_000_000, CTX, PREFS)).toBeNull();
   });
 });

@@ -235,6 +235,8 @@ export interface SfxPrefs {
   snapWords?: boolean;
   snapVoice?: boolean;
   snapGame?: boolean;
+  /** After moving a kept sound onto a different kind of moment, say so quietly in the toast (default on). */
+  momentNote?: boolean;
 }
 
 export const DEFAULT_PREFS: SfxPrefs = {

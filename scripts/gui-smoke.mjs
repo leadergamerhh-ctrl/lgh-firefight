@@ -54,7 +54,7 @@ if (!only3) try {
   };
   const click = async (tid) => wd("POST", `${S}/element/${await find(tid)}/click`, {});
   const keys = async (...ks) => {
-    const MOD = { Control: "", Shift: "", Escape: "", Alt: "" };
+    const MOD = { Control: "", Shift: "", Escape: "", Alt: "", End: "\uE010", ArrowLeft: "\uE012", ArrowRight: "\uE014" };
     const k = ks.map((x) => MOD[x] ?? x);
     const actions = [...k.map((v) => ({ type: "keyDown", value: v })), ...k.reverse().map((v) => ({ type: "keyUp", value: v }))];
     await wd("POST", `${S}/actions`, { actions: [{ type: "key", id: "kb", actions }] });
@@ -213,7 +213,7 @@ async function calloutPhase() {
     };
     const click = async (tid) => wd("POST", `${S}/element/${await find(tid)}/click`, {});
     const keys = async (...ks) => {
-      const MOD = { Control: "", Shift: "", Escape: "", Alt: "" };
+      const MOD = { Control: "", Shift: "", Escape: "", Alt: "", End: "\uE010", ArrowLeft: "\uE012", ArrowRight: "\uE014" };
       const k = ks.map((x) => MOD[x] ?? x);
       const actions = [...k.map((v) => ({ type: "keyDown", value: v })), ...k.reverse().map((v) => ({ type: "keyUp", value: v }))];
       await wd("POST", `${S}/actions`, { actions: [{ type: "key", id: "kb", actions }] });
@@ -367,7 +367,7 @@ async function soundAndIntroPhase() {
       }
     };
     const keys = async (...ks) => {
-      const MOD = { Control: "\uE009", Shift: "\uE008", Escape: "\uE00C", Alt: "\uE00A", Tab: "\uE004", Enter: "\uE007" };
+      const MOD = { Control: "\uE009", Shift: "\uE008", Escape: "\uE00C", Alt: "\uE00A", Tab: "\uE004", Enter: "\uE007", End: "\uE010", ArrowLeft: "\uE012", ArrowRight: "\uE014" };
       const k = ks.map((x) => MOD[x] ?? x);
       const actions = [...k.map((v) => ({ type: "keyDown", value: v })), ...k.reverse().map((v) => ({ type: "keyUp", value: v }))];
       await wd("POST", `${S}/actions`, { actions: [{ type: "key", id: "kb", actions }] });
@@ -424,6 +424,31 @@ async function soundAndIntroPhase() {
     await sleep(500);
     if ((await sel('[data-testid="sp-kept"]')) !== 1) throw new Error("re-roll lost the kept card");
     step(`Tagged a clip Funny: Swipe Picks dealt ${cards} cards ("${why.trim()}"); replaced one, kept → ${approved}; re-roll kept it`);
+    // 2.6 Drag Anywhere: drag the kept card by its grip onto the timeline (a real pointer drag), then a pin (Ctrl+G)
+    // at another spot with three cards for it: keep one, nudge it a frame with "." (each one undo step).
+    const toast = () => js(`return [...document.querySelectorAll('[data-testid="toast"]')].map(t => t.textContent).join(' | ')`);
+    const tl = await js(`const b = document.querySelector('[data-drop="timeline"]').getBoundingClientRect(); return [b.x, b.y, b.width, b.height]`);
+    const grip = await js(`const e = document.querySelector('[data-testid="sp-kept"] [data-testid="sp-grip"]'); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]`);
+    if (!grip) throw new Error("the kept card has no drag grip");
+    const to = [tl[0] + tl[2] * 0.62, tl[1] + tl[3] * 0.45];
+    const moves = Array.from({ length: 12 }, (_, i) => ({ type: "pointerMove", origin: "viewport", duration: 30, x: Math.round(grip[0] + ((to[0] - grip[0]) * (i + 1)) / 12), y: Math.round(grip[1] + ((to[1] - grip[1]) * (i + 1)) / 12) }));
+    await wd("POST", `${S}/actions`, { actions: [{ type: "pointer", id: "m", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", origin: "viewport", duration: 0, x: Math.round(grip[0]), y: Math.round(grip[1]) }, { type: "pointerDown", button: 0 }, ...moves, { type: "pause", duration: 400 }, { type: "pointerUp", button: 0 }] }] });
+    await wd("DELETE", `${S}/actions`);
+    await waitFor("the move toast", async () => /Moved|Kept|Added/.test(await toast()), 10000);
+    step(`Dragged the kept sound by its grip onto the timeline: "${(await toast()).split(" | ").pop().trim().slice(0, 80)}"`);
+    await js(`document.querySelector('[data-testid="timeline-canvas"]').focus()`);
+    await keys("End");
+    await keys("ArrowLeft");
+    await keys("ArrowLeft");
+    await keys("Control", "g");
+    await find("spot", 10000);
+    const spotTitle = await text("spot-title");
+    await find("spot-card", 10000);
+    const nSpot = await sel('[data-testid="spot-card"]');
+    await click("spot-keep");
+    await waitFor("the spot cards to close", async () => (await sel('[data-testid="spot"]')) === 0, 10000);
+    await keys(".");
+    step(`Dropped a pin (Ctrl+G): "${spotTitle.trim()}", ${nSpot} cards; kept one on the pin and nudged it a frame`);
     // The main edit's Premiere XML carries it as an SFX marker.
     await keys("Control", "e");
     await find("export-dialog");
@@ -431,8 +456,13 @@ async function soundAndIntroPhase() {
     const mainXml = await waitFile(/^(?!.*Cinematic Open).*\.xml$/, 20000);
     const mx = readFileSync(join(out3, mainXml), "utf8");
     if (!/<name>SFX: [^<]+<\/name>/.test(mx)) throw new Error("the main XML has no SFX marker");
+    const nMarks = (mx.match(/<name>SFX: [^<]+<\/name>/g) ?? []).length;
+    if (nMarks < 2) throw new Error(`the main XML has ${nMarks} SFX marker(s); expected the dragged sound and the pin's`);
     await keys("Escape");
-    step(`Exported ${mainXml}: the approved sound is a marker ("${mx.match(/<name>(SFX: [^<]+)<\/name>/)[1]}")`);
+    const sheet = readdirSync(out3).find((f) => /_sound_cues\.md$/.test(f));
+    const placed = sheet ? /Placed by/.test(readFileSync(join(out3, sheet), "utf8")) : null;
+    step(`Exported ${mainXml}: ${nMarks} SFX markers at the new places ("${mx.match(/<name>(SFX: [^<]+)<\/name>/)[1]}")${sheet ? `; ${sheet} ${placed ? "has" : "lacks"} "Placed by"` : ""}`);
+    if (placed === false) throw new Error("the cue sheet lacks the Placed by column after a drag");
     // Cinematic Open: wait for the shot finder, choose the song, Build.
     await keys("Alt", "o");
     await find("cinematic-open");
