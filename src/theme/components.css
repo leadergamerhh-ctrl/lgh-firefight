@@ -940,3 +940,82 @@ input[type="range"]:active::-webkit-slider-thumb {
 .card {
   transition: transform var(--dur-base) var(--ease-snap), opacity var(--dur-fast) var(--ease-out);
 }
+
+/* ---- M4: signature moments (transform/opacity only; Reduced and Off skip them) ---- */
+.moment-corona {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 160px;
+  height: 160px;
+  margin: -80px 0 0 -80px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 40px var(--gold-glow);
+  pointer-events: none;
+  z-index: 400;
+  opacity: 0;
+  animation: corona-pulse var(--dur-hero) var(--ease-out) 1;
+}
+@keyframes corona-pulse {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+/* A thin gold line sweeps the ruler once when a scan or rough cut finishes. */
+.tl-sweep {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  pointer-events: none;
+  z-index: 4;
+  transform: translateX(-100%);
+  animation: ruler-sweep var(--dur-hero) var(--ease-in-out) 1;
+}
+@keyframes ruler-sweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+/* Empty start screen: one bright arc travels the faint ring, a full turn in 60 s. */
+.start-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, color-mix(in srgb, var(--gold) 45%, transparent), transparent 14%, transparent);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+  animation: spin 60s var(--ease-linear) infinite;
+}
+:root[data-motion="reduce"] .start-ring::after,
+:root[data-motion="off"] .start-ring::after {
+  animation: none;
+}
+/* Hidden detail: rest the pointer on the logo for two seconds and its ring flares once. */
+.eclipse-mark:hover .corona {
+  animation: logo-flare var(--dur-slow) var(--ease-out) 2s 1;
+}
+@keyframes logo-flare {
+  50% {
+    stroke-width: 11;
+    opacity: 1;
+  }
+}
+:root[data-motion="reduce"] .eclipse-mark:hover .corona,
+:root[data-motion="off"] .eclipse-mark:hover .corona {
+  animation: none;
+}

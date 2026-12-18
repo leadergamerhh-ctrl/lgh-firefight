@@ -16,7 +16,7 @@ import { wavPlan } from "../export/septracks/wavPlan";
 import { writeWavs } from "../state/septracks";
 import { srt, txt } from "../callout/export";
 import { calloutSettings, seqWords } from "../state/callout";
-import { project, reportProblem, toast, useApp } from "../state/store";
+import { moment, project, reportProblem, toast, useApp } from "../state/store";
 import { audible, streamOn, tracksOf } from "../tracks/trackTable";
 import { useSfx } from "../sfxboard/store";
 import type { Project } from "../edit/model";
@@ -106,6 +106,7 @@ export async function exportWithPreset(id?: string | null): Promise<boolean> {
       }
       written.push(name);
     }
+    moment("corona");
     toast(`Exported with “${pr.name}”: ${written.join(", ")}${kinds.includes("mp4") ? " (the MP4 renders in the background)" : ""}${notes.length ? `. ${notes.join(" ")}` : ""}`, "good", undefined, 9000);
     return true;
   } catch (e) {

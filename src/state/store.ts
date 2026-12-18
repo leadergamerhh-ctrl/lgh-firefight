@@ -121,6 +121,8 @@ interface State {
   /** §7: one filter for the bins (hide) and the timeline (dim). */
   filter: ClipFilter;
   toasts: Toast[];
+  /** Signature moments: timestamps that restart a one-shot animation (export corona, ruler sweep). */
+  moments: { corona: number; sweep: number };
   dialog: Dialog | null;
   preview: { settings: AnalysisSettings; cutMs: number; cutCount: number } | null;
 }
@@ -162,6 +164,7 @@ export const useApp = create<State>(() => ({
   swipeDeck: null,
   filter: NO_FILTER,
   toasts: [],
+  moments: { corona: 0, sweep: 0 },
   dialog: null,
   preview: null,
 }));
@@ -173,6 +176,12 @@ export const project = (): Project => get().h!.present;
 export const mediaOf = (key: string): Media | undefined => get().h?.present.media.find((m) => m.key === key);
 
 // ------------------------------------------------------------------ toasts and dialogs
+
+/** A short celebratory flourish. Skipped when Motion is Reduced or Off. */
+export function moment(kind: "corona" | "sweep") {
+  if (useApp.getState().prefs.reduceMotion) return;
+  useApp.setState((s) => ({ moments: { ...s.moments, [kind]: Date.now() } }));
+}
 
 export function toast(text: string, kind: Toast["kind"] = "info", actions?: Toast["actions"], ttl = 5000): number {
   const id = ++toastId;
@@ -731,6 +740,7 @@ function onJobs(jobs: Job[]) {
       quiet((p) => ({ ...p, media: p.media.map((m) => (m.key === j.key ? { ...m, mp4Copy: j.result } : m)) }));
       toast(`MP4 copy ready. Saved to ${j.result}`, "good", undefined, 8000);
     }
+    if (j.kind === "analysis") moment("sweep");
     if (j.kind === "render" && j.result) toast(`Render finished. Saved to ${j.result}`, "good", undefined, 8000);
     hooks.jobDone(j);
   }

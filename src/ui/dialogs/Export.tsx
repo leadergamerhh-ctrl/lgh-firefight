@@ -13,7 +13,7 @@ import { toEdl } from "../../export/edl";
 import { exportTracks, toXmeml, type XmlOpts } from "../../export/xmeml";
 import { audible, streamOn, tracksOf } from "../../tracks/trackTable";
 import { runtimeMs } from "../../edit/ops";
-import { closeDialog, edit, reportProblem, toast, useApp } from "../../state/store";
+import { closeDialog, edit, moment, reportProblem, toast, useApp } from "../../state/store";
 import { mixTracks, sepChoice, type SepChoice } from "../../export/septracks/choice";
 import { wavPlan } from "../../export/septracks/wavPlan";
 import { folderOf, NoSpaceError, writeWavs } from "../../state/septracks";
@@ -124,6 +124,7 @@ export function ExportDialog() {
         const md = path.replace(/\.csv$/i, "") + ".md";
         await backend.exportWrite(path, cueSheetCsv(p, co));
         await backend.exportWrite(md, cueSheetMd(p, co));
+        moment("corona");
         toast(`Exported ${path.split(/[\\/]/).pop()} and ${md.split(/[\\/]/).pop()}`, "good", undefined, 8000);
       } else {
         const notes: string[] = [];
@@ -150,6 +151,7 @@ export function ExportDialog() {
           await backend.exportWrite(introPath, xml);
           if (notes.length) toast(notes.join(" "), "info", undefined, 9000);
         }
+        moment("corona");
         toast(`Exported ${path.split(/[\\/]/).pop()}${introPath ? ` and ${introPath.split(/[\\/]/).pop()}` : ""}${notes.length ? `. ${notes.join(" ")}` : ""}`, "good", undefined, 9000);
       }
       closeDialog();

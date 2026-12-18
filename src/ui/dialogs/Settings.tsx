@@ -6,7 +6,7 @@
 import { CineSettings } from "../cinematic/CineSettings";
 import { Logo } from "../Logo";
 import { Wordmark } from "../Wordmark";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PRESETS, applyPreset, thresholdDb } from "../../analysis/presets";
 import { backend, type CacheStats } from "../../backend";
 import type { AnalysisSettings, PresetId, Sensitivity } from "../../core/types";
@@ -499,6 +499,7 @@ export const UPDATE_PRIVACY =
   "The check asks Eclipse Slash's public installers page on GitHub whether a newer version exists. It sends nothing of yours: no projects, recordings, file names or words. Updates install only if they carry LGH Studios' signature.";
 
 function Updates() {
+  const aboutClicks = useRef(0);
   const u = useUpdateSettings();
   const info = useApp((s) => s.info);
   const { phase, info: last } = useUpdate();
@@ -551,7 +552,7 @@ function Updates() {
       <div className="col">
         <dl className="facts">
           <dt>This version</dt>
-          <dd className="mono" data-testid="update-current">
+          <dd className="mono" data-testid="update-current" onClick={() => { aboutClicks.current += 1; if (aboutClicks.current >= 5) { aboutClicks.current = 0; toast("Cut clean. — LGH Studios", "good", undefined, 3500); } }}>
             {info?.version ?? "…"}
           </dd>
           {WEB ? null : (

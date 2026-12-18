@@ -116,6 +116,7 @@ export const Timeline = memo(function Timeline() {
   const [tip, setTip] = useState<{ x: number; y: number; clip: Clip; ms: number } | null>(null);
   const h = useApp((s) => s.h);
   const zoom = useApp((s) => s.zoom);
+  const sweepAt = useApp((s) => s.moments.sweep);
   const scrollX = useApp((s) => s.scrollX);
   const scrollY0 = useApp((s) => s.scrollY);
   const tracks = useApp((s) => s.h?.present.tracks ?? NO_TRACKS);
@@ -813,6 +814,7 @@ export const Timeline = memo(function Timeline() {
       {showFilter ? <FilterBar compact /> : null}
       <TrackBanner />
       <div className="tl-canvas" ref={wrap} data-timeline data-drop="timeline">
+        {sweepAt ? <div key={sweepAt} className="tl-sweep" aria-hidden /> : null}
         {!L.length ? (
           <div className="empty tl-empty">
             <h3>Drop a recording here, or press Ctrl+I. Eclipse Slash will find the fights.</h3>

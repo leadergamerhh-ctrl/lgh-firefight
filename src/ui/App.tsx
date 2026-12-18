@@ -11,6 +11,7 @@ import { Dialogs } from "./dialogs/Dialogs";
 import { Editor } from "./Editor";
 import { Intro } from "./Intro";
 import { Start } from "./Start";
+import { Moments } from "./Moments";
 import { Toasts } from "./Toasts";
 import { UpdateCard } from "./UpdateCard";
 import { checkOnStart } from "../state/update";
@@ -149,6 +150,7 @@ export function App() {
       <Dialogs />
       <UpdateCard />
       <Toasts />
+      <Moments />
     </>
   );
 }
