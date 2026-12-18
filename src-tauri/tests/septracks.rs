@@ -234,20 +234,27 @@ fn check_sync(rec: &Path, n: usize, dir: &Path, every_s: u32, late: Option<(usiz
         let expect = ((first - v0) * SR as f64).round() as i64;
         let start = onset(wav, 0).saturating_sub(1000);
         let end = onset(wav, wav.len() - SR as usize * (every_s as usize) - 2400).saturating_sub(1000);
+        let mut lags = Vec::new();
         for (where_, at) in [("start", start), ("end", end)] {
             let (lag, diff) = best_lag(wav, &refr, at, expect, 64);
             assert!((lag - expect).abs() <= 1, "{} stream {s} at the {where_}: off by {} samples", rec.display(), lag - expect);
             assert!(diff < 1e-5, "{} stream {s} at the {where_}: not the same audio (max diff {diff})", rec.display());
+            lags.push(lag);
         }
+        // No drift, measured exactly: the WAV matches its own source sample for sample at the same lag at both ends.
+        assert_eq!(lags[0], lags[1], "{} stream {s}: drifted {} samples between the start and the end", rec.display(), lags[1] - lags[0]);
         onsets.push((onset(wav, 0), onset(wav, wav.len() - SR as usize * every_s as usize - 2400)));
     }
     // Against the truth: on-time streams start together; a late stream's first pulse is its delay later (the
-    // container stores times to the millisecond, so ±1 ms there).
+    // container stores times to the millisecond, so ±1 ms there). Across streams the pulse spacing may differ by one
+    // sample: each stream is AAC-encoded on its own, so where a pulse crosses the 0.4 threshold can move by a sample
+    // (it did with the Windows FFmpeg build). Drift itself is checked exactly above, per stream against its source.
     let (s0, e0) = onsets[0];
     for (s, &(a, e)) in onsets.iter().enumerate() {
         let delay = late.filter(|(i, _)| *i == s).map(|(_, ms)| ms as i64 * SR as i64 / 1000).unwrap_or(0);
         assert!((a as i64 - s0 as i64 - delay).abs() <= 48, "stream {s} starts {} samples from stream 0, want {delay}", a as i64 - s0 as i64);
-        assert_eq!(e as i64 - a as i64, e0 as i64 - s0 as i64, "stream {s}: no drift between the first and last pulse");
+        let gap = (e as i64 - a as i64) - (e0 as i64 - s0 as i64);
+        assert!(gap.abs() <= 1, "stream {s}: first-to-last pulse differs from stream 0's by {gap} samples");
     }
 }
 
