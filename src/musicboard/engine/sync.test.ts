@@ -152,7 +152,7 @@ describe("Elim Sync: properties", () => {
           if (r.dropOn) expect(Math.abs(el.find((e) => e.id === r.dropOn)!.f - r.dropF!)).toBeLessThanOrEqual(1);
         }
       }),
-      { numRuns: 400 },
+      { numRuns: Number(process.env.FC_RUNS ?? 400) },
     );
   });
   it("Tight never does worse than Natural", () => {
@@ -164,7 +164,7 @@ describe("Elim Sync: properties", () => {
         const t = mk("tight");
         if (n && t && el.length && t.style === "tight") expect(t.score).toBeGreaterThanOrEqual(n.score - 1e-9);
       }),
-      { numRuns: 150 },
+      { numRuns: Number(process.env.FC_RUNS ?? 150) },
     );
   });
   it("solves a song in well under 50 ms", () => {

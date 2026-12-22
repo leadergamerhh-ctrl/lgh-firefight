@@ -76,18 +76,25 @@ export function SyncDetail({ p, b, l, onClose }: { p: Project; b: Board; l: Line
         g.fillStyle = alpha(T.text, phrase ? 0.45 : 0.16);
         g.fillRect(x(toSeq(sf(ms), q)), phrase ? top : base - 14, 1, phrase ? base - top : 14);
       }
+      let dot = -1e9;
       for (const h of l.map.hits) if (inside(sf(h.ms)) && h.kind !== "downbeat") {
+        const hx = x(toSeq(sf(h.ms), q));
+        if (hx - dot < 6 && h.strength < 0.9) continue;
+        dot = hx;
         g.fillStyle = alpha(LIVE.gold, 0.3 + 0.7 * h.strength);
         g.beginPath();
-        g.arc(x(toSeq(sf(h.ms), q)), base - 5, h.kind === "drop" ? 0 : 2.4, 0, Math.PI * 2);
+        g.arc(hx, base - 5, h.kind === "drop" ? 0 : 2.4, 0, Math.PI * 2);
         g.fill();
       }
     }
+    let named = -1e9;
     for (const q of sync.pieces.slice(1)) {
       g.fillStyle = LIVE.gold;
       g.fillRect(x(q.seqF) - 0.5, top - 6, 1, base - top + 12);
       g.font = `10px ${getComputedStyle(c).getPropertyValue("--mono") || "monospace"}`;
-      g.fillText("jump", Math.min(w - 26, x(q.seqF) + 3), top - 2 + 12);
+      // Two jumps close together share one label.
+      const tx = Math.min(w - 26, x(q.seqF) + 3);
+      if (tx - named > 30) g.fillText("jump", (named = tx), base + 14);
     }
     for (const e of sync.landings) {
       const at = x(e.f);
@@ -140,7 +147,6 @@ export function SyncDetail({ p, b, l, onClose }: { p: Project; b: Board; l: Line
           return (
             <li key={`${x.elimId}:${x.f}`} className={x.on ? "on" : ""}>
               <span aria-hidden>{x.on ? "◆" : "◇"}</span> {isElim(e.elim) ? `${ordinal(i + 1)} elim` : `${ordinal(i + 1)} possible elim`}: {landingText(x, fps)}
-              {sync.dropOn === x.elimId ? <span className="chip sp-kept-chip">drop</span> : null}
             </li>
           );
         })}

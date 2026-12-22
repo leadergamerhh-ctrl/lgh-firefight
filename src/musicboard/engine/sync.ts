@@ -362,7 +362,7 @@ export function tighten(c: Ctx, off0: number): Section[] {
     let best: { off: number; inF: number; at: number; cost: number } | null = null;
     const consider = (off: number, bar: number, extra: number) => {
       const at = bar + off;
-      if (at <= after + minPiece || at > e || bar < firstBar || bar > lastBar || nearDrop(bar)) return;
+      if (at <= after + minPiece || at > e || at + minPiece > i.endF || bar < firstBar || bar > lastBar || nearDrop(bar)) return;
       const out = at - cur.off;
       if (out > c.songEndF || out - cur.songIn < minPiece || nearDrop(out) || out < firstBar || out > c.barsF[c.barsF.length - 1]!) return;
       // The outgoing piece may not run through the drop unless that is where Natural put it.
@@ -405,7 +405,7 @@ export function tighten(c: Ctx, off0: number): Section[] {
     const isHero = e === hero;
     if (isHero || (dropSeq !== null && fixed(e.f))) {
       // Back to the alignment that puts the drop on the hero, if a jump took us off it.
-      if (cur.off !== off0) {
+      if (cur.off !== off0 && used < maxSplices) {
         const target = dropSeq !== null && dropSeq <= e.f + guard ? Math.min(e.f, dropSeq) : e.f;
         const j = jump(cur, target, done, true);
         if (j) push(j);
@@ -419,7 +419,7 @@ export function tighten(c: Ctx, off0: number): Section[] {
     }
     // One jump is always kept back to get home to the drop.
     const heroAhead = !!hero && hero.f > e.f;
-    if (used + (heroAhead && cur.off === off0 ? 1 : 0) >= maxSplices) {
+    if (used + (heroAhead ? 1 : 0) >= maxSplices) {
       done = Math.max(done, e.f);
       continue;
     }
