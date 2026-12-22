@@ -120,3 +120,23 @@ way it should. Do this once with a real recording, and again if Premiere has a m
 5. Move the SFX lane to the very top and then to the very bottom, export each time, and check Premiere follows.
 
 **If it fails:** send Claude Code a screenshot of the timeline's track headers and of Premiere's track headers.
+
+## 2.9 Music Board: the 4-minute check
+
+1. In Eclipse Slash, open a project with a fight, open **Music Board** (Shift+B), mark two or three elims (E), press the star on
+   one of them, and keep one song. Note the time of that starred elim on the timeline.
+2. Export → Premiere Pro with **Music: Song clips**. Import the XML and open the sequence.
+   - The song is on a track called Music (or the number the "Premiere tracks:" line shows), starting and ending
+     where it does in Eclipse Slash.
+   - There is one **♪ Song name** marker over it. Its text says where the drop is.
+   - Put the playhead on your elim and turn on audio waveforms: the drop starts on that same frame (one frame either
+     way is fine).
+   - Follow the marker's ducking line: select the music → Essential Sound → Music → Ducking → Generate Keyframes.
+3. Export again with **One rendered WAV**. Import it: there is one clip, `<project>_Music.wav`, on the Music track. It
+   sounds exactly like the preview, already quieter under your voice. The drop is still on the elim.
+4. Drag the Music track above Game on the Eclipse Slash timeline and export once more: Premiere follows.
+5. Export → **Music cue sheet**: next to it is `<project>_music_credits.txt`, ready for your description. Any song
+   without a licence is under "Check before upload".
+
+**If it fails:** send Claude Code a screenshot of the Premiere timeline with the markers panel open, and the frame
+the drop landed on.

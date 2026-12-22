@@ -804,3 +804,13 @@ Each entry gives what changed and why.
 
 Keys: `K` was Stop and `M` is marker, so Mark elim is `E` and Music Board is `Shift+B` (both free in the real map).
 Design decisions are in `docs/MUSIC_BOARD_PROGRESS.md`.
+
+**M1 Music library and hit map.** What: his folders scanned read-only, each song measured once (BPM, beats, hits, cut-outs, drop, energy), moods guessed from the name and the sound, his corrections kept by content hash. Why the timing changed: on songs with heavy bass the measured beat drifted up to 22 ms because bass masked the drum's attack, so attacks are now timed on a pre-emphasised signal (within 1 to 2 ms on the generated songs). Risk: tested on generated songs only; swing, live drumming and tempo changes are untested.
+
+**M2 Elims.** What: his marks, a sound finder he teaches with one example, a guess from shot-like sounds, and a swipe strip to confirm or turn down. Detections are "possible elims" everywhere until he says yes (property-tested). Teaching refuses a spot with only gunfire (no clear tone). Fixed on the way: a finished music or elim job made the app re-label the clips and drop the selection. Risk: a real game track is busier than the generated one, so expect more misses and wrong matches than the test's 97 % and 0.
+
+**M3 The hand.** What: three songs that fit the moment, already lined up, keep / replace / re-roll, preview with ducking, kept songs as ordinary clips on a Music track. Risk: the preview player is Music Board's own; other free tracks still don't play in the program monitor.
+
+**M4 Tight.** What: bar-line splices, the "why it lines up" view, other starts with `[` and `]`, out of sync + Re-sync, and learning from his swipes. The property test found a last piece shorter than a beat and one splice over the limit; both fixed. Risk: a splice is always musically on the bar, but a song can still sound jumpy if its sections differ a lot.
+
+**M5 Export.** What: song clips by default (his files, exact frames, a marker with how to duck), or the Music track rendered to one WAV (same mix as the preview, checked to the sample); CSV rows, EDL comments, cue sheet and credits; the quick render now has the kept songs in it. Decisions: elim rows are only in the CSV when a song is kept, because "nothing kept = every export byte-identical" comes first. The WAV starts at the first song, not at 0:00, so a late song doesn't cost a long silent file. It lives in the same `_audio` folder and record as Separate tracks, so it is reused when nothing changed and never replaces a file the app didn't make. Risk: Premiere itself wasn't available here; the step is in `PREMIERE_IMPORT_CHECK.md`.

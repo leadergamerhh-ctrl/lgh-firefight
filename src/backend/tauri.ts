@@ -191,6 +191,7 @@ function tauriMusic(): MusicBackend {
       };
     },
     grids: (hashes) => invoke("music_grids", { hashes }),
+    exportWav: (params) => invoke("music_export_wav", { params }),
     analysis: (hash) => invoke("music_analysis", { hash }),
     section: (id, from, to) => invoke<ArrayBuffer>("music_section", { id, from, to }),
     dataGet: (name) => invoke("music_data_get", { name }),

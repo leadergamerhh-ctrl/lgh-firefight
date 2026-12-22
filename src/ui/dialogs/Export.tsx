@@ -29,9 +29,14 @@ import { approvedIntroSounds, CINE_DEFAULT, chosenVersion, cinePath, cineXml, Ex
 import { useOfflineMedia } from "../cinematic/IntroExport";
 import { useMusic } from "../../cinematic/musicStore";
 import { useCustom } from "../../settings/store";
+import { musicOf } from "../../musicboard/elims/ops";
+import { musicOut, type MusicExportOpts } from "../../musicboard/exportPlan";
+import { checkMusicFiles, musicForRender, MusicOfflineError, renderMusicWav, songNotes } from "../../musicboard/exportRun";
+import { musicCredits, musicCuesCsv, musicCuesMd } from "../../export/musicCueSheet";
+import { ExportMusic } from "../musicboard/ExportMusic";
 import { exportWithPreset, savePreset } from "../../settings/exportPresets";
 
-type Kind = "xml" | "edl" | "csv" | "render" | "srt" | "txt" | "cues";
+type Kind = "xml" | "edl" | "csv" | "render" | "srt" | "txt" | "cues" | "music";
 
 /** The browser edition can hand over text files but can't run FFmpeg, so it offers no quick render or MP4 copies. */
 const WEB = import.meta.env.VITE_WEB === "1";
@@ -52,6 +57,9 @@ const WORD_KINDS: typeof ALL_KINDS = [
 /** SFX Board's cue sheet: only offered once Hayden has decided on a sound (without one the dialog is as it was). */
 const CUE_KIND: (typeof ALL_KINDS)[number] = { id: "cues", name: "Sound cue sheet", blurb: "SFX Board's approved sounds as a log: where each one goes, why, the file and its licence. Saves a .csv and a .md side by side.", ext: "csv", filter: "CSV" };
 
+/** Music Board's cue sheet and credits: only offered with kept music. */
+const MUSIC_KIND: (typeof ALL_KINDS)[number] = { id: "music", name: "Music cue sheet", blurb: "The songs you kept: where each one plays, its file, licence and the elims it hits. Saves a .csv, a .md and the credits to paste into your description.", ext: "csv", filter: "CSV" };
+
 export function ExportDialog() {
   // Follows the project, so choices saved in it (SFX Board's track box) show at once.
   const p = useApp((s) => s.h!.present);
@@ -67,6 +75,7 @@ export function ExportDialog() {
   // The running WAV job (Cancel stops it) and a too-full drive (shown in the dialog, nothing written).
   const [wavJob, setWavJob] = useState<string | null>(null);
   const [noSpace, setNoSpace] = useState<string | null>(null);
+  const [songGone, setSongGone] = useState<string | null>(null);
   const [skipEmpty, setSkipEmpty] = useState(false);
   const [stereo, setStereo] = useState<"stereo" | "mono">("stereo");
   const [sfxMarkers, setSfxMarkers] = useState(true);
@@ -90,8 +99,9 @@ export function ExportDialog() {
     if (mixTracks(p, allTracks).includes(t)) setChoice({ mix: on });
   };
   const ev = events(p);
+  const hasMusic = musicOut(p).length > 0;
   const sw = seqWords(p);
-  const kinds = [...KINDS, ...(sw.length ? WORD_KINDS : []), ...(sfxDecided ? [CUE_KIND] : [])];
+  const kinds = [...KINDS, ...(sw.length ? WORD_KINDS : []), ...(sfxDecided ? [CUE_KIND] : []), ...(hasMusic ? [MUSIC_KIND] : [])];
   const mkv = p.media.filter((m) => needsRemux(m) && ev.some((e) => e.media.key === m.key));
   const remuxing = jobs.filter((j) => j.kind === "remux" && ["queued", "running"].includes(j.status.state));
   const base = (p.name || "Eclipse Slash rough cut").replace(/[\\/:*?"<>|]/g, "_");
@@ -102,9 +112,20 @@ export function ExportDialog() {
     toast("Making MP4 copies next to your MKV files. They never replace anything.", "info");
   };
 
-  const go = async () => {
+  const go = async (noMusic = false) => {
     const k = kinds.find((x) => x.id === kind)!;
-    const path = await backend.saveAs({ title: `Export ${k.name}`, defaultPath: kind === "cues" ? `${base}_sound_cues.csv` : `${base}.${k.ext}`, ext: k.ext, name: k.filter });
+    // A kept song that can't be reached stops here, before he picks a file name.
+    setSongGone(null);
+    if (hasMusic && !noMusic && (kind === "xml" || kind === "render")) {
+      try {
+        await checkMusicFiles(p);
+      } catch (e) {
+        if (e instanceof MusicOfflineError) setSongGone(e.message);
+        else reportProblem("Couldn't check your music files.", e);
+        return;
+      }
+    }
+    const path = await backend.saveAs({ title: `Export ${k.name}`, defaultPath: kind === "cues" ? `${base}_sound_cues.csv` : kind === "music" ? `${base}_music_cues.csv` : `${base}.${k.ext}`, ext: k.ext, name: k.filter });
     if (!path) return;
     setBusy(true);
     setNoSpace(null);
@@ -116,7 +137,7 @@ export function ExportDialog() {
           const audio = [...new Set(allTracks.filter((t) => loud.has(t.id)).map((t) => streamOn(t, e.media.key)).filter((s): s is number => s !== null))].sort((a, b) => a - b);
           return { key: e.media.key, inMs: Math.round(f2ms(e.clip.inF, e.media.fps)), outMs: Math.round(f2ms(e.clip.outF, e.media.fps)), audio };
         });
-        await backend.exportRender({ out: path, segments, height });
+        await backend.exportRender({ out: path, segments, height, ...(hasMusic && !noMusic ? { boardMusic: musicForRender(p, runtimeMs(p)) } : {}) });
         useApp.setState({ jobsOpen: true });
         toast("Rendering in the background. You can keep editing.", "info");
       } else if (kind === "cues") {
@@ -126,8 +147,29 @@ export function ExportDialog() {
         await backend.exportWrite(md, cueSheetMd(p, co));
         moment("corona");
         toast(`Exported ${path.split(/[\\/]/).pop()} and ${md.split(/[\\/]/).pop()}`, "good", undefined, 8000);
+      } else if (kind === "music") {
+        const stem = path.replace(/\.csv$/i, "");
+        const credits = `${stem.replace(/_music_cues$/i, "")}_music_credits.txt`;
+        const songs = songNotes(p);
+        await backend.exportWrite(path, musicCuesCsv(p, songs));
+        await backend.exportWrite(`${stem}.md`, musicCuesMd(p, songs));
+        await backend.exportWrite(credits, musicCredits(p, songs));
+        moment("corona");
+        toast(`Exported ${[path, `${stem}.md`, credits].map((f) => f.split(/[\\/]/).pop()).join(", ")}`, "good", undefined, 8000);
       } else {
         const notes: string[] = [];
+        // The kept songs: as clips of his files, or the Music track rendered to one WAV first.
+        let music: MusicExportOpts = { off: noMusic };
+        if (kind === "xml" && !noMusic && hasMusic && musicOf(p).exportAs === "wav" && xt.on.some((t) => t.id === musicOf(p).trackId)) {
+          setProgress(0);
+          const r = await renderMusicWav(p, folderOf(path), (j) => setProgress(j.progress), setWavJob);
+          setWavJob(null);
+          if (r) {
+            music = { wav: r.wav };
+            notes.push(r.reused ? "The music WAV was already up to date." : "The music is one WAV.");
+          }
+        }
+        if (noMusic) notes.push("Exported without the music.");
         let audio: XmlOpts["audio"] = { mode: "link" };
         if (kind === "xml" && wav) {
           // Every audio track as its own WAV next to the XML, then the XML points each Premiere track at its WAV.
@@ -136,7 +178,7 @@ export function ExportDialog() {
           audio = { mode: "wav", wavs: done.wavs };
           notes.push(...done.notes);
         }
-        const text = kind === "xml" ? toXmeml(p, undefined, { ...xopts, audio }) : kind === "edl" ? toEdl(p, undefined, sfxOpts) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Eclipse Slash rough cut") : toCsv(p, sfxOpts);
+        const text = kind === "xml" ? toXmeml(p, undefined, { ...xopts, audio, music }) : kind === "edl" ? toEdl(p, undefined, sfxOpts) : kind === "srt" ? srt(sw, p.wordEdits ?? {}, calloutSettings().srtSpeakers) : kind === "txt" ? txt(sw, p.wordEdits ?? {}, p.name || "Eclipse Slash rough cut") : toCsv(p, sfxOpts);
         if (kind === "xml") {
           const problems = checkXmeml(text, undefined, { allowMkv: true });
           if (problems.length) throw new Error(`The XML failed its own check: ${problems.join("; ")}`);
@@ -268,6 +310,20 @@ export function ExportDialog() {
         </div>
       ) : null}
       {(sx.marks.length || sx.orphans.length) && ["xml", "edl", "csv", "cues"].includes(kind) ? <ExportSfx p={p} opts={sfxOpts} setMarkers={setSfxMarkers} cueSheet={kind === "cues"} /> : null}
+      {hasMusic && ["xml", "csv", "edl", "music"].includes(kind) ? <ExportMusic p={p} kind={kind === "xml" ? "xml" : "other"} /> : null}
+      {songGone && (kind === "xml" || kind === "render") ? (
+        <div className="warnbox orange" role="alert" data-testid="export-music-offline">
+          ⚠ {songGone}
+          <div className="row">
+            <button className="btn small" onClick={() => void go()} data-testid="export-music-retry">
+              Look again
+            </button>
+            <button className="btn small" onClick={() => void go(true)} data-testid="export-music-without">
+              Export without music
+            </button>
+          </div>
+        </div>
+      ) : null}
       {kind === "xml" && intro ? <ExportCinematic p={p} choice={cine} set={setCine} /> : null}
       {kind === "edl" ? <p className="hint" data-testid="edl-note">An EDL carries 2 audio tracks; use the Premiere XML for all {allTracks.length || "your"} audio tracks.</p> : null}
       {kind === "render" ? (

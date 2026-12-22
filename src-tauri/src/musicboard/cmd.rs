@@ -55,7 +55,7 @@ pub async fn music_grids(hashes: Vec<String>) -> Result<HashMap<String, MusicAna
 /// One song's whole analysis, waveform included (the library's detail row).
 #[tauri::command]
 pub async fn music_analysis(hash: String) -> Result<MusicAnalysis, String> {
-    blocking(move || super::song(&hash).and_then(|s| music::cached(&s.key)).ok_or_else(|| "This song hasn't been measured yet.".to_string())).await
+    blocking(move || super::song(&hash).and_then(|s| music::cached(&s.key)).map(|m| m.for_board()).ok_or_else(|| "This song hasn't been measured yet.".to_string())).await
 }
 
 /// Part of a song as 48 kHz stereo 16-bit samples, for the preview. By library hash, or by the cache key of a kept
@@ -68,6 +68,16 @@ pub async fn music_section(st: State<'_, AppState>, id: String, from: u64, to: u
         super::section(&tools, &path, from, to).map(tauri::ipc::Response::new)
     })
     .await
+}
+
+/// Export: renders the Music track to one WAV in the export folder (a job; its result is the WAV report).
+#[tauri::command]
+pub fn music_export_wav(st: State<'_, AppState>, params: serde_json::Value) -> Result<String, String> {
+    let j: super::render::WavJob = serde_json::from_value(params.clone()).map_err(|e| e.to_string())?;
+    if !crate::septracks::valid_name(&j.file_name) {
+        return Err(format!("\"{}\" isn't a WAV name Eclipse Slash can use.", j.file_name));
+    }
+    Ok(st.queue.push(crate::media::jobs::Kind::Wav, &format!("wav-music-{}", uuid::Uuid::new_v4()), "Music track: 1 WAV", j.music.len_ms, params))
 }
 
 fn data_file(name: &str) -> Option<std::path::PathBuf> {

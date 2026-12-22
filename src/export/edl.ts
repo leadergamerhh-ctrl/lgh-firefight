@@ -4,6 +4,7 @@ import { timecode, type Project } from "../edit/model";
 import { events, roleTrack } from "./common";
 import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
 import { CATEGORY_NAME } from "../sfxboard/types";
+import { dropText, musicOut } from "../musicboard/exportPlan";
 
 export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut", sfx?: SfxExportOpts): string {
   const ev = events(p);
@@ -38,5 +39,10 @@ export function toEdl(p: Project, title = p.name || "Eclipse Slash rough cut", s
   const loose = marks.filter((m) => !m.at.clip);
   for (const m of loose) lines.push(sfxLine(m));
   if (loose.length) lines.push("");
+  // Music Board: where each kept song starts and ends, and its file (an EDL can't carry the music track itself).
+  const ascii = (t: string) => t.replace(/[^\x20-\x7e]/g, "?");
+  const music = musicOut(p);
+  for (const m of music) lines.push(`* MUSIC: ${timecode(m.startF, p.seq.fps)} ${timecode(m.endF, p.seq.fps)} ${ascii([m.cue.songName, m.style, dropText(p, m), m.file?.path ?? ""].filter(Boolean).join(" - "))}`);
+  if (music.length) lines.push("");
   return lines.join("\r\n");
 }

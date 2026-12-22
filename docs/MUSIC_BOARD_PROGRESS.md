@@ -6,11 +6,11 @@ Found version: 2.8.0 (commit 936a9d8). Target: 2.9.0, bumped once at the end.
 **Resume here:** first unticked milestone below; the design notes say how the parts fit together.
 
 - [x] M0 Recon, baseline, progress file, DEVLOG mapping
-- [ ] M1 Music library, hit map
-- [ ] M2 Elims: marks, sound finder, fallback guess, review strip, honesty rule
-- [ ] M3 Mood matching, Elim Sync (Natural, Drop only, Soft), the hand, preview with ducking, Music track (**Stop point A**)
-- [ ] M4 Tight sync, sync detail, `[` `]`, out of sync + Re-sync, taste
-- [ ] M5 Export: song clips, rendered WAV, markers, cue sheet, credits, goldens (**Stop point B**)
+- [x] M1 Music library, hit map
+- [x] M2 Elims: marks, sound finder, fallback guess, review strip, honesty rule
+- [x] M3 Mood matching, Elim Sync (Natural, Drop only, Soft), the hand, preview with ducking, Music track (**Stop point A**)
+- [x] M4 Tight sync, sync detail, `[` `]`, out of sync + Re-sync, taste
+- [x] M5 Export: song clips, rendered WAV, markers, cue sheet, credits, goldens (**Stop point B**)
 - [ ] M6 Polish, copy deck, shortcuts, accessibility, motion, performance, docs, version bump, report
 
 ## Design (decided at M0)
@@ -32,6 +32,14 @@ Found version: 2.8.0 (commit 936a9d8). Target: 2.9.0, bumped once at the end.
 - "Song clips" export cuts straight on the bar line; the 10 ms crossfade is in the preview and the rendered WAV only.
 - A hand edit on the Music track marks the song "edited by you" and Music Board leaves it alone. All its clips gone = the kept song is removed.
 
+## M1 to M4 check (one tree, all four together)
+Green: types, lint, unit tests, all 115 Rust tests, 108 of 108 browser tests (9 new), pipeline and speech truth. The real-app smoke needs a release build and runs alone at M6.
+Elim finder on the generated game track: 97 % found, 0 wrong in 20 minutes, about 100x real time (debug build).
+
+## M5 check
+Green: types, lint, 723 unit tests (golden exports without music byte-identical; new goldens with music), 116 Rust tests, 109 of 109 browser tests, 3 of 3 web-edition tests. `scripts/e2e-shards.sh` runs the browser tests in two parts at once.
+
 ## Baseline (M0, 2.8.0, before any change)
-All green: types, lint, 589 unit tests in 51 files, all Rust tests, Callout speech truth (mic 2.9 % word errors, party 0 %), truth tests (56), 99 of 99 browser tests, 3 of 3 web-edition tests, real-app smoke (13 steps). Fixture recordings byte-identical by SHA-256.
+Green: types, lint, 589 unit tests in 51 files, all Rust tests, Callout speech truth (mic 2.9 % word errors, party 0 %), truth tests (56), 99 of 99 browser tests, 3 of 3 web-edition tests, web build. Fixture recordings byte-identical by SHA-256.
+Real-app smoke: phases 1 and 2 passed; phase 3 (SFX Board + Cinematic Open) timed out after 4 steps, waiting for the Premiere XML while I was compiling Rust on the same machine. Run again alone on the same unchanged 2.8.0 build, phase 3 passed in full (10 steps, about 13 minutes including a software 1080p60 render). An earlier version of this note said "all green", which was wrong.
 Known flaky from earlier sessions (none failed this time): Rust `analysis_waits_for_audio_and_priorities_hold`, a Callout timing test, `sfxboard.spec.ts` "G opens ideas".

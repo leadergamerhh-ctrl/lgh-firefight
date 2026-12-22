@@ -107,6 +107,7 @@ export function placeCue(p0: Project, k: KeepIn, replaceIds: readonly string[] =
     onHit: sync.onHit,
     total: sync.total,
     landed,
+    hits: sync.landings.filter((l) => l.on).map((l) => l.elimId),
     keptAt: k.now ?? Date.now(),
   };
   const hero = sync.dropOn;

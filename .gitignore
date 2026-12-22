@@ -1,6 +1,6 @@
 node_modules/
 dist/
-dist-mock/
+dist-mock*/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/binaries/*
@@ -8,7 +8,7 @@ src-tauri/binaries/*
 build-cache/
 fixtures/out/
 fixtures/media/
-test-results/
+test-results*
 *.log
 .DS_Store
 fixtures/mock-public/

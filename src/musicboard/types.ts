@@ -193,6 +193,8 @@ export interface MusicCue {
   total: number;
   /** For each elim: the song moment (ms) it landed on, so a later edit that moves it is noticed. */
   landed: Record<string, number>;
+  /** Elims that landed on a hit of the song, within a frame. */
+  hits?: string[];
   /** Where the drop lands on the timeline (absent: no drop placed). */
   dropF?: number;
   keptAt: number;
@@ -249,4 +251,6 @@ export interface MusicProject {
   trackId?: string;
   /** Protected clips he allowed hype, funny and drops on. */
   overrides?: string[];
+  /** How the music goes to Premiere (absent: song clips). */
+  exportAs?: "clips" | "wav";
 }

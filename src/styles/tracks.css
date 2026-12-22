@@ -339,7 +339,8 @@
 }
 
 /* 2.6 Separate tracks (Export dialog): how the audio goes, and the track map Premiere gets. */
-.septracks .block {
+.septracks .block,
+.export-sfx .block {
   display: block;
 }
 .sep-modes {

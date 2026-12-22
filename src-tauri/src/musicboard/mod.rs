@@ -10,6 +10,7 @@
 //! appear quickly), then measures the ones not measured yet, saving as it goes. Stopping it keeps what's done.
 pub mod cmd;
 pub mod elims;
+pub mod render;
 pub mod scan;
 
 use crate::cinematic::music;
@@ -291,7 +292,8 @@ pub fn grids(hashes: &[String]) -> HashMap<String, music::MusicAnalysis> {
     for h in hashes {
         let Some(s) = song(h) else { continue };
         match music::cached(&s.key) {
-            Some(mut m) => {
+            Some(m) => {
+                let mut m = m.for_board();
                 m.peaks = vec![];
                 out.insert(h.clone(), m);
             }

@@ -5,7 +5,7 @@
  * exposed on window.__ff for the tests. Same-origin only: it makes no outside requests either.
  */
 import type { AppSettings, Backend, Job, MediaView, TranscribeParams, UpdateInfo, WavItem, WavParams, WavReport } from "./types";
-import { mockMusicBackend } from "../musicboard/backend";
+import { isMockSong, mockMusicBackend, type MusicWavJob } from "../musicboard/backend";
 import { mockSfxBackend } from "../sfxboard/backend";
 import { mockCinematicBackend } from "../cinematic/backend";
 
@@ -15,7 +15,7 @@ interface Fixture {
 
 declare global {
   interface Window {
-    __ff?: { files: Record<string, string>; exports: Record<string, string>; renders?: unknown[]; wavs?: unknown[]; wavFreeBytes?: number; cardFrames?: Record<string, number>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string; pickFolder?: string; restarts?: number };
+    __ff?: { files: Record<string, string>; exports: Record<string, string>; renders?: unknown[]; wavs?: unknown[]; musicWavs?: unknown[]; gone?: string[]; wavFreeBytes?: number; cardFrames?: Record<string, number>; jobsSpeed: number; pick?: string[]; pickAudio?: string[]; savePath?: string | null; settings: AppSettings; deleted: string[]; speech?: boolean; update?: UpdateInfo; updateChecks?: number; installed?: string; installFails?: string; pickFolder?: string; restarts?: number };
   }
 }
 
@@ -85,7 +85,7 @@ export function mockBackend(): Backend {
         }
         if (j.kind === "remux") j.result = (views.get(j.key)?.path ?? "").replace(/\.mkv$/i, ".mp4");
         if (j.kind === "render") j.result = j.label;
-        if (j.kind === "wav") j.result = JSON.stringify(wavReport(wavAsked.get(j.id)!));
+        if (j.kind === "wav") j.result = musicWavs.get(j.id) ?? JSON.stringify(wavReport(wavAsked.get(j.id)!));
       }
     }
     emit();
@@ -98,6 +98,18 @@ export function mockBackend(): Backend {
   // Separate tracks: what each "wav" job was asked for, and the WAVs already written (for reuse).
   const wavAsked = new Map<string, WavParams>();
   const wavMade = new Set<string>();
+  // Music Board's rendered track: its report, ready when the job is done.
+  const musicWavs = new Map<string, string>();
+  const exportMusicWav = (m: MusicWavJob) => {
+    (g.musicWavs ??= []).push(m);
+    const id = push("wav", `wav-music-${g.musicWavs.length}`, "Music track: 1 WAV");
+    const path = `${m.outDir}${m.outDir.includes("\\") ? "\\" : "/"}${m.fileName}`;
+    const made = `${path}|${JSON.stringify(m.music)}`;
+    const reused = wavMade.has(made);
+    wavMade.add(made);
+    musicWavs.set(id, JSON.stringify({ outDir: m.outDir, items: [{ fileName: m.fileName, path, written: !reused, reused, bytes: Math.round(m.music.lenMs * 288), channels: 2, sampleRate: 48000, skipped: null }] }));
+    return id;
+  };
   const wavBytes = (it: WavItem) => {
     const v = views.get(it.key);
     const ch = v?.probe.audio[it.stream]?.channels ?? 2;
@@ -147,7 +159,7 @@ export function mockBackend(): Backend {
   return {
     kind: "mock",
     sfx: mockSfxBackend(),
-    music: mockMusicBackend((key, label) => void push("elims", key, label)),
+    music: mockMusicBackend((key, label) => void push("elims", key, label), exportMusicWav),
     cinematic: mockCinematicBackend(),
     async appInfo() {
       return { version: "1.0.0-mock", ffmpeg: "ffmpeg (mock)", ffmpegOk: true, hasAmf: false, mediaBase: "mock-media", cacheDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\cache", backupsDir: "C:\\Users\\Hayden\\AppData\\Local\\LGH Eclipse Slash\\backups", crashed: (window as { __ffCrashed?: boolean }).__ffCrashed ? { project: null, startedMs: Date.now() - 60000 } : null, recovery: !!g.files["__recovery"], platform: "windows", ...(g.speech ? { speech: { engineOk: true, accurateOk: true, fastOk: true } } : {}) };
@@ -242,7 +254,7 @@ export function mockBackend(): Backend {
     },
     async pathsExist(paths) {
       const fx = await all();
-      return paths.map((p) => !!fx[p] || !!g.files[p] || g.exports[p] !== undefined);
+      return paths.map((p) => !!fx[p] || !!g.files[p] || g.exports[p] !== undefined || (isMockSong(p) && !g.gone?.includes(p)));
     },
     async projectSave(path, json) {
       if (!/\.(eclipse|firefight)$/i.test(path)) throw new Error("Projects are saved as .eclipse files.");

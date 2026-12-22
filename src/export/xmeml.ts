@@ -14,6 +14,7 @@ import { dbToGain, legacyTable, streamOn, tracksOf } from "../tracks/trackTable"
 import { events, isNtsc, pathUrl, premierePath, timebase, xmlEscape as x, type Event } from "./common";
 import { refKey, wavFrame, type WavRef } from "./septracks/wavPlan";
 import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
+import { musicForXml, musicMarks, type MusicExportOpts } from "../musicboard/exportPlan";
 
 export const PREMIERE_LABEL: Record<Label, string> = { FIGHT: "Mango", TALK: "Caribbean", QUIET: "Lavender", DOWNTIME: "Tan", DEAD_AIR: "Brown", UNSURE: "Purple" };
 
@@ -26,6 +27,8 @@ export interface XmlOpts {
   stereo?: "stereo" | "mono";
   /** SFX Board: markers for approved sounds (on by default) and the optional SFX Board track. Nothing without approved cues. */
   sfx?: SfxExportOpts;
+  /** Music Board: the kept songs (as clips by default) and a marker each. Nothing without kept music. */
+  music?: MusicExportOpts;
   /**
    * Separate tracks. "wav": each recording stream's clips read its own WAV (from `wavs`; a stream without one stays
    * on the recording, as in link mode). "link" (the default here): the clips read the streams from the recording.
@@ -63,7 +66,9 @@ export function exportedOrder(p: Project, opts: XmlOpts, sfxTracks: TimelineTrac
 /** True while the project still exports the pre-1.2 bytes. */
 export const isLegacyExport = (p: Project, opts: XmlOpts = {}) => (p.tracksLegacy === true || !p.tracks) && !opts.exclude?.length && !opts.skipEmpty && (opts.stereo ?? "stereo") === "stereo" && opts.audio?.mode !== "wav";
 
-export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", opts: XmlOpts = {}): string {
+export function toXmeml(p0: Project, name = p0.name || "Eclipse Slash rough cut", opts: XmlOpts = {}): string {
+  // Kept songs are ordinary clips on the Music track; this only swaps them for the rendered WAV, or leaves them out.
+  const p = musicForXml(p0, opts.music);
   const legacy = isLegacyExport(p, opts);
   // SFX Board's track(s) go where Hayden put the SFX lane on the timeline (2.8): what he sees is what Premiere gets.
   const sx = sfxPlan(p, opts.sfx);
@@ -212,6 +217,8 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
     .join("");
   // One marker per approved sound: from where the sound starts to where it ends, inside the sequence.
   const sfxMarkers = opts.sfx?.markers === false ? "" : sx.marks.map((m) => `<marker><comment>${x(m.comment)}</comment><name>${x(m.name)}</name><in>${Math.min(m.startF, total - 1)}</in><out>${Math.min(m.endF, total)}</out></marker>`).join("");
+  // Music Board: one marker per kept song, over the time it plays.
+  const musicMarkers = musicMarks(p0, opts.music, tracks).map((m) => `<marker><comment>${x(m.comment)}</comment><name>${x(m.name)}</name><in>${Math.min(m.startF, total - 1)}</in><out>${Math.min(m.endF, total)}</out></marker>`).join("");
   // Premiere may not show track names from XML, so a marker at 0 lists them (legacy exports keep their bytes).
   const nameMarker = legacy || !seqTracks.length ? "" : `<marker><comment>${x(seqTracks.map((st, i) => `A${i + 1} ${st.t.name}${side(st)}`).join(" · "))}</comment><name>Audio tracks</name><in>0</in><out>-1</out></marker>`;
   const isMono = (t: TimelineTrack) => {
@@ -230,7 +237,7 @@ export function toXmeml(p: Project, name = p.name || "Eclipse Slash rough cut", 
     `<audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>`,
     ...seqTracks.map((st, t) => `<track${trackAttrs(st)}>${aTrack(t)}<enabled>TRUE</enabled><locked>FALSE</locked><name>${x(st.t.name)}${side(st)}</name><outputchannelindex>${st.part === null ? (t % 2) + 1 : st.part + 1}</outputchannelindex></track>`),
     `</audio></media>`,
-    nameMarker + markers + clipNoteMarkers + sfxMarkers,
+    nameMarker + markers + clipNoteMarkers + sfxMarkers + musicMarkers,
     `</sequence>`,
     `</xmeml>`,
     ``,

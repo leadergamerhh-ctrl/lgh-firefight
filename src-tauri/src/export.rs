@@ -119,6 +119,9 @@ pub struct RenderParams {
     pub vignette: f64,
     #[serde(default)]
     pub music: Option<MusicMix>,
+    /// Quick render: Music Board's kept songs, mixed exactly as the preview plays them.
+    #[serde(default)]
+    pub board_music: Option<crate::musicboard::render::Spec>,
     /// Cinematic Open: render a comic-panel page from these frames instead of the segments.
     #[serde(default)]
     pub comic: Option<Comic>,
@@ -650,6 +653,20 @@ pub fn render_params(tools: &Tools, p: &RenderParams, id: &str, cancel: &crate::
             let args: Vec<String> = vec![
                 "-y".into(), "-i".into(), tmp.display().to_string(), "-ss".into(), format!("{:.3}", m.offset_ms / 1000.0), "-i".into(), e.path.display().to_string(),
                 "-filter_complex".into(), fc, "-map".into(), "0:v".into(), "-map".into(), "[a]".into(), "-c:v".into(), "copy".into(),
+                "-c:a".into(), "aac".into(), "-b:a".into(), "192k".into(), "-ar".into(), "48000".into(), "-ac".into(), "2".into(), "-movflags".into(), "+faststart".into(), mixed.display().to_string(),
+            ];
+            run_with_progress(tools, &args, cancel, |_| {})?;
+            mixed
+        } else {
+            tmp
+        };
+        // Quick render: the songs he kept, already at their levels.
+        let tmp = if let Some(m) = &p.board_music {
+            let wav = crate::musicboard::render::to_cache(tools, m, &work, cancel)?;
+            let mixed = work.join("with-music.mp4");
+            let args: Vec<String> = vec![
+                "-y".into(), "-i".into(), tmp.display().to_string(), "-i".into(), wav.display().to_string(),
+                "-filter_complex".into(), "[0:a][1:a]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.97:level=0[a]".into(), "-map".into(), "0:v".into(), "-map".into(), "[a]".into(), "-c:v".into(), "copy".into(),
                 "-c:a".into(), "aac".into(), "-b:a".into(), "192k".into(), "-ar".into(), "48000".into(), "-ac".into(), "2".into(), "-movflags".into(), "+faststart".into(), mixed.display().to_string(),
             ];
             run_with_progress(tools, &args, cancel, |_| {})?;

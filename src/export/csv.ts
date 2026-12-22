@@ -5,6 +5,8 @@ import { isFree, srcFrameAt } from "../sfxboard/engine/board";
 import { events, srcTc } from "./common";
 import { sfxPlan, type SfxExportOpts } from "../sfxboard/exportPlan";
 import { CATEGORY_NAME } from "../sfxboard/types";
+import { dropText, elimRows, musicOut } from "../musicboard/exportPlan";
+import { srcFrameOf } from "../musicboard/elims/ops";
 
 export const cell = (s: string | number) => {
   const v = String(s);
@@ -34,5 +36,14 @@ export function toCsv(p: Project, sfx?: SfxExportOpts): string {
     const len = Math.round((((q.soundEndMs ?? q.durMs) - q.soundStartMs) / 1000) * fpsValue(media.fps));
     rows.push([media.name, srcTc(at, media), srcTc(at + len, media), "SFX", "", cat, note]);
   }
+  // Music Board: one row per kept song (timeline time), then the elims Hayden confirmed (recording time).
+  const music = musicOut(p);
+  for (const m of music) rows.push(["Timeline", timecode(m.startF, p.seq.fps), timecode(m.endF, p.seq.fps), "Music", "", m.style, [m.cue.songName, dropText(p, m), m.file?.path ?? ""].filter(Boolean).join(" · ")]);
+  if (music.length)
+    for (const e of elimRows(p)) {
+      const media = p.media.find((x) => x.key === e.elim.mediaKey)!;
+      const at = srcTc(srcFrameOf(media, e.elim.srcMs), media);
+      rows.push([media.name, at, at, "Elim", "", e.elim.hero ? "Drop here" : "", `at ${timecode(e.seqF, p.seq.fps)} on the timeline`]);
+    }
   return "﻿" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }

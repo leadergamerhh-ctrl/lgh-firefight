@@ -20,6 +20,10 @@ import { moment, project, reportProblem, toast, useApp } from "../state/store";
 import { audible, streamOn, tracksOf } from "../tracks/trackTable";
 import { useSfx } from "../sfxboard/store";
 import type { Project } from "../edit/model";
+import { musicOf } from "../musicboard/elims/ops";
+import { musicOut } from "../musicboard/exportPlan";
+import { checkMusicFiles, musicForRender, renderMusicWav } from "../musicboard/exportRun";
+import { runtimeMs } from "../edit/ops";
 import { exportName, freeFileName, offTracks } from "./apply";
 import { custom, setCustom } from "./store";
 import { freeName, newId, type ExportPreset } from "./schema";
@@ -72,6 +76,13 @@ export async function exportWithPreset(id?: string | null): Promise<boolean> {
   const notes: string[] = [];
   try {
     const xopts = presetXmlOpts(p, pr);
+    // Music Board: the songs he kept go the way he chose for this project; an offline one stops the export.
+    const songs = musicOut(p).length > 0;
+    if (songs && (kinds.includes("xml") || kinds.includes("mp4"))) await checkMusicFiles(p);
+    if (songs && kinds.includes("xml") && musicOf(p).exportAs === "wav" && exportTracks(p, xopts).on.some((t) => t.id === musicOf(p).trackId)) {
+      const r = await renderMusicWav(p, folder);
+      if (r) xopts.music = { wav: r.wav };
+    }
     // Separate tracks: a WAV per track unless the preset (or the project) says link to the recording.
     const c = sepChoice(p);
     if (kinds.includes("xml") && (pr.audio ?? c.audio) === "wav" && import.meta.env.VITE_WEB !== "1") {
@@ -93,7 +104,7 @@ export async function exportWithPreset(id?: string | null): Promise<boolean> {
           outMs: Math.round(f2ms(e.clip.outF, e.media.fps)),
           audio: [...new Set(tracks.filter((t) => loud.has(t.id)).map((t) => streamOn(t, e.media.key)).filter((x): x is number => x !== null))].sort((a, b) => a - b),
         }));
-        await backend.exportRender({ out: path, segments, height: pr.height });
+        await backend.exportRender({ out: path, segments, height: pr.height, ...(songs ? { boardMusic: musicForRender(p, runtimeMs(p)) } : {}) });
         useApp.setState({ jobsOpen: true });
       } else {
         const text =

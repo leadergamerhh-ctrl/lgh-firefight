@@ -12,7 +12,7 @@ const PATTERNS: &[&str] = &["remove_file(", "remove_dir(", "remove_dir_all(", "f
 const REVIEWED: &[(&str, &str, usize, &str)] = &[
     ("paths.rs", "remove_file(", 2, "remove_own_file (refuses anything outside Firefight's folders) and discard_partial (only names ending .firefight-part.mp4 or .firefight-part.wav)"),
     ("paths.rs", "remove_dir_all(", 1, "remove_own_dir: refuses anything outside Firefight's folders, and the root itself"),
-    ("paths.rs", "fs::rename(", 3, "rename_no_clobber (fails if the target exists), write_atomic (temp file next to a file Firefight writes) and replace_own_export (a .firefight-part.wav onto a .wav in the same folder that Separate tracks made itself, checked against its record first)"),
+    ("paths.rs", "fs::rename(", 3, "rename_no_clobber (fails if the target exists), write_atomic (temp file next to a file Firefight writes) and replace_own_export (a .firefight-part.wav onto a .wav in the same folder that Separate tracks or Music Board's rendered track made itself, checked against its record first)"),
     ("paths.rs", "fs::write(", 1, "write_atomic's temp file"),
     ("media/cache.rs", "fs::rename(", 1, "relink: moves one cache folder to another inside the cache"),
     ("media/audio_extract.rs", "fs::rename(", 1, "track_N.part.m4a → track_N.m4a inside the recording's cache folder"),

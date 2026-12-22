@@ -170,6 +170,7 @@ pub fn run_job(tools: &Tools, job: &Job, ctx: &Ctx) -> Result<(), RunError> {
             need(&job.key)?;
             crate::musicboard::elims::run(tools, &job.key, &job.params, ctx)
         }
+        Kind::Wav if job.params.get("music").is_some() => crate::musicboard::render::run(tools, job, ctx),
         Kind::Wav => crate::septracks::run(tools, job, ctx),
         Kind::Render => crate::export::render(tools, job, ctx).map_err(|e| match e {
             RunError::Cancelled => RunError::Cancelled,

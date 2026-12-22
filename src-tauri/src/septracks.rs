@@ -105,7 +105,7 @@ struct Record {
     wavs: BTreeMap<String, Made>,
 }
 
-fn mtime_ms(m: &std::fs::Metadata) -> u64 {
+pub(crate) fn mtime_ms(m: &std::fs::Metadata) -> u64 {
     m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
@@ -246,7 +246,7 @@ pub fn group_args(src: &Path, outs: &[(&WavItem, &StreamInfo, &Path)]) -> Vec<St
     a
 }
 
-fn part_path(dir: &Path, name: &str) -> PathBuf {
+pub(crate) fn part_path(dir: &Path, name: &str) -> PathBuf {
     let stem = name.strip_suffix(".wav").or_else(|| name.strip_suffix(".WAV")).unwrap_or(name);
     dir.join(format!("{stem}.{}", paths::PARTIAL_WAV_EXT))
 }
@@ -295,6 +295,27 @@ fn ours(record: &Record, dest: &Path, name: &str) -> bool {
         (Some(m), Ok(md)) => m.wav_bytes == md.len() && m.wav_mtime_ms == mtime_ms(&md),
         _ => false,
     }
+}
+
+/// Music Board's rendered track is kept in the same record, under what decided its sound (`id`) instead of a stream.
+/// The size of the WAV from last time, when it is still there and still that music.
+pub(crate) fn made_before(dir: &Path, name: &str, id: &str) -> Option<u64> {
+    let r = load_record(dir);
+    (ours(&r, &dir.join(name), name) && r.wavs[name].source == id).then(|| r.wavs[name].wav_bytes)
+}
+
+/// Whether Eclipse Slash wrote the file that is there now (so it may be replaced).
+pub(crate) fn made_here(dir: &Path, name: &str) -> bool {
+    ours(&load_record(dir), &dir.join(name), name)
+}
+
+/// Adds a finished WAV to the folder's record; its size in bytes.
+pub(crate) fn note_made(dir: &Path, name: &str, id: &str, channels: u32, sample_rate: u32) -> std::io::Result<u64> {
+    let md = std::fs::metadata(dir.join(name))?;
+    let mut r = load_record(dir);
+    r.wavs.insert(name.to_string(), Made { source: id.to_string(), source_size: 0, source_mtime_ms: 0, stream: 0, frames: None, fps: [0, 0], channel: None, wav_bytes: md.len(), wav_mtime_ms: mtime_ms(&md), channels, sample_rate });
+    paths::write_atomic(&dir.join(RECORD_FILE), &serde_json::to_vec_pretty(&r)?)?;
+    Ok(md.len())
 }
 
 /// Writes every WAV (the job and the tests). Progress goes 0 → 1 across all of them.
@@ -478,7 +499,7 @@ pub fn space_problem(need: u64, free: u64) -> Option<String> {
     })
 }
 
-fn gb(b: u64) -> String {
+pub(crate) fn gb(b: u64) -> String {
     if b >= 1_000_000_000 {
         format!("{:.1} GB", b as f64 / 1e9)
     } else {

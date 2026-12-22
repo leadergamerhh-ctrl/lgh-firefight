@@ -152,6 +152,7 @@ fn intro_preview_render_has_the_intro_length_and_frame_rate_and_leaves_sources_a
         letterbox: true,
         vignette: 0.5,
         music: Some(MusicMix { key: sk, offset_ms: 2000.0, db: -3.0, fade_out_ms: 1000.0 }),
+        board_music: None,
         comic: None,
         reuse: false,
         overlays: vec![],
@@ -177,6 +178,26 @@ fn intro_preview_render_has_the_intro_length_and_frame_rate_and_leaves_sources_a
     render_params(&tools, &over, "intro-test-overlay", &Cancel::default(), &|_| {}).unwrap();
     let info = firefight::media::probe::probe(&tools, &over.out).unwrap();
     assert!((info.duration_ms - 5000.0).abs() <= 120.0, "overlaid duration {}", info.duration_ms);
+    // Quick render with Music Board's songs: silent recording under a constant tone from 1 s on.
+    let mut quick = p.clone();
+    quick.out = dir.path().join("Quick.mp4");
+    quick.music = None;
+    quick.board_music = Some(firefight::musicboard::render::Spec {
+        start_ms: 0.0,
+        len_ms: 5_000.0,
+        segs: vec![firefight::musicboard::render::Seg { path: song.clone(), song_ms: 6_000.0, at_ms: 2_100.0, len_ms: 800.0, gain_db: 0.0, fade_in_ms: 0.0, fade_out_ms: 0.0, x_in: false, x_out: false }],
+        duck: vec![],
+    });
+    render_params(&tools, &quick, "quick-test", &Cancel::default(), &|_| {}).unwrap();
+    let info = firefight::media::probe::probe(&tools, &quick.out).unwrap();
+    assert!((info.duration_ms - 5000.0).abs() <= 120.0, "quick render duration {}", info.duration_ms);
+    // The second of black has no sound of its own: what is heard there is the song.
+    let loud = |from: &str| {
+        let o = command(&tools.ffmpeg).args(["-v", "error", "-ss", from, "-t", "0.6", "-i"]).arg(&quick.out).args(["-f", "f32le", "-ac", "1", "pipe:1"]).output().unwrap();
+        o.stdout.chunks_exact(4).map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]]).abs()).fold(0f32, f32::max)
+    };
+    assert!(loud("2.2") > 0.05, "the song is in the quick render: {}", loud("2.2"));
+    assert_eq!(std::fs::read(&song).unwrap(), song_bytes);
     let mut bad = p.clone();
     bad.out = clip.clone();
     assert!(render_params(&tools, &bad, "intro-test-2", &Cancel::default(), &|_| {}).is_err());
@@ -199,7 +220,7 @@ fn effect_clips_sketch_and_comic_have_the_right_length_and_size_and_are_reused_n
     // Sketch: 2 s of the shot as a drawing.
     let sketch = dir.path().join("Ep - Cinematic Open - Version 1 - fx sketch 0a1b2c3d.mp4");
     let seg = Segment { key: key.clone(), in_ms: 1000.0, out_ms: 3000.0, audio: vec![], audio_db: vec![], speed: 1.0, grade: None, fade_out_ms: 0.0, effect: Some("sketch".into()), intensity: Some(0.6), text: None };
-    let p = RenderParams { out: sketch.clone(), segments: vec![seg], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, comic: None, reuse: true, overlays: vec![], frames: None };
+    let p = RenderParams { out: sketch.clone(), segments: vec![seg], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, board_music: None, comic: None, reuse: true, overlays: vec![], frames: None };
     render_params(&tools, &p, "fx-sketch", &Cancel::default(), &|_| {}).unwrap();
     let (ms, v) = probe(&sketch);
     assert!((ms - 2000.0).abs() <= 100.0, "sketch {ms}");
@@ -220,7 +241,7 @@ fn effect_clips_sketch_and_comic_have_the_right_length_and_size_and_are_reused_n
     // Comic page: 3 frames popping in over 1.5 s.
     let comic = dir.path().join("Ep - Cinematic Open - Version 1 - fx comic 11223344.mp4");
     let frames = [500.0, 2500.0, 4500.0].iter().enumerate().map(|(i, &ms)| ComicFrame { key: key.clone(), ms, at_ms: i as f64 * 400.0 }).collect();
-    let c = RenderParams { out: comic.clone(), segments: vec![], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, comic: Some(Comic { frames, dur_ms: 1500.0 }), reuse: true, overlays: vec![], frames: None };
+    let c = RenderParams { out: comic.clone(), segments: vec![], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, board_music: None, comic: Some(Comic { frames, dur_ms: 1500.0 }), reuse: true, overlays: vec![], frames: None };
     render_params(&tools, &c, "fx-comic", &Cancel::default(), &|_| {}).unwrap();
     let (ms, v) = probe(&comic);
     assert!((ms - 1500.0).abs() <= 100.0, "comic {ms}");
@@ -254,7 +275,7 @@ fn animated_card_frames_become_a_mov_with_alpha_and_the_frames_are_cleared() {
     assert!(write_card_frame(set, 99, b"not a png").is_err());
     assert!(write_card_frame("../../evil", 0, &std::fs::read(src.join("f_00001.png")).unwrap()).is_err());
     let out = dir.path().join("Ep - Cinematic Open - Version 1 - card 3 Episode title 0123abcd.mov");
-    let p = RenderParams { out: out.clone(), segments: vec![], height: 180, fps: Some(30.0), letterbox: false, vignette: 0.0, music: None, comic: None, reuse: true, overlays: vec![], frames: Some(FrameSeq { set: set.into(), fps: 30.0, count: 15 }) };
+    let p = RenderParams { out: out.clone(), segments: vec![], height: 180, fps: Some(30.0), letterbox: false, vignette: 0.0, music: None, board_music: None, comic: None, reuse: true, overlays: vec![], frames: Some(FrameSeq { set: set.into(), fps: 30.0, count: 15 }) };
     render_params(&tools, &p, "card-mov", &Cancel::default(), &|_| {}).unwrap();
     let o = command(&tools.ffprobe).args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height,nb_frames", "-of", "csv=p=0"]).arg(&out).output().unwrap();
     let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
@@ -318,7 +339,7 @@ fn segmentation_returns_a_matte_of_the_right_size_and_text_behind_subject_render
     let text = make(&tools, dir.path(), "Ep - Cinematic Open - Version 1 - behind title.png", &["-f", "lavfi", "-i", "color=c=white@0.0:s=640x360,format=rgba,drawbox=x=40:y=150:w=560:h=60:color=white@1:t=fill:replace=1", "-frames:v", "1"]);
     let out = dir.path().join("Ep - Cinematic Open - Version 1 - fx behind 0badc0de.mp4");
     let seg = Segment { key, in_ms: 500.0, out_ms: 1500.0, audio: vec![], audio_db: vec![], speed: 1.0, grade: None, fade_out_ms: 0.0, effect: Some("behind".into()), intensity: None, text: Some(text) };
-    let p = RenderParams { out: out.clone(), segments: vec![seg], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, comic: None, reuse: true, overlays: vec![], frames: None };
+    let p = RenderParams { out: out.clone(), segments: vec![seg], height: 360, fps: Some(60.0), letterbox: false, vignette: 0.0, music: None, board_music: None, comic: None, reuse: true, overlays: vec![], frames: None };
     render_params(&tools, &p, "fx-behind", &Cancel::default(), &|_| {}).unwrap();
     let info = firefight::media::probe::probe(&tools, &out).unwrap();
     assert!((info.duration_ms - 1000.0).abs() <= 100.0, "behind {}", info.duration_ms);

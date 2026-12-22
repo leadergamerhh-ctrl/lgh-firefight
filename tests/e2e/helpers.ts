@@ -7,7 +7,8 @@ export function watchRequests(page: Page): string[] {
   return urls;
 }
 
-export const offsite = (urls: string[]) => urls.filter((u) => !u.startsWith("http://localhost:4173/") && !u.startsWith("data:") && !u.startsWith("blob:"));
+const HERE = `http://localhost:${process.env.FF_PORT ?? "4173"}/`;
+export const offsite = (urls: string[]) => urls.filter((u) => !u.startsWith(HERE) && !u.startsWith("data:") && !u.startsWith("blob:"));
 
 /** Reads app state through the mock-only test hook. */
 export async function state<T>(page: Page, f: string): Promise<T> {

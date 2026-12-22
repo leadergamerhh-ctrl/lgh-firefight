@@ -1,0 +1,53 @@
+TITLE: Squads
+FCM: NON-DROP FRAME
+
+001  AX       V     C        00:00:00:00 00:00:20:00 00:00:00:00 00:00:20:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: TALK
+
+002  AX       A     C        00:00:00:00 00:00:20:00 00:00:00:00 00:00:20:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: TALK
+
+003  AX       A2    C        00:00:00:00 00:00:20:00 00:00:00:00 00:00:20:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: TALK
+
+004  AX       V     C        00:00:20:00 00:01:00:00 00:00:20:00 00:01:00:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: FIGHT
+
+005  AX       A     C        00:00:20:00 00:01:00:00 00:00:20:00 00:01:00:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: FIGHT
+
+006  AX       A2    C        00:00:20:00 00:01:00:00 00:00:20:00 00:01:00:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: FIGHT
+
+007  AX       V     C        00:01:00:00 00:01:40:00 00:01:00:00 00:01:40:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: TALK
+
+008  AX       A     C        00:01:00:00 00:01:40:00 00:01:00:00 00:01:40:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: TALK
+
+009  AX       A2    C        00:01:00:00 00:01:40:00 00:01:00:00 00:01:40:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: TALK
+
+010  AX       V     C        00:01:40:00 00:02:10:00 00:01:40:00 00:02:10:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: FIGHT
+
+011  AX       A     C        00:01:40:00 00:02:10:00 00:01:40:00 00:02:10:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: FIGHT
+
+012  AX       A2    C        00:01:40:00 00:02:10:00 00:01:40:00 00:02:10:00
+* FROM CLIP NAME: Squads.mp4
+* COMMENT: FIGHT
+
+* MUSIC: 00:00:19:36 00:01:00:00 hype_trap_150 - Natural - drop on elim at 0:53.2 - D:\Music\Hype\hype_trap_150.wav
+* MUSIC: 00:01:38:30 00:02:10:00 phonk_drift_140 - Tight - drop on elim at 2:02.5 - D:\Music\Hype\phonk_drift_140.wav

@@ -93,6 +93,7 @@ pub fn run() {
             musicboard::cmd::music_grids,
             musicboard::cmd::music_analysis,
             musicboard::cmd::music_section,
+            musicboard::cmd::music_export_wav,
             musicboard::cmd::music_data_get,
             musicboard::cmd::music_data_set,
             musicboard::cmd::elim_sounds,

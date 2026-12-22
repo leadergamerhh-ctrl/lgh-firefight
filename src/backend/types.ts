@@ -303,7 +303,7 @@ export interface Backend {
   exportWavs(params: WavParams): Promise<string>;
   /** Separate tracks: bytes the WAVs still to write need (reused ones count nothing) and the free space there. */
   exportWavSpace(params: WavParams): Promise<{ needBytes: number; freeBytes: number; spareBytes: number }>;
-  exportRender(params: { out: string; segments: RenderSegment[]; height?: number; fps?: number; letterbox?: boolean; vignette?: number; music?: { key: string; offsetMs: number; db: number; fadeOutMs: number }; comic?: RenderComic; reuse?: boolean; overlays?: { path: string; startMs: number; endMs: number }[]; frames?: { set: string; fps: number; count: number } }): Promise<string>;
+  exportRender(params: { out: string; segments: RenderSegment[]; height?: number; fps?: number; letterbox?: boolean; vignette?: number; music?: { key: string; offsetMs: number; db: number; fadeOutMs: number }; /** Music Board's kept songs (quick render). */ boardMusic?: import("../musicboard/exportPlan").MusicWavSpec; comic?: RenderComic; reuse?: boolean; overlays?: { path: string; startMs: number; endMs: number }[]; frames?: { set: string; fps: number; count: number } }): Promise<string>;
   endSession(): Promise<void>;
   /** URL of a file in a recording's cache folder. */
   cacheUrl(key: string, file: string): string;

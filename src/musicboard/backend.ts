@@ -4,6 +4,7 @@
  * beats, drops and cut-outs are known exactly (`songs.fixture.ts`).
  */
 import type { MusicAnalysis } from "../cinematic/music";
+import type { MusicWavSpec } from "./exportPlan";
 import type { ElimSounds, FoundElims, Licence, MusicFolder, MusicLibrary, SongEdit } from "./types";
 import { analysisOf, factsOf, mockHash, mockKey, pcmOf, SONG_SPECS } from "./songs.fixture";
 
@@ -43,6 +44,13 @@ export interface MusicBackend {
   foundElims(key: string, track: number): Promise<FoundElims | null>;
   /** Looks for the taught sounds in the background (an "elims" job). */
   findElims(key: string, track: number, label: string): Promise<void>;
+  /** Renders the Music track to one WAV in the export folder (a "wav" job; its result is a WavReport). */
+  exportWav(j: MusicWavJob): Promise<string>;
+}
+export interface MusicWavJob {
+  outDir: string;
+  fileName: string;
+  music: MusicWavSpec;
 }
 
 // ------------------------------------------------------------------ mock
@@ -53,9 +61,13 @@ export const MOCK_FOUND = [
   { ms: 12750, score: 0.86 },
   { ms: 19400, score: 0.74 },
   { ms: 26050, score: 0.6 },
+  { ms: 90500, score: 0.91 },
 ];
 
-export function mockMusicBackend(startJob: (key: string, label: string) => void = () => {}): MusicBackend {
+/** One of the mock library's songs, wherever its folder is ("unplugged" plays a drive that isn't there). */
+export const isMockSong = (path: string) => !/unplugged/i.test(path) && SONG_SPECS.some((s) => path.endsWith(`\\${s.name}.wav`));
+
+export function mockMusicBackend(startJob: (key: string, label: string) => void = () => {}, exportWav: (j: MusicWavJob) => string = () => ""): MusicBackend {
   const taught: ElimSounds = { game: "Fortnite", sounds: [], notElims: 0, version: "v0" };
   let rev = 0;
   const book = (): ElimSounds => ({ ...taught, sounds: taught.sounds.slice(), version: `v${rev}` });
@@ -151,6 +163,9 @@ export function mockMusicBackend(startJob: (key: string, label: string) => void 
     },
     elimWav: async () => new ArrayBuffer(44),
     foundElims: async (key) => (taught.sounds.length && looked.get(key) === `v${rev}` ? { version: `v${rev}`, found: MOCK_FOUND } : null),
+    async exportWav(j) {
+      return exportWav(j);
+    },
     async findElims(key, _track, label) {
       if (!taught.sounds.length) throw new Error("Teach it the elim sound first: mark one elim, then right-click it.");
       looked.set(key, `v${rev}`);
