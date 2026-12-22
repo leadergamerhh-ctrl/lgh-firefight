@@ -785,3 +785,22 @@ Each entry gives what changed and why.
 - **Unchanged on purpose:** the Cinematic Open intro export (`cinematicXml.ts`), EDL, CSV and WAV exports. Presets share the order because they call `toXmeml`.
 - **Not done / notes:** the A-numbers on headers and in the caption follow the default export choices; a stereo split (two mono tracks) or a custom track off-list in the Export dialog can shift Premiere's numbers, and the Export dialog line is the source of truth. A hidden lane keeps its saved position and exports exactly as before.
 - **Tests:** new unit tests for the slot operations over 0–8 tracks, `orderWithSfx`, `premiereNumbers`, the XML positions at every lane position, byte-identical cases, geometry at each position, and save/load; new `tests/e2e/sfxlane-move.spec.ts` with real mouse and keyboard input (grip drag, menu, Alt+Up/Down, step over the lane, drag in from the panel to a scrolled-out lane, move/trim/level at a middle position, Export dialog + XML, Motion Full/Reduced/Off).
+
+## 2.9: Music Board
+**Where the prompt's names live in this repo (M0):**
+
+| Prompt | Here |
+| --- | --- |
+| Swipe Picks deck, directions, gestures, gamepad | `src/swipe/{deck,gestures,gamepad}.ts`, `src/sfxboard/swipepicks/*`, `src/ui/sfxboard/swipepicks/useCardSwipe.ts` |
+| Cinematic music analysis | `src-tauri/src/cinematic/music.rs` (version 2: hits and a finer energy line added), TS mirror `src/cinematic/music.ts` |
+| SFX library scan, index, auto-tag | pattern from `src-tauri/src/sfxboard/` and `src/sfxboard/library/`; Music Board's own: `src-tauri/src/musicboard/scan.rs`, `src/musicboard/library/` |
+| Protected clips | `protectedTag` in `src/sfxboard/engine/board.ts` |
+| Shot-like sounds, voice, bleed | `Safety` (`hitTimes`, `voice`, `gameBleed`) in `src/state/analysis.ts` |
+| Source time to timeline | `layout`, `ms2f`, `f2ms` in `src/edit/model.ts`; `srcFrameAt` in `src/sfxboard/engine/board.ts` |
+| Hayden's own tracks | `src/tracks/{ops,freeClips,trackTable}.ts` (`AudioClip`) |
+| Undo | `edit(f, label)` in `src/state/store.ts` |
+| Exports | `src/export/{xmeml,csv,edl}.ts`, `src/export/septracks/*`, `src-tauri/src/{export,septracks}.rs` |
+| Job queue | `src-tauri/src/media/jobs.rs` (new kinds `music`, `elims`) |
+
+Keys: `K` was Stop and `M` is marker, so Mark elim is `E` and Music Board is `Shift+B` (both free in the real map).
+Design decisions are in `docs/MUSIC_BOARD_PROGRESS.md`.
