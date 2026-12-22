@@ -50,7 +50,8 @@ export function syncLine(x: SyncLineIn): string {
 
 /** "3 elims · Hype · 150 BPM · you kept it before" */
 export function whyLine(s: Pick<Song, "bpm" | "unsure" | "favourite">, fit: Pick<FitCard, "mood" | "note" | "parts">, vibe: RankedVibe): string {
-  return [vibe.why[0] ?? "", MOOD_NAME[fit.mood], s.unsure || s.bpm <= 0 ? "" : `${Math.round(s.bpm)} BPM`, fit.note ?? (s.favourite ? "a favourite" : "")].filter(Boolean).join(" · ");
+  const w = vibe.why[0] ?? "";
+  return [w.charAt(0).toUpperCase() + w.slice(1), MOOD_NAME[fit.mood], s.unsure || s.bpm <= 0 ? "" : `${Math.round(s.bpm)} BPM`, fit.note ?? (s.favourite ? "a favourite" : "")].filter(Boolean).join(" · ");
 }
 
 /** The fit meter's tooltip: every number that went into the score. */

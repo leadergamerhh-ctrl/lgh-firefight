@@ -104,9 +104,9 @@ export function SongCard(x: SongCardProps) {
         <span className="mono faint" title={song.unsure ? "The beat isn't clear; tap it in Settings → Music Board" : undefined}>
           {song.unsure || song.bpm <= 0 ? "beat not sure" : `${Math.round(song.bpm)} BPM`}
         </span>
-        <span className="mono faint">{mmss(used * 1000)} used</span>
-        <span className="grow" />
-        <LicenceBadge v={song.licence} />
+        <span className="mono faint" title="How much of the song plays here">
+          {mmss(used * 1000)}
+        </span>
       </div>
       {sync ? (
         <button className="mb-wave-btn" onClick={x.onDetail} title="Why it lines up" aria-label="Show how it lines up" data-testid="mb-detail-open">
@@ -137,6 +137,7 @@ export function SongCard(x: SongCardProps) {
           <button className={`btn small ghost ${alone ? "on" : ""}`} onClick={x.onAlone} title="The song alone (Alt+P)" aria-label="Song alone">
             {alone ? "■" : "♪"}
           </button>
+          <LicenceBadge v={song.licence} short />
           <span className="grow" />
           {kept ? (
             <button className="btn small ghost" onClick={x.onUnkeep} title="Take it off the timeline" data-testid="mb-unkeep">

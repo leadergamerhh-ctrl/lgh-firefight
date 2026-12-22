@@ -56,6 +56,29 @@ tr:hover .mb-line path {
   flex-direction: column;
   gap: var(--space-3);
 }
+.mb-panel .link,
+.mb-settings .link,
+.sp-overlay .link {
+  padding: 0;
+  color: var(--gold);
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mb-panel .link:hover,
+.mb-settings .link:hover,
+.sp-overlay .link:hover {
+  color: var(--gold-hover);
+  text-decoration: underline;
+}
+.mb-panel .link:focus-visible,
+.mb-settings .link:focus-visible,
+.sp-overlay .link:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
 .mb-range,
 .mb-elims,
 .mb-keptline,
@@ -103,7 +126,17 @@ tr:hover .mb-line path {
 
 /* Song cards (on the Swipe Picks card surface) */
 .mb-slot {
-  min-height: 186px;
+  min-height: 170px;
+}
+.sp:not(.big) .mb-card {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+.mb-card .sp-meta {
+  gap: var(--space-1) var(--space-2);
+}
+.mb-card .sp-meta .chip {
+  padding-block: 1px;
 }
 .sp.big .mb-slot {
   min-height: 230px;
@@ -136,7 +169,7 @@ tr:hover .mb-line path {
 .mb-placed {
   display: block;
   width: 100%;
-  height: 34px;
+  height: 30px;
 }
 .sp.big .mb-placed {
   height: 48px;

@@ -85,8 +85,8 @@ function ElimsLine({ p, b }: { p: Project; b: Board }) {
   const busy = useApp((s) => s.jobs.some((j) => j.kind === "elims" && ["queued", "running", "held"].includes(j.status.state)));
   return (
     <div className="mb-elims" data-testid="mb-elims">
-      <span className="mb-cross" aria-hidden />
-      <span>{sure ? `${sure} elim${sure === 1 ? "" : "s"}` : poss ? "Synced to the beat only." : "No elims marked here."}</span>
+      <span className={`mb-cross ${sure ? "" : "possible"}`} aria-hidden />
+      <span>{sure ? `${sure} elim${sure === 1 ? "" : "s"}` : "No elims marked here."}</span>
       {poss ? (
         <button className="link" onClick={() => (stopTrying(), useBoard.setState({ review: true }))} data-testid="mb-check">
           {poss} possible elim{poss === 1 ? "" : "s"} to check →
@@ -277,7 +277,7 @@ export function MusicPanel() {
   const scan = lib?.scan ?? null;
   return (
     <>
-      <div className="panel-head">
+      <div className="panel-head sfx-head">
         <h2>Music Board · Swipe Picks</h2>
         <span className="grow" />
         {waiting.length && count ? (
@@ -285,8 +285,8 @@ export function MusicPanel() {
             ♪ {waiting.length} fight{waiting.length === 1 ? "" : "s"} without music
           </button>
         ) : null}
-        <button className="btn small ghost" onClick={() => openDialog({ kind: "settings", tab: "music" })} title="Music Board settings">
-          ⚙ Settings
+        <button className="btn small ghost" onClick={() => openDialog({ kind: "settings", tab: "music" })} title="Music Board settings" aria-label="Music Board settings">
+          ⚙
         </button>
       </div>
       <div className="panel-body pad mb-panel" data-testid="mb-panel">

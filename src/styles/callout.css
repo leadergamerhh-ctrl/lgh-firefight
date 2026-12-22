@@ -13,9 +13,10 @@
   position: relative;
   border: 0;
   background: none;
-  padding: 0 10px;
+  padding: 0 8px;
   font: 700 calc(12px * var(--scale)) / 1 var(--display);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
   text-transform: uppercase;
   color: var(--faint);
   cursor: pointer;
