@@ -730,7 +730,8 @@ function onJobs(jobs: Job[]) {
   set({ jobs });
   const finished = jobs.filter((j) => j.status.state === "done" && prev.find((p) => p.id === j.id)?.status.state !== "done");
   const failed = jobs.filter((j) => j.status.state === "failed" && prev.find((p) => p.id === j.id)?.status.state !== "failed");
-  const keys = [...new Set(finished.map((j) => j.key).filter((k) => k in get().media))];
+  // Listening for elims and measuring songs change nothing about a recording's own analysis: labelling its clips again would drop the selection.
+  const keys = [...new Set(finished.filter((j) => j.kind !== "elims" && j.kind !== "music").map((j) => j.key).filter((k) => k in get().media))];
   if (keys.length)
     void backend.mediaViews(keys).then((vs) => {
       set((s) => {

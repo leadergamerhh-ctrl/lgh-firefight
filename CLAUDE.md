@@ -15,6 +15,7 @@ and deviations are in DEVLOG.md; measured speeds are in PERFORMANCE.md.
    one confirm and is logged. This is property-tested.
 4. Hayden decides. Auto is one undo step and tags its decisions AUTO.
 5. Honest evidence: "≈ N shot-like sounds", never kills.
+   Music Board: detections are "possible elims"; only Hayden's confirmed or hand-placed marks are called elims.
 6. No cloud AI, no cost. The only model is the local speech-to-text model for Callout, bundled with the app.
 7. Never claim something works until it is implemented and its tests pass. Never delete, skip or weaken a test.
 8. Plain English in the UI, with technical detail behind "Show details".

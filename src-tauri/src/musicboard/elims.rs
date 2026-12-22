@@ -20,10 +20,12 @@ const HOP: usize = 160;
 const WIN: usize = 512;
 pub const BANDS: usize = 48;
 const LEN: usize = 40;
+/// Frames remembered before each match, to find where the sound really starts.
+const PRE: usize = 24;
 const LO_HZ: f32 = 350.0;
 const HI_HZ: f32 = 7200.0;
 /// Changes when the fingerprint or the matching changes, so cached results are made again.
-const ALGO: u32 = 1;
+const ALGO: u32 = 2;
 /// Everything at or above this is kept in the cache; the page applies Fewer / Normal / More.
 pub const KEEP: f32 = 0.45;
 /// Two matches closer than this are one sound.
@@ -206,20 +208,50 @@ pub struct Finder<'a> {
     not: Vec<&'a [f32]>,
     ring: Vec<f32>,
     energy: Vec<f32>,
+    /// Energy of the last PRE + LEN frames, oldest first.
+    past: std::collections::VecDeque<f32>,
     seen: usize,
-    best: Option<(usize, f32)>,
-    pub out: Vec<Match>,
+    best: Option<Best>,
+    out: Vec<(usize, Match)>,
+    /// For each sound: the energy before and in its clear matches.
+    leads: Vec<Vec<Vec<f32>>>,
+}
+
+struct Best {
+    at: usize,
+    score: f32,
+    sound: usize,
+    past: Vec<f32>,
 }
 
 impl<'a> Finder<'a> {
     pub fn new(b: &'a Book) -> Self {
-        Finder { sounds: b.sounds.iter().map(|s| s.print.as_slice()).collect(), not: b.not_elims.iter().map(|p| p.as_slice()).collect(), floor: 3.0, ring: vec![0.0; LEN * BANDS * 2], energy: vec![0.0; LEN], seen: 0, best: None, out: Vec::new() }
+        Finder { sounds: b.sounds.iter().map(|s| s.print.as_slice()).collect(), not: b.not_elims.iter().map(|p| p.as_slice()).collect(), floor: 3.0, ring: vec![0.0; LEN * BANDS * 2], energy: vec![0.0; LEN], past: std::collections::VecDeque::with_capacity(PRE + LEN + 1), seen: 0, best: None, out: Vec::new(), leads: vec![Vec::new(); b.sounds.len()] }
     }
 
     fn settle(&mut self) {
-        if let Some((i, s)) = self.best.take() {
-            self.out.push(Match { ms: frame_ms(i), score: (s * 1000.0).round() / 1000.0 });
+        if let Some(b) = self.best.take() {
+            if b.score >= 0.8 && b.past.len() == PRE + LEN {
+                self.leads[b.sound].push(b.past);
+            }
+            self.out.push((b.sound, Match { ms: frame_ms(b.at), score: (b.score * 1000.0).round() / 1000.0 }));
         }
+    }
+
+    /// How much earlier than the learned part a sound starts: what its clear matches have in common just before it.
+    /// (He marked it by eye, and other game sounds were around, so the learned part can begin a note late.)
+    fn lead_ms(past: &[Vec<f32>]) -> f64 {
+        if past.len() < 3 {
+            return 0.0;
+        }
+        let mid = |k: usize| {
+            let mut v: Vec<f32> = past.iter().map(|p| p[k]).collect();
+            v.sort_by(f32::total_cmp);
+            v[v.len() / 2]
+        };
+        let own = (PRE..PRE + LEN).map(mid).sum::<f32>() / LEN as f32;
+        let n = (0..PRE).rev().take_while(|&k| mid(k) > 0.35 * own).count();
+        (n * HOP) as f64 / SR as f64 * 1000.0
     }
 
     pub fn frame(&mut self, f: &[f32; BANDS]) {
@@ -228,6 +260,10 @@ impl<'a> Finder<'a> {
         self.ring[at * BANDS..(at + 1) * BANDS].copy_from_slice(f);
         self.ring[(at + LEN) * BANDS..(at + LEN + 1) * BANDS].copy_from_slice(f);
         self.energy[at] = f.iter().map(|x| x * x).sum();
+        self.past.push_back(self.energy[at]);
+        if self.past.len() > PRE + LEN {
+            self.past.pop_front();
+        }
         self.seen += 1;
         if self.seen < LEN {
             return;
@@ -238,7 +274,7 @@ impl<'a> Finder<'a> {
             let from = (self.seen % LEN) * BANDS;
             let w = &self.ring[from..from + LEN * BANDS];
             let dot = |p: &[f32]| w.iter().zip(p).map(|(a, b)| a * b).sum::<f32>() / n;
-            let mut s = self.sounds.iter().map(|p| dot(p)).fold(0.0, f32::max);
+            let (sound, mut s) = self.sounds.iter().map(|p| dot(p)).enumerate().fold((0, 0.0), |m, x| if x.1 > m.1 { x } else { m });
             if s >= KEEP && !self.not.is_empty() {
                 // Closer to something he turned down than to an elim: not one. Nearly as close: less sure.
                 let no = self.not.iter().map(|p| dot(p)).fold(0.0, f32::max);
@@ -249,28 +285,25 @@ impl<'a> Finder<'a> {
                 }
             }
             if s >= KEEP {
-                match self.best {
-                    Some((i, b)) if first - i < APART => {
-                        if s > b {
-                            self.best = Some((first, s));
-                        }
-                    }
-                    _ => {
-                        self.settle();
-                        self.best = Some((first, s));
-                    }
+                let near = self.best.as_ref().filter(|b| first - b.at < APART).map(|b| b.score);
+                if near.is_none() {
+                    self.settle();
+                }
+                if near.is_none_or(|b| s > b) {
+                    self.best = Some(Best { at: first, score: s, sound, past: self.past.iter().copied().collect() });
                 }
                 return;
             }
         }
-        if self.best.is_some_and(|(i, _)| first - i >= APART) {
+        if self.best.as_ref().is_some_and(|b| first - b.at >= APART) {
             self.settle();
         }
     }
 
     pub fn finish(mut self) -> Vec<Match> {
         self.settle();
-        self.out
+        let lead: Vec<f64> = self.leads.iter().map(|l| Self::lead_ms(l)).collect();
+        self.out.into_iter().map(|(i, m)| Match { ms: (m.ms - lead[i]).max(0.0), ..m }).collect()
     }
 }
 
@@ -345,21 +378,22 @@ pub fn print_at(tools: &Tools, file: &Path, ms: f64) -> Result<(Vec<f32>, Vec<i1
         return Err("There isn't enough sound there to learn from.".into());
     }
     let e: Vec<f32> = fr.iter().map(|f| f.iter().map(|v| v * v).sum::<f32>()).collect();
-    // Start where the tones begin: the biggest step up in tone energy, preferring one close to the mark.
+    // Start where a lasting tone begins, close to his mark: other game sounds are often right before or after it.
     let mut best = (0usize, f32::MIN);
     for i in 0..=fr.len() - LEN {
-        let own: f32 = e[i..i + LEN].iter().sum();
-        let before: f32 = e[i.saturating_sub(8)..i].iter().sum::<f32>() / i.min(8).max(1) as f32;
-        let start: f32 = e[i..i + 6].iter().sum::<f32>() / 6.0;
-        let off = ((from + frame_ms(i)) - ms).abs() as f32;
-        let s = own / LEN as f32 + 2.0 * (start - before) - off * 0.01;
+        let own = e[i..i + LEN].iter().sum::<f32>() / LEN as f32;
+        let before = e[i.saturating_sub(10)..i].iter().sum::<f32>() / i.min(10).max(1) as f32;
+        let start = e[i + 1..i + 9].iter().sum::<f32>() / 8.0;
+        let off = (from + frame_ms(i) - ms) as f32 / 170.0;
+        let s = own.sqrt() * (start / (start + before + 1.0)) * (-0.5 * off * off).exp();
         if s > best.1 {
             best = (i, s);
         }
     }
     let i = best.0;
     let p: Vec<f32> = fr[i..i + LEN].iter().flatten().copied().collect();
-    if norm(&p) < 4.0 {
+    // Gunfire alone reaches about 18 on this scale, a clear tone 50 and up.
+    if norm(&p) < 26.0 {
         return Err("There's no clear sound there on the game track. Pick an elim where you can hear the confirm sound.".into());
     }
     let a = i * HOP;
@@ -399,22 +433,30 @@ pub fn not_an_elim(tools: &Tools, key: &str, track: usize, ms: f64) -> Result<Bo
         return Ok(view());
     }
     let mut x: Vec<f32> = Vec::new();
+    // A match's time is where the sound starts; the part that matched can begin up to PRE frames later.
     let from = (ms - 16.0).max(0.0);
-    decode(tools, &track_file(key, track)?, from, Some(450.0), &Cancel::default(), |v| {
+    decode(tools, &track_file(key, track)?, from, Some(450.0 + (PRE * HOP) as f64 / SR as f64 * 1000.0), &Cancel::default(), |v| {
         x.extend_from_slice(v);
         Ok(())
     })
     .map_err(|_| "That sound couldn't be read.".to_string())?;
-    let mut p: Vec<f32> = Vec::new();
-    Printer::new().push(&x, |f| p.extend_from_slice(f));
-    p.truncate(LEN * BANDS);
-    if p.len() < LEN * BANDS || norm(&p) < 2.0 {
-        return Ok(view());
+    let mut fr: Vec<f32> = Vec::new();
+    Printer::new().push(&x, |f| fr.extend_from_slice(f));
+    // The part of it that sounded like an elim.
+    let mut best: (f32, Vec<f32>) = (0.0, vec![]);
+    for w in fr.windows(LEN * BANDS).step_by(BANDS) {
+        if norm(w) < 2.0 {
+            continue;
+        }
+        let w = normalised(w.to_vec());
+        let like = b.sounds.iter().map(|s| s.print.iter().zip(&w).map(|(a, b)| a * b).sum::<f32>()).fold(0.0, f32::max);
+        if like > best.0 {
+            best = (like, w);
+        }
     }
-    let p = normalised(p);
+    let (like, p) = best;
     // The same sound as the one he taught: turning one down can't unlearn the elim itself.
-    let like = |q: &[f32]| q.iter().zip(&p).map(|(a, b)| a * b).sum::<f32>();
-    if b.sounds.iter().any(|s| like(&s.print) > 0.9) || b.not_elims.iter().any(|q| like(q) > 0.95) {
+    if p.is_empty() || like > 0.9 || b.not_elims.iter().any(|q| q.iter().zip(&p).map(|(a, b)| a * b).sum::<f32>() > 0.95) {
         return Ok(view());
     }
     b.not_elims.push(p);
