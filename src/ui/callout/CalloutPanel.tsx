@@ -349,6 +349,25 @@ function Doc({ p, sw, doc, plan }: { p: Project; sw: SeqWord[]; doc: Paragraph[]
     return () => window.removeEventListener("pointerup", up);
   }, []);
 
+  // Stable, so scrolling draws only the paragraphs that come into view.
+  const onWordDown = useCallback(
+    (i: number, e: React.PointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      const st = C.useCallout.getState();
+      if (e.shiftKey && st.sel) C.useCallout.setState({ sel: { a: st.sel.a, b: i } });
+      else C.useCallout.setState({ sel: { a: i, b: i } });
+      dragging.current = i;
+      if (sw[i]) C.seekToWord(sw[i]!);
+      (e.currentTarget.closest(".callout") as HTMLElement | null)?.focus({ preventScroll: true });
+    },
+    [sw],
+  );
+  const onWordEnter = useCallback((i: number) => {
+    if (dragging.current === null) return;
+    const st = C.useCallout.getState();
+    if (st.sel) C.useCallout.setState({ sel: { a: st.sel.a, b: i } });
+  }, []);
+
   // Fight chips alone aren't a transcript: with no words, explain why instead.
   if (!sw.length) return <Empty />;
 
@@ -370,20 +389,8 @@ function Doc({ p, sw, doc, plan }: { p: Project; sw: SeqWord[]; doc: Paragraph[]
             going={going}
             hits={hitSet}
             fixing={fixing}
-            onWordDown={(i, e) => {
-              if (e.button !== 0) return;
-              const st = C.useCallout.getState();
-              if (e.shiftKey && st.sel) C.useCallout.setState({ sel: { a: st.sel.a, b: i } });
-              else C.useCallout.setState({ sel: { a: i, b: i } });
-              dragging.current = i;
-              if (sw[i]) C.seekToWord(sw[i]!);
-              (e.currentTarget.closest(".callout") as HTMLElement | null)?.focus({ preventScroll: true });
-            }}
-            onWordEnter={(i) => {
-              if (dragging.current === null) return;
-              const st = C.useCallout.getState();
-              if (st.sel) C.useCallout.setState({ sel: { a: st.sel.a, b: i } });
-            }}
+            onWordDown={onWordDown}
+            onWordEnter={onWordEnter}
           />
         ))}
       </div>

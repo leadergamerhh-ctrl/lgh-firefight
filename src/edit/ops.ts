@@ -17,7 +17,19 @@ const log = (p: Project, what: string): Project => ({ ...p, log: [...p.log.slice
 const mediaOf = (p: Project, k: string) => p.media.find((m) => m.key === k);
 const clips = (p: Project) => p.seq.items.filter((i): i is Extract<Item, { kind: "clip" }> => i.kind === "clip").map((i) => i.clip);
 export const allClips = clips;
-export const findClip = (p: Project, id: string) => clips(p).find((c) => c.id === id);
+/** Where each clip sits, per timeline: Callout and the inspector look clips up on every scroll step and frame. */
+const clipAt = new WeakMap<readonly Item[], Map<string, number>>();
+export function findClip(p: Project, id: string): Clip | undefined {
+  const items = p.seq.items;
+  const known = items[clipAt.get(items)?.get(id) ?? -1];
+  if (known?.kind === "clip" && known.clip.id === id) return known.clip;
+  // Not indexed yet (or not there): read the timeline once. A hit is always checked above, so it can't be stale.
+  const at = new Map<string, number>();
+  items.forEach((it, i) => it.kind === "clip" && !at.has(it.clip.id) && at.set(it.clip.id, i));
+  clipAt.set(items, at);
+  const it = items[at.get(id) ?? -1];
+  return it?.kind === "clip" ? it.clip : undefined;
+}
 const withItems = (p: Project, items: Item[]): Project => ({ ...p, seq: { ...p.seq, items: normaliseGaps(items) } });
 
 /** Merges neighbouring gaps, drops empty ones and trailing gaps. */

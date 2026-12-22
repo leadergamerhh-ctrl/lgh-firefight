@@ -17,6 +17,29 @@ describe("edit ops", () => {
     expect(seqLength(p)).toBe(160 * 60);
   });
 
+  it("findClip gives what a plain search gives, after every edit and even if a timeline is changed in place", () => {
+    const plain = (p: ReturnType<typeof base>, id: string) => allClips(p).find((c) => c.id === id);
+    let p = base();
+    const ids = [...allClips(p).map((c) => c.id), "nope"];
+    const same = () => ids.forEach((id) => expect(ops.findClip(p, id)).toBe(plain(p, id)));
+    same();
+    p = reject(p, ids[0]!);
+    same();
+    p = remove(p, [ids[1]!, ids[4]!], { ripple: true }).p;
+    same();
+    expect(ops.findClip(p, ids[1]!)).toBeUndefined();
+    p.seq.items.reverse();
+    same();
+    const cut = p.seq.items.pop()!;
+    same();
+    p.seq.items.unshift(cut);
+    same();
+    // Two clips with one id: the first, like a plain search.
+    p.seq.items.push(...p.seq.items.map((i) => (i.kind === "clip" ? { ...i, clip: { ...i.clip } } : i)));
+    p = { ...p, seq: { ...p.seq, items: [...p.seq.items] } };
+    same();
+  });
+
   it("suggests by label, and nothing once Hayden decided", () => {
     const p = base();
     const s = allClips(p).map(suggestion);

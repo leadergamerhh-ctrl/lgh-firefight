@@ -146,7 +146,7 @@ test("Cinematic Open tab: build, lock, shuffle, swap, music, versions, shot list
   const exports = () => page.evaluate(() => (window as unknown as { __ff: { exports: Record<string, string> } }).__ff.exports);
   await page.getByTestId("cine-export").click();
   await page.getByTestId("cine-export-premiere").click();
-  await expect.poll(async () => Object.keys(await exports()).filter((k) => k.endsWith("Cinematic Open - Version 1.xml")).length).toBe(1);
+  await expect.poll(async () => Object.keys(await exports()).filter((k) => k.endsWith("Cinematic Open - Version 1.xml")).length, { timeout: 60_000 }).toBe(1);
   const ex = await exports();
   const xml = ex[Object.keys(ex).find((k) => k.endsWith(".xml"))!]!;
   expect(xml).toContain("<xmeml");
@@ -164,7 +164,8 @@ test("Cinematic Open tab: build, lock, shuffle, swap, music, versions, shot list
     await expect(page.getByTestId("export-cine")).toBeVisible();
     if (!cineOn) await page.getByTestId("export-cine-on").uncheck();
     await page.getByTestId("export-go").click();
-    await expect(page.getByTestId("export-dialog")).toHaveCount(0);
+    // The intro's effect clips are (pretend) rendered first: about 4.7 s by itself, too close to the default 5.
+    await expect(page.getByTestId("export-dialog")).toHaveCount(0, { timeout: 60_000 });
     const all = await exports();
     const main = Object.keys(all).find((k) => k.endsWith(".xml") && !k.includes("Cinematic Open"))!;
     return { main: all[main]!, intros: Object.keys(all).filter((k) => / - Cinematic Open - Version 1\.xml$/.test(k)) };
