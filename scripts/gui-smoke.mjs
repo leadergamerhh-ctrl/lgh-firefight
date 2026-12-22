@@ -518,6 +518,14 @@ async function soundAndIntroPhase() {
     console.log(`\nSFX Board + Cinematic Open phase passed: ${steps.length - n0} steps.`);
   } catch (e) {
     console.error(`\n✘ SFX Board + Cinematic Open phase FAILED after ${steps.length - n0} steps: ${e.message}`);
+    // What the app was showing and doing, so a failure on a build machine can be understood without a second run.
+    try {
+      const state = await wd("POST", `/session/${sid3}/execute/sync`, { args: [], script: `const t = (q) => [...document.querySelectorAll(q)].map((e) => e.innerText.slice(0, 600)); return JSON.stringify({ dialog: t('[role="dialog"]'), toasts: t('[data-testid="toast"]'), focus: document.activeElement?.outerHTML.slice(0, 200) })` });
+      console.error(`On screen: ${state}`);
+      const lib = join(work, "home-intro", "sound-library.json");
+      console.error(`Sound library file: ${existsSync(lib) ? readFileSync(lib, "utf8").slice(0, 400) : "not written"}`);
+      if (process.platform === "linux") console.error(execFileSync("ps", ["-eo", "pid,etimes,stat,pcpu,args", "--sort=-pcpu"]).toString().split("\n").slice(0, 8).map((l) => l.slice(0, 180)).join("\n"));
+    } catch {}
     try {
       const shot = await wd("GET", `/session/${sid3}/screenshot`);
       mkdirSync("test-results", { recursive: true });

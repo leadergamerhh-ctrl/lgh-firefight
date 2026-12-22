@@ -63,7 +63,7 @@ jobs:
           name: perf-linux
           path: |
             test-results/perf.json
-            test-results/gui-smoke.png
+            test-results/gui-smoke*.png
           if-no-files-found: ignore
 
   windows:
