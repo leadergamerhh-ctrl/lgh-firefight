@@ -2,6 +2,7 @@
  * The app store: the project (with undo history), recordings and their processing state, jobs, analysis, dialogs,
  * toasts and preferences. Edits go through `edit(op, label)`, so every change is one undo step.
  */
+import { noteHandEdits, tidyMusic } from "../musicboard/track";
 import { followRipple } from "../sfxboard/drag/ripple";
 import { explain, problemText } from "./problem";
 import { create } from "zustand";
@@ -41,7 +42,7 @@ export interface Toast {
 /** The sections of Settings (the dialog lists them in its own order). */
 export type SettingsTab =
   | "workspaces" | "app" | "tags" | "analysis" | "detection" | "callout" | "swipe" | "tracks" | "exports" | "keys"
-  | "defaults" | "cache" | "backup" | "sfx" | "cinematic" | "updates";
+  | "defaults" | "cache" | "backup" | "sfx" | "music" | "cinematic" | "updates";
 
 export type Dialog =
   | { kind: "tracks"; keys: string[] }
@@ -228,12 +229,15 @@ export function edit(f: (p: Project) => Project, label: string): boolean {
   if (!h) return false;
   let next = f(h.present);
   if (next === h.present) return false;
+  // Music Board: a kept song he changes by hand is his from then on (2.9).
+  next = noteHandEdits(h.present, next);
   // Sync lock: Hayden's own audio follows the recordings it was lined up with.
   next = syncLock(h.present, next);
   // Sounds pinned to a timeline time ride ripple edits before them, like markers (2.6 Drag Anywhere, §4.3).
   next = followRipple(h.present, next);
   // 2.8: the first kept sound in a project places the SFX lane where Settings says new projects start it.
   next = withLaneStart(h.present, next, get().settings.sfxBoard?.laneStart);
+  next = tidyMusic(next);
   set({ h: commit(h, next, label), dirty: true });
   scheduleAutosave();
   return true;

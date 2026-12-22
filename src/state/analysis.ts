@@ -14,6 +14,8 @@ export interface Safety {
   durationMs: number;
   /** Audio streams that couldn't be decoded (kept off the timeline). */
   bad?: number[];
+  /** Talking on the mic and the party tracks separately (null: no such track). */
+  voiceBy?: { mic: Uint8Array | null; party: Uint8Array | null };
 }
 
 let worker: Worker | null = null;

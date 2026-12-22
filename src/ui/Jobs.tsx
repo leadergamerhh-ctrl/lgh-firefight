@@ -5,7 +5,7 @@ import { parseWavReport, wavSummary } from "../export/septracks/report";
 
 const NONE: never[] = [];
 
-const KIND: Record<Job["kind"], string> = { playable: "Making it playable", remux: "MP4 copy for Premiere", audio: "Reading the audio tracks", analysis: "Analysing", render: "Quick render", proxy: "Smooth-playback copy (proxy)", transcribe: "Callout: writing down the words", shots: "Cinematic Open: finding shots", wav: "Separate tracks: writing WAVs" };
+const KIND: Record<Job["kind"], string> = { playable: "Making it playable", remux: "MP4 copy for Premiere", audio: "Reading the audio tracks", analysis: "Analysing", render: "Quick render", proxy: "Smooth-playback copy (proxy)", transcribe: "Callout: writing down the words", shots: "Cinematic Open: finding shots", wav: "Separate tracks: writing WAVs", music: "Music Board: listening to your songs", elims: "Music Board: finding possible elims" };
 
 /** A finished job's result as a line: the WAV job's report in words, anything else as it is. */
 const resultLine = (j: Job) => {

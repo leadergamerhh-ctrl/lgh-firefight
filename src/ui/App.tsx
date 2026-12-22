@@ -17,6 +17,10 @@ import { UpdateCard } from "./UpdateCard";
 import { checkOnStart } from "../state/update";
 import { startSfx } from "../sfxboard/store";
 import { startHearing } from "../sfxboard/hear";
+import { startMusicLib } from "../musicboard/library/store";
+import { startElims } from "../musicboard/elims/store";
+import { loadTaste } from "../musicboard/swipe/commands";
+import { startMusicHearing } from "../musicboard/preview/hearMusic";
 
 const typing = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -57,6 +61,15 @@ export function App() {
     if (!booted) return;
     void startSfx();
     startHearing();
+  }, [booted]);
+
+  // Music Board: his song library, the elim finder and the Music track's own player (desktop app only).
+  useEffect(() => {
+    if (!booted) return;
+    void startMusicLib();
+    void startElims();
+    void loadTaste();
+    startMusicHearing();
   }, [booted]);
 
   // Motion and scale on the root, so CSS follows them everywhere.

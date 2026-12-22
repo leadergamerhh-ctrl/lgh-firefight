@@ -17,8 +17,8 @@ export interface WorkspaceLayout {
   bin: number;
   insp: number;
   tl: number;
-  /** What the right-hand panel shows: the clip inspector, Callout's words, or SFX Board. */
-  tab: "inspector" | "callout" | "sfx";
+  /** What the right-hand panel shows: the clip inspector, Callout's words, SFX Board or Music Board. */
+  tab: "inspector" | "callout" | "sfx" | "music";
   builtIn?: boolean;
 }
 

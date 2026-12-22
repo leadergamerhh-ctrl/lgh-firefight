@@ -15,11 +15,13 @@ export type Action =
   | "tag9" | "tag10" | "tag11" | "tag12" | "tag13" | "tag14" | "tag15" | "tag16" | "tag17" | "tag18"
   | "ws1" | "ws2" | "ws3" | "ws4" | "ws5" | "ws6" | "ws7" | "ws8" | "ws9" | "exportPreset"
   | "spCard1" | "spCard2" | "spCard3" | "spNextCard" | "spPrevCard" | "spRight" | "spLeft" | "spUp" | "spDown"
-  | "spReroll" | "spDone" | "spReplay" | "spAlone" | "spEarlier" | "spLater" | "spEarlier10" | "spLater10" | "spLeave" | "spPlace" | "sfxEarlier10" | "sfxLater10" | "sfxPin";
+  | "spReroll" | "spDone" | "spReplay" | "spAlone" | "spEarlier" | "spLater" | "spEarlier10" | "spLater10" | "spLeave" | "spPlace" | "sfxEarlier10" | "sfxLater10" | "sfxPin"
+  | "musicBoard" | "markElim" | "mbCard1" | "mbCard2" | "mbCard3" | "mbNextCard" | "mbPrevCard" | "mbRight" | "mbLeft" | "mbUp" | "mbDown"
+  | "mbReroll" | "mbReplay" | "mbAlone" | "mbPrevSync" | "mbNextSync" | "mbDone" | "mbLeave";
 
 export interface ActionInfo {
   name: string;
-  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "Callout" | "App" | "Cinematic Open" | "SFX Board · Swipe Picks";
+  group: "Playback" | "Editing" | "Timeline" | "Review" | "Tags" | "Callout" | "App" | "Cinematic Open" | "SFX Board · Swipe Picks" | "Music Board";
   keys: string[];
   /**
    * Keys that only work inside the Cinematic Open tab, or only while the Swipe Picks cards have focus (they may
@@ -28,7 +30,7 @@ export interface ActionInfo {
   scope?: KeyScope;
 }
 
-export type KeyScope = "cinematic" | "swipepicks";
+export type KeyScope = "cinematic" | "swipepicks" | "musicboard";
 
 export type Workspace = "edit" | "cinematic";
 
@@ -160,6 +162,25 @@ export const ACTIONS: Record<Action, ActionInfo> = {
   sfxPin: { name: "Pick sounds for this spot (pin at the playhead)", group: "Timeline", keys: ["Ctrl+G"] },
   sfxEarlier10: { name: "Selected sound on the SFX lane 10 frames earlier", group: "Timeline", keys: ["<"] },
   sfxLater10: { name: "Selected sound on the SFX lane 10 frames later", group: "Timeline", keys: [">"] },
+  musicBoard: { name: "Music Board: pick music for the selected clips", group: "Music Board", keys: ["Shift+B"] },
+  markElim: { name: "Mark elim at the playhead", group: "Music Board", keys: ["E"] },
+  // Music Board · Swipe Picks: only while the cards have focus.
+  mbCard1: { name: "Pick song card 1", group: "Music Board", keys: ["1"], scope: "musicboard" },
+  mbCard2: { name: "Pick song card 2", group: "Music Board", keys: ["2"], scope: "musicboard" },
+  mbCard3: { name: "Pick song card 3", group: "Music Board", keys: ["3"], scope: "musicboard" },
+  mbNextCard: { name: "Next song card", group: "Music Board", keys: ["Tab"], scope: "musicboard" },
+  mbPrevCard: { name: "Previous song card", group: "Music Board", keys: ["Shift+Tab"], scope: "musicboard" },
+  mbRight: { name: "Swipe the song card right (Keep, unless you changed it)", group: "Music Board", keys: ["ArrowRight"], scope: "musicboard" },
+  mbLeft: { name: "Swipe the song card left (Replace this one, unless you changed it)", group: "Music Board", keys: ["ArrowLeft"], scope: "musicboard" },
+  mbUp: { name: "Swipe the song card up", group: "Music Board", keys: ["ArrowUp"], scope: "musicboard" },
+  mbDown: { name: "Swipe the song card down", group: "Music Board", keys: ["ArrowDown"], scope: "musicboard" },
+  mbReroll: { name: "Re-roll every song card that isn't kept", group: "Music Board", keys: ["Shift+R"], scope: "musicboard" },
+  mbReplay: { name: "Hear the song in the clip again", group: "Music Board", keys: ["P"], scope: "musicboard" },
+  mbAlone: { name: "Hear the song alone", group: "Music Board", keys: ["Alt+P"], scope: "musicboard" },
+  mbPrevSync: { name: "Previous way to line the song up", group: "Music Board", keys: ["["], scope: "musicboard" },
+  mbNextSync: { name: "Next way to line the song up", group: "Music Board", keys: ["]"], scope: "musicboard" },
+  mbDone: { name: "Done → next fight without music", group: "Music Board", keys: ["Enter"], scope: "musicboard" },
+  mbLeave: { name: "Leave the song cards (everything stays as it is)", group: "Music Board", keys: ["Escape"], scope: "musicboard" },
 };
 
 export type Keymap = Record<Action, string[]>;
@@ -194,11 +215,11 @@ const scopeOf = (a: Action) => ACTIONS[a]?.scope ?? "edit";
  * its keys come first and only the app-wide editor actions (undo, save, help…) still work, so nothing typed there
  * can change the main timeline.
  */
-export function matchAction(km: Keymap, combo: string, ws: Workspace | "swipepicks" = "edit"): Action | null {
+export function matchAction(km: Keymap, combo: string, ws: Workspace | "swipepicks" | "musicboard" = "edit"): Action | null {
   const hits = (Object.entries(km) as [Action, string[]][]).filter(([, ks]) => ks.includes(combo)).map(([a]) => a);
   if (ws === "edit") return hits.find((a) => scopeOf(a) === "edit") ?? null;
   // The Swipe Picks cards: only their own keys (Ctrl+Z, Ctrl+S… fall through to the editor as usual).
-  if (ws === "swipepicks") return hits.find((a) => scopeOf(a) === "swipepicks") ?? null;
+  if (ws === "swipepicks" || ws === "musicboard") return hits.find((a) => scopeOf(a) === ws) ?? null;
   return hits.find((a) => scopeOf(a) === "cinematic") ?? hits.find((a) => GLOBAL.includes(a)) ?? null;
 }
 
@@ -221,7 +242,7 @@ export function mergeKeymap(saved?: Record<string, string[]>): Keymap {
 }
 
 /** Keys that only work while the Swipe Picks cards have focus: not offered in the command palette. */
-export const panelOnly = (a: Action) => scopeOf(a) === "swipepicks";
+export const panelOnly = (a: Action) => scopeOf(a) === "swipepicks" || scopeOf(a) === "musicboard";
 
 /** The key that quick tag slot n (1–18) is on right now, as shown on screen ("" when unbound). */
 export const tagKeyText = (km: Keymap, n: number | null) => (n === null ? "" : prettyKey(km[`tag${n}` as Action]?.[0] ?? "").replace("Shift+", "⇧"));

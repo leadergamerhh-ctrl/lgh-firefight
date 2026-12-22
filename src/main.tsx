@@ -10,6 +10,7 @@ import "./styles/app.css";
 import "./styles/editor.css";
 import "./styles/callout.css";
 import "./styles/sfxboard.css";
+import "./styles/musicboard.css";
 import "./styles/cinematic.css";
 import "./styles/tracks.css";
 import "./theme/components.css";

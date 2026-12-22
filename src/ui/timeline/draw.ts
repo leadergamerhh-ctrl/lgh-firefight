@@ -17,6 +17,8 @@ import { backend } from "../../backend";
 import { sheetFile } from "../thumbs";
 import { FX_MS, type Fx } from "../fx";
 import { cueMarks } from "../../sfxboard/queue";
+import { drawElims } from "./elimMarks";
+import type { PlacedElim } from "../../musicboard/elims/ops";
 import { drawDropLine, drawPin, drawSfxLane, type SfxDraw } from "./sfxLane";
 import { firstVisible, frameOf, rows, rulerStep, xOf, type Geo, type Lane, type Rows } from "./geometry";
 
@@ -50,6 +52,9 @@ export interface DrawState {
   sfxDrop?: Pick<SfxDraw, "line" | "hiClip"> | null;
   /** 2.6: the spot pin (Picks for this spot), with its time label. */
   sfxPin?: { f: number; label: string } | null;
+  /** 2.9: elim crosshairs (his and the possible ones), and the one being dragged. */
+  elims?: readonly PlacedElim[];
+  elimDrag?: { id: string; df: number } | null;
 }
 
 /** Opacity for the clip being drawn (dimmed when the filter doesn't match it). */
@@ -324,6 +329,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Geo, st: DrawState) {
   ctx.restore();
 
   drawRuler(ctx, g, st, total);
+  if (st.elims?.length) drawElims(ctx, g, R, st.elims, st.elimDrag ?? null);
   drawHeads(ctx, g, R);
   // Vertical scroll bar for the audio tracks.
   if (R.maxScrollY > 0) {

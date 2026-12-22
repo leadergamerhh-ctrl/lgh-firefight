@@ -6,6 +6,7 @@ pub mod export;
 pub mod ffmpeg;
 pub mod media;
 pub mod migrate;
+pub mod musicboard;
 pub mod paths;
 pub mod project;
 pub mod septracks;
@@ -54,6 +55,13 @@ pub fn run() {
                     let _ = h.emit("sfx-library", v);
                 }));
             }
+            {
+                // Music Board's library: scanned by the job queue, last in line; changes go to the page as "music-library".
+                let h = app.handle().clone();
+                musicboard::init(queue.clone(), Box::new(move |v| {
+                    let _ = h.emit("music-library", v);
+                }));
+            }
             app.manage(commands::AppState { tools, queue, server, open_keys, crashed: parking_lot::Mutex::new(crashed) });
             Ok(())
         })
@@ -75,6 +83,25 @@ pub fn run() {
             sfxboard::cmd::sfx_edit,
             sfxboard::cmd::sfx_taste_get,
             sfxboard::cmd::sfx_taste_set,
+            musicboard::cmd::music_library,
+            musicboard::cmd::music_add_folder,
+            musicboard::cmd::music_update_folder,
+            musicboard::cmd::music_remove_folder,
+            musicboard::cmd::music_rescan,
+            musicboard::cmd::music_cancel_scan,
+            musicboard::cmd::music_edit,
+            musicboard::cmd::music_grids,
+            musicboard::cmd::music_analysis,
+            musicboard::cmd::music_section,
+            musicboard::cmd::music_data_get,
+            musicboard::cmd::music_data_set,
+            musicboard::cmd::elim_sounds,
+            musicboard::cmd::elim_teach,
+            musicboard::cmd::elim_forget,
+            musicboard::cmd::elim_not,
+            musicboard::cmd::elim_wav,
+            musicboard::cmd::elim_found,
+            musicboard::cmd::elim_find,
             cinematic::cmd::cine_music,
             cinematic::cmd::cine_music_folder,
             cinematic::cmd::cine_voiceover,

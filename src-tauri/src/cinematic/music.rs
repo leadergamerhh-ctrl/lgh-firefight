@@ -12,7 +12,8 @@ use std::process::Stdio;
 pub const SR: f64 = 22_050.0;
 const N: usize = 1024;
 const HOP: usize = 512;
-pub const VERSION: u32 = 1;
+/// 2: Music Board's hit points, stops, brightness and energy (the older fields are measured exactly as before).
+pub const VERSION: u32 = 2;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +34,39 @@ pub struct MusicAnalysis {
     pub energy_per_beat: Vec<f32>,
     /// A coarse waveform for the panel (peaks, 0–1, about 20 per second).
     pub peaks: Vec<f32>,
+    /// Music Board: the moments that can land on an elim, in time order (on the beat grid, within 30 ms).
+    #[serde(default)]
+    pub hits_ms: Vec<Hit>,
+    /// Sudden near-silence straight after loud music (a "cut-out").
+    #[serde(default)]
+    pub stops_ms: Vec<f64>,
+    /// How bright the sound is, 0 (dark, bassy) to 1 (sharp, airy): the average spectral centroid over 5 kHz.
+    #[serde(default)]
+    pub brightness: f32,
+    /// Quietest to loudest part, 0–1 (a build with a drop is high, a steady loop is low).
+    #[serde(default)]
+    pub energy_range: f32,
+    /// How energetic the song is, 0–1: half loudness, a third how busy it is, the rest brightness.
+    #[serde(default)]
+    pub energy: f32,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum HitKind {
+    Downbeat,
+    Accent,
+    Drop,
+    Stop,
+}
+
+/// A strong moment in the song.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Hit {
+    pub ms: f64,
+    /// 0–1 against the song's own strongest.
+    pub strength: f32,
+    pub kind: HitKind,
 }
 
 /// Decodes any audio file FFmpeg can read to mono 22.05 kHz.
@@ -78,6 +112,9 @@ pub fn analyse_file(tools: &Tools, src: &Path, cancel: &Cancel) -> Result<MusicA
 struct Spec {
     flux: Vec<f32>,
     low: Vec<f32>,
+    /// Spectral centroid (Hz) and overall level per frame.
+    centroid: Vec<f32>,
+    level: Vec<f32>,
 }
 
 fn spectrum(x: &[f32]) -> Spec {
@@ -91,6 +128,9 @@ fn spectrum(x: &[f32]) -> Spec {
     let mut prev = vec![0f32; N / 2 + 1];
     let mut flux = Vec::with_capacity(frames);
     let mut low = Vec::with_capacity(frames);
+    let mut centroid = Vec::with_capacity(frames);
+    let mut level = Vec::with_capacity(frames);
+    let bin_hz = (SR / N as f64) as f32;
     for f in 0..frames {
         for i in 0..N {
             inp[i] = x[f * HOP + i] * win[i];
@@ -98,6 +138,7 @@ fn spectrum(x: &[f32]) -> Spec {
         fft.process(&mut inp, &mut out).expect("fft");
         let mut fl = 0f32;
         let mut lo = 0f32;
+        let (mut wsum, mut sum, mut pow) = (0f32, 0f32, 0f32);
         for (k, c) in out.iter().enumerate() {
             let m = (1.0 + 100.0 * c.norm()).ln();
             fl += (m - prev[k]).max(0.0);
@@ -105,11 +146,17 @@ fn spectrum(x: &[f32]) -> Spec {
             if k >= 1 && k <= low_bin {
                 lo += c.norm_sqr();
             }
+            let a = c.norm();
+            wsum += a * k as f32 * bin_hz;
+            sum += a;
+            pow += a * a;
         }
+        centroid.push(if sum > 1e-6 { wsum / sum } else { 0.0 });
+        level.push(pow.sqrt());
         flux.push(if f == 0 { 0.0 } else { fl });
         low.push(lo);
     }
-    Spec { flux, low }
+    Spec { flux, low, centroid, level }
 }
 
 const FPS: f64 = SR / HOP as f64;
@@ -239,7 +286,7 @@ fn refine(x: &[f32], ms: f64) -> f64 {
 pub fn analyse(x: &[f32]) -> MusicAnalysis {
     let duration_ms = x.len() as f64 / SR * 1000.0;
     let peaks: Vec<f32> = x.chunks(1102).map(|c| c.iter().fold(0f32, |m, v| m.max(v.abs())).min(1.0)).collect();
-    let empty = MusicAnalysis { version: VERSION, duration_ms, bpm: 0.0, confidence: 0.0, beats_ms: vec![], downbeat_idx: 0, bars_idx: vec![], phrases_idx: vec![], drop_ms: None, energy_per_beat: vec![], peaks: peaks.clone() };
+    let empty = MusicAnalysis { version: VERSION, duration_ms, bpm: 0.0, confidence: 0.0, beats_ms: vec![], downbeat_idx: 0, bars_idx: vec![], phrases_idx: vec![], drop_ms: None, energy_per_beat: vec![], peaks: peaks.clone(), hits_ms: vec![], stops_ms: vec![], brightness: 0.0, energy_range: 0.0, energy: 0.0 };
     let rms = (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt();
     if rms < 1e-4 || x.len() < N * 8 {
         return empty;
@@ -262,8 +309,9 @@ pub fn analyse(x: &[f32]) -> MusicAnalysis {
     } else {
         (60.0 * FPS / period * 10.0).round() / 10.0
     };
+    let colour = colour_of(&sp, rms);
     if beats_ms.len() < 4 {
-        return MusicAnalysis { bpm, confidence: conf, ..empty };
+        return MusicAnalysis { bpm, confidence: conf, stops_ms: stops(&sp), brightness: colour.brightness, energy_range: colour.range, energy: colour.energy, ..empty };
     }
     // Downbeat: the phase (of 4) whose beats carry the most bass.
     let low_at = |ms: f64| -> f32 {
@@ -322,7 +370,143 @@ pub fn analyse(x: &[f32]) -> MusicAnalysis {
             drop = (Some(at), s);
         }
     }
-    MusicAnalysis { version: VERSION, duration_ms, bpm, confidence: conf, beats_ms, downbeat_idx, bars_idx, phrases_idx, drop_ms: drop.0, energy_per_beat: energy, peaks }
+    let stops_ms = stops(&sp);
+    let hits_ms = hits(x, &sp, &beats_ms, &bars_idx, drop.0, &stops_ms);
+    MusicAnalysis { version: VERSION, duration_ms, bpm, confidence: conf, beats_ms, downbeat_idx, bars_idx, phrases_idx, drop_ms: drop.0, energy_per_beat: energy, peaks, hits_ms, stops_ms, brightness: colour.brightness, energy_range: colour.range, energy: colour.energy }
+}
+
+// ------------------------------------------------------------------ Music Board: hit points and colour
+
+/// How far an attack may sit from the beat grid and still count as a hit on that beat.
+pub const HIT_GRID_MS: f64 = 30.0;
+
+fn percentile(v: &[f32], p: f64) -> f32 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    let mut s = v.to_vec();
+    s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    s[((s.len() - 1) as f64 * p).round() as usize]
+}
+
+struct Colour {
+    brightness: f32,
+    range: f32,
+    energy: f32,
+}
+
+fn colour_of(sp: &Spec, rms: f32) -> Colour {
+    let top = percentile(&sp.level, 0.95).max(1e-6);
+    // Only frames with music in them say how bright it is.
+    let loud: Vec<f32> = sp.centroid.iter().zip(&sp.level).filter(|(_, l)| **l > 0.1 * top).map(|(c, _)| *c).collect();
+    let brightness = (loud.iter().sum::<f32>() / loud.len().max(1) as f32 / 5000.0).clamp(0.0, 1.0);
+    // 2-second windows: the quietest tenth against the loudest tenth.
+    let w = (2.0 * FPS) as usize;
+    let win: Vec<f32> = sp.level.chunks(w.max(1)).filter(|c| c.len() * 2 >= w).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect();
+    let range = (1.0 - percentile(&win, 0.1) / percentile(&win, 0.9).max(1e-6)).clamp(0.0, 1.0);
+    let onsets = onset_peaks(&sp.flux).len() as f32 / (sp.flux.len() as f32 / FPS as f32).max(0.1);
+    let loudness = ((20.0 * rms.max(1e-6).log10() + 30.0) / 22.0).clamp(0.0, 1.0);
+    let busy = (onsets / 5.0).clamp(0.0, 1.0);
+    let r3 = |v: f32| (v * 1000.0).round() / 1000.0;
+    Colour { brightness: r3(brightness), range: r3(range), energy: r3(0.5 * loudness + 0.33 * busy + 0.17 * brightness) }
+}
+
+/// Frames where the onset strength peaks clearly above its surroundings.
+fn onset_peaks(flux: &[f32]) -> Vec<usize> {
+    let n = flux.len();
+    let half = (1.5 * FPS) as usize;
+    // Running mean over about 3 s, from prefix sums.
+    let mut pre = vec![0f64; n + 1];
+    for i in 0..n {
+        pre[i + 1] = pre[i] + flux[i] as f64;
+    }
+    let mut out = vec![];
+    for i in 1..n.saturating_sub(1) {
+        let v = flux[i];
+        if v < flux[i - 1] || v <= flux[i + 1] {
+            continue;
+        }
+        let (a, b) = (i.saturating_sub(half), (i + half).min(n));
+        let mean = ((pre[b] - pre[a]) / (b - a).max(1) as f64) as f32;
+        if v < 1.6 * mean || v < 1.0 {
+            continue;
+        }
+        if out.last().is_some_and(|&p| i - p < 4) {
+            if flux[*out.last().unwrap()] < v {
+                *out.last_mut().unwrap() = i;
+            }
+            continue;
+        }
+        out.push(i);
+    }
+    out
+}
+
+/// Attacks that sit on the beat grid, with how strong each one is. The drop is always one of them.
+fn hits(x: &[f32], sp: &Spec, beats: &[f64], bars: &[usize], drop: Option<f64>, stops: &[f64]) -> Vec<Hit> {
+    let peaks = onset_peaks(&sp.flux);
+    let top_flux = percentile(&peaks.iter().map(|&i| sp.flux[i]).collect::<Vec<_>>(), 0.95).max(1e-6);
+    let top_level = percentile(&sp.level, 0.95).max(1e-6);
+    let mut out: Vec<Hit> = vec![];
+    for i in peaks {
+        let ms = refine(x, frame_ms(i as f64));
+        let k = beats.partition_point(|b| *b < ms);
+        let near = [k.wrapping_sub(1), k].into_iter().filter(|j| *j < beats.len()).min_by(|a, b| (beats[*a] - ms).abs().partial_cmp(&(beats[*b] - ms).abs()).unwrap());
+        let Some(bi) = near else { continue };
+        if (beats[bi] - ms).abs() > HIT_GRID_MS {
+            continue;
+        }
+        // Loudness of the 100 ms after the attack, so a hit in a quiet intro ranks under the same hit after the drop.
+        let lv = sp.level[i..(i + 5).min(sp.level.len())].iter().copied().fold(0f32, f32::max) / top_level;
+        let strength = (0.6 * (sp.flux[i] / top_flux).min(1.0) + 0.4 * lv.min(1.0)).clamp(0.0, 1.0);
+        let kind = if bars.binary_search(&bi).is_ok() { HitKind::Downbeat } else { HitKind::Accent };
+        let at = (ms * 1000.0).round() / 1000.0;
+        // One hit per beat: the stronger attack.
+        if let Some(last) = out.last_mut() {
+            if (last.ms - at).abs() < 2.0 * HIT_GRID_MS {
+                if last.strength < strength {
+                    *last = Hit { ms: at, strength, kind };
+                }
+                continue;
+            }
+        }
+        out.push(Hit { ms: at, strength, kind });
+    }
+    if let Some(d) = drop {
+        out.retain(|h| (h.ms - d).abs() > HIT_GRID_MS);
+        out.push(Hit { ms: d, strength: 1.0, kind: HitKind::Drop });
+    }
+    for s in stops {
+        out.push(Hit { ms: *s, strength: 0.8, kind: HitKind::Stop });
+    }
+    out.sort_by(|a, b| a.ms.partial_cmp(&b.ms).unwrap());
+    for h in &mut out {
+        h.strength = (h.strength * 1000.0).round() / 1000.0;
+    }
+    out
+}
+
+/// Where loud music suddenly cuts to near-silence for at least a fifth of a second (not the end of the song).
+fn stops(sp: &Spec) -> Vec<f64> {
+    let l = &sp.level;
+    let n = l.len();
+    let before = (0.6 * FPS) as usize;
+    let quiet = (0.2 * FPS) as usize;
+    let typical = percentile(l, 0.6);
+    let mut out: Vec<f64> = vec![];
+    let mut i = before;
+    while i + quiet < n {
+        let b = l[i - before..i - 1].iter().sum::<f32>() / (before - 1) as f32;
+        // The last loud frame's window still holds some of the music, so look from the next frame on.
+        let q = l[i + 1..i + 1 + quiet.min(n - i - 1)].iter().copied().fold(0f32, f32::max);
+        if b > 0.8 * typical && b > 1e-3 && q < 0.06 * b && l[i + 1..].iter().any(|v| *v > 0.5 * b) {
+            out.push((frame_ms(i as f64) * 10.0).round() / 10.0);
+            i += before.max(quiet);
+        } else {
+            i += 1;
+        }
+    }
+    out
 }
 
 
@@ -333,17 +517,26 @@ pub const FILE: &str = "music.json";
 
 /// The analysis of an imported music file (by its cache key): from the cache, or measured now and cached.
 pub fn for_key(tools: &Tools, key: &str) -> Result<MusicAnalysis, String> {
+    for_key_with(tools, key, &Cancel::default())
+}
+
+/// The cached analysis, if there is one from this version.
+pub fn cached(key: &str) -> Option<MusicAnalysis> {
+    let m = std::fs::read(crate::media::cache::dir_for(key).join(FILE)).ok().and_then(|b| serde_json::from_slice::<MusicAnalysis>(&b).ok())?;
+    (m.version == VERSION).then_some(m)
+}
+
+/// `for_key`, stoppable (the library scan).
+pub fn for_key_with(tools: &Tools, key: &str, cancel: &Cancel) -> Result<MusicAnalysis, String> {
     let dir = crate::media::cache::dir_for(key);
-    if let Some(m) = std::fs::read(dir.join(FILE)).ok().and_then(|b| serde_json::from_slice::<MusicAnalysis>(&b).ok()) {
-        if m.version == VERSION {
-            return Ok(m);
-        }
+    if let Some(m) = cached(key) {
+        return Ok(m);
     }
     let e = crate::media::cache::load(key).ok_or_else(|| "This music file isn't loaded any more. Choose it again.".to_string())?;
     if !e.path.exists() {
         return Err(format!("The music file is offline: {}", e.path.display()));
     }
-    let m = analyse_file(tools, &e.path, &Cancel::default()).map_err(|e| match e {
+    let m = analyse_file(tools, &e.path, cancel).map_err(|e| match e {
         RunError::Cancelled => "Cancelled".to_string(),
         RunError::Failed(m) => m,
     })?;
@@ -390,7 +583,7 @@ pub fn list_folder(folder: &Path) -> Result<Vec<FolderSong>, String> {
     Ok(out)
 }
 
-fn thumb(e: &[f32], n: usize) -> Vec<f32> {
+pub fn thumb(e: &[f32], n: usize) -> Vec<f32> {
     if e.is_empty() {
         return Vec::new();
     }
@@ -481,6 +674,52 @@ mod tests {
         let a = analyse(&x);
         let d = a.drop_ms.expect("a drop");
         assert!((d - (250.0 + 32.0 * 500.0)).abs() <= 500.0, "drop at {d}");
+    }
+
+    #[test]
+    fn hits_sit_on_the_clicks_and_the_drop_is_one_of_them() {
+        let bpm = 128.0;
+        let period = 60_000.0 / bpm;
+        let loud = 250.0 + 64.0 * period;
+        let a = analyse(&click_track(bpm, 60.0, Some(loud)));
+        assert!(a.hits_ms.len() > 90, "{} hits", a.hits_ms.len());
+        for h in &a.hits_ms {
+            let k = ((h.ms - 250.0) / period).round();
+            assert!((h.ms - (250.0 + k * period)).abs() <= 20.0, "hit at {}", h.ms);
+            assert!((0.0..=1.0).contains(&h.strength));
+        }
+        assert!(a.hits_ms.windows(2).all(|w| w[0].ms < w[1].ms));
+        let d = a.hits_ms.iter().find(|h| h.kind == HitKind::Drop).expect("the drop is a hit");
+        assert!((d.ms - loud).abs() <= 20.0, "drop at {} vs {loud}", d.ms);
+        assert_eq!(Some(d.ms), a.drop_ms);
+        // Hits after the drop are stronger than hits in the quiet part.
+        let mean = |f: &dyn Fn(&&Hit) -> bool| {
+            let v: Vec<f32> = a.hits_ms.iter().filter(|h| h.kind != HitKind::Drop).filter(f).map(|h| h.strength).collect();
+            v.iter().sum::<f32>() / v.len() as f32
+        };
+        assert!(mean(&|h| h.ms > loud) > mean(&|h| h.ms < loud) + 0.1);
+        assert!(a.energy_range > 0.5, "range {}", a.energy_range);
+        // The cached copy reads back exactly the same.
+        let back: MusicAnalysis = serde_json::from_slice(&serde_json::to_vec(&a).unwrap()).unwrap();
+        assert_eq!(back, a);
+    }
+
+    #[test]
+    fn a_cut_out_is_a_stop_and_the_end_isnt() {
+        let mut x = click_track(120.0, 30.0, Some(0.0));
+        let (a, b) = ((12.0 * SR) as usize, (13.0 * SR) as usize);
+        x[a..b].iter_mut().for_each(|v| *v = 0.0);
+        let m = analyse(&x);
+        assert_eq!(m.stops_ms.len(), 1, "{:?}", m.stops_ms);
+        assert!((m.stops_ms[0] - 12_000.0).abs() <= 60.0, "{:?}", m.stops_ms);
+        assert!(analyse(&click_track(120.0, 30.0, Some(0.0))).stops_ms.is_empty());
+    }
+
+    #[test]
+    fn an_analysis_cached_before_music_board_still_reads() {
+        let old = r#"{"version":1,"durationMs":1000,"bpm":120,"confidence":0.9,"beatsMs":[0],"downbeatIdx":0,"barsIdx":[0],"phrasesIdx":[0],"dropMs":null,"energyPerBeat":[1],"peaks":[1]}"#;
+        let m: MusicAnalysis = serde_json::from_str(old).unwrap();
+        assert!(m.version < VERSION && m.hits_ms.is_empty());
     }
 
     #[test]

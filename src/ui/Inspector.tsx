@@ -16,6 +16,9 @@ import { prettyKey, tagKeyText } from "../state/keys";
 import { slotOf } from "../edit/tagKeys";
 import { CalloutPanel } from "./callout/CalloutPanel";
 import { SfxPanel } from "./sfxboard/SfxPanel";
+import { MusicPanel } from "./musicboard/MusicPanel";
+import { fightsWithoutMusic } from "../musicboard/swipe/commands";
+import { useMusicLib } from "../musicboard/library/store";
 import { waitingCount } from "../sfxboard/queue";
 import { Zap } from "lucide-react";
 import { Ic } from "./Icon";
@@ -30,7 +33,7 @@ export function Inspector() {
   return (
     <div className="panel panel-inspector" data-panel="inspector" onPointerEnter={() => useApp.setState({ hoverPanel: "inspector" })}>
       <PanelTabs tab={tab} />
-      {tab === "callout" ? <CalloutPanel /> : tab === "sfx" ? <SfxPanel /> : <InspectorBody p={p} clips={clips} />}
+      {tab === "callout" ? <CalloutPanel /> : tab === "sfx" ? <SfxPanel /> : tab === "music" ? <MusicPanel /> : <InspectorBody p={p} clips={clips} />}
     </div>
   );
 }
@@ -58,14 +61,17 @@ function InspectorBody({ p, clips }: { p: Project; clips: Clip[] }) {
 
 /** Funny clips still waiting for a decision, counted once per project version (the store updates far more often). */
 /** Inspector | Callout, in the same panel (Ctrl+T switches). */
-function PanelTabs({ tab }: { tab: "inspector" | "callout" | "sfx" }) {
+function PanelTabs({ tab }: { tab: "inspector" | "callout" | "sfx" | "music" }) {
   const km = useApp((s) => s.keymap);
   const busy = useApp((s) => s.jobs.some((j) => j.kind === "transcribe" && j.status.state === "running"));
-  const set = (t: "inspector" | "callout" | "sfx") => useCallout.setState({ tab: t });
+  const set = (t: "inspector" | "callout" | "sfx" | "music") => useCallout.setState({ tab: t });
+  const hasSongs = useMusicLib((s) => s.songs.length > 0);
   const funny = useApp((s) => (s.h ? waitingCount(s.h.present) : 0));
+  // Only once there are songs to pick from: an empty library has nothing to nag about.
+  const quiet = useApp((s) => (s.h && hasSongs ? fightsWithoutMusic(s.h.present).length : 0));
   const key = km.callout[0] ? prettyKey(km.callout[0]) : "";
   return (
-    <div className="panel-tabs" role="tablist" aria-label="Inspector, Callout or SFX Board">
+    <div className="panel-tabs" role="tablist" aria-label="Inspector, Callout, SFX Board or Music Board">
       <button role="tab" aria-selected={tab === "inspector"} className={`ptab ${tab === "inspector" ? "on" : ""}`} onClick={() => set("inspector")} data-testid="tab-inspector">
         Inspector
       </button>
@@ -74,6 +80,9 @@ function PanelTabs({ tab }: { tab: "inspector" | "callout" | "sfx" }) {
       </button>
       <button role="tab" aria-selected={tab === "sfx"} className={`ptab ${tab === "sfx" ? "on" : ""}`} onClick={() => set("sfx")} title="SFX Board: sound ideas for funny clips (G)" data-testid="tab-sfx">
         SFX Board{funny ? <span className="ptab-count mono">{funny}</span> : null}
+      </button>
+      <button role="tab" aria-selected={tab === "music"} className={`ptab ${tab === "music" ? "on" : ""}`} onClick={() => set("music")} title={`Music Board: songs that fit, lined up with your elims${km.musicBoard[0] ? ` (${prettyKey(km.musicBoard[0])})` : ""}`} data-testid="tab-music">
+        Music{quiet ? <span className="ptab-count mono">{quiet}</span> : null}
       </button>
     </div>
   );

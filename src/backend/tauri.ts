@@ -5,6 +5,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AppInfo, Backend, UpdateProgress } from "./types";
+import type { MusicBackend } from "../musicboard/backend";
+import type { MusicLibrary } from "../musicboard/types";
 import type { SfxBackend } from "../sfxboard/backend";
 import type { CinematicBackend, FolderSong, MusicFile, VoiceoverFile } from "../cinematic/backend";
 import type { Transcript } from "../callout/types";
@@ -22,6 +24,7 @@ export function tauriBackend(): Backend {
   const first = { info: ready as Promise<AppInfo> | null };
   return {
     kind: "tauri",
+    music: tauriMusic(),
     sfx: tauriSfx(() => base),
     cinematic: tauriCinematic(() => base, () => ready),
     async appInfo() {
@@ -165,6 +168,40 @@ function tauriCinematic(base: () => string, ready: () => Promise<AppInfo>): Cine
       const t = await invoke<Transcript | null>("transcript_get", { key });
       return t ? t.tracks.flatMap((x) => x.words) : null;
     },
+  };
+}
+
+/** Music Board through Rust: Hayden's music folders are only read; previews come as decoded samples. */
+function tauriMusic(): MusicBackend {
+  return {
+    library: () => invoke<MusicLibrary>("music_library"),
+    addFolder: (path, recursive, licence) => invoke("music_add_folder", { path, recursive, licence }),
+    updateFolder: (id, patch) => invoke("music_update_folder", { id, recursive: patch.recursive ?? null, licence: patch.licence ?? null }),
+    removeFolder: (id) => invoke("music_remove_folder", { id }),
+    rescan: (id) => invoke("music_rescan", { id: id ?? null }),
+    cancelScan: () => invoke("music_cancel_scan"),
+    edit: (hashes, patch) => invoke("music_edit", { hashes, patch }),
+    onLibrary(cb) {
+      let un: (() => void) | null = null;
+      let dead = false;
+      void listen<MusicLibrary>("music-library", (e) => cb(e.payload)).then((u) => (dead ? u() : (un = u)));
+      return () => {
+        dead = true;
+        un?.();
+      };
+    },
+    grids: (hashes) => invoke("music_grids", { hashes }),
+    analysis: (hash) => invoke("music_analysis", { hash }),
+    section: (id, from, to) => invoke<ArrayBuffer>("music_section", { id, from, to }),
+    dataGet: (name) => invoke("music_data_get", { name }),
+    dataSet: (name, value) => invoke("music_data_set", { name, value }),
+    elimSounds: () => invoke("elim_sounds"),
+    teachElim: (key, track, ms, name) => invoke("elim_teach", { key, track, ms, name }),
+    forgetElim: (id) => invoke("elim_forget", { id }),
+    notElim: (key, track, ms) => invoke("elim_not", { key, track, ms }),
+    elimWav: (id) => invoke<ArrayBuffer>("elim_wav", { id }),
+    foundElims: (key, track) => invoke("elim_found", { key, track }),
+    findElims: async (key, track, label) => void (await invoke("elim_find", { key, track, label })),
   };
 }
 

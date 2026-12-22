@@ -16,6 +16,20 @@ export interface MusicAnalysis {
   dropMs: number | null;
   energyPerBeat: number[];
   peaks: number[];
+  /** Music Board (analysis version 2): the moments that can land on an elim, sudden cut-outs, and how it sounds. */
+  hitsMs?: Hit[];
+  stopsMs?: number[];
+  brightness?: number;
+  energyRange?: number;
+  energy?: number;
+}
+
+export type HitKind = "downbeat" | "accent" | "drop" | "stop";
+export interface Hit {
+  ms: number;
+  /** 0–1 against the song's own strongest. */
+  strength: number;
+  kind: HitKind;
 }
 
 /** Hayden's corrections. All optional; an empty object means "use what was measured". */

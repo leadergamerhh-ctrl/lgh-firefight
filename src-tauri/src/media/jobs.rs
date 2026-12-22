@@ -25,6 +25,10 @@ pub enum Kind {
     Proxy,
     /// Cinematic Open's shot finder: last of all, and only while nothing else is waiting (it never delays other jobs).
     Shots,
+    /// Music Board's library scan (songs measured one by one): like the shot finder, it never delays other jobs.
+    Music,
+    /// Music Board's elim finder on one recording's game track (Hayden asked for it, so it goes before the proxy).
+    Elims,
 }
 impl Kind {
     fn priority(self) -> u8 {
@@ -36,9 +40,15 @@ impl Kind {
             Kind::Analysis => 3,
             Kind::Render => 4,
             Kind::Transcribe => 5,
+            Kind::Elims => 5,
             Kind::Proxy => 6,
             Kind::Shots => 7,
+            Kind::Music => 8,
         }
+    }
+    /// Runs only while nothing else is waiting or running.
+    fn idle_only(self) -> bool {
+        matches!(self, Kind::Shots | Kind::Music)
     }
     fn heavy(self) -> bool {
         matches!(self, Kind::Proxy | Kind::Render)
@@ -243,6 +253,7 @@ impl Queue {
             Kind::Analysis => (Kind::Audio, "the audio tracks couldn't be read"),
             Kind::Transcribe => (Kind::Analysis, "the recording couldn't be analysed"),
             Kind::Shots => (Kind::Analysis, "the recording couldn't be analysed"),
+            Kind::Elims => (Kind::Audio, "the audio tracks couldn't be read"),
             _ => return Ok(true),
         };
         match st.jobs.iter().filter(|a| a.kind == dep && a.key == j.key).last() {
@@ -261,12 +272,13 @@ impl Queue {
             return None;
         }
         let heavy_running = st.jobs.iter().any(|j| j.status == Status::Running && j.kind.heavy());
-        // The shot finder starts only when no other job is waiting or running, so it never takes a slot from them.
-        let others_busy = st.jobs.iter().any(|j| j.kind != Kind::Shots && matches!(j.status, Status::Queued | Status::Running));
+        // The shot finder and the music scan start only when no other job is waiting or running, so they never take a
+        // slot from them.
+        let others_busy = st.jobs.iter().any(|j| !j.kind.idle_only() && matches!(j.status, Status::Queued | Status::Running));
         let mut best: Option<usize> = None;
         let mut fail: Vec<(usize, String)> = Vec::new();
         for (i, j) in st.jobs.iter().enumerate() {
-            if j.status != Status::Queued || (j.kind.heavy() && heavy_running) || (j.kind == Kind::Shots && others_busy) {
+            if j.status != Status::Queued || (j.kind.heavy() && heavy_running) || (j.kind.idle_only() && others_busy) {
                 continue;
             }
             match Self::deps_done(st, j) {
@@ -394,7 +406,7 @@ impl Queue {
 
     /// Why a job of this kind should wait right now (heavy video jobs, and speech while Hayden plays video).
     pub fn hold_reason(&self, k: Kind) -> Option<String> {
-        if k == Kind::Shots {
+        if k.idle_only() {
             return self.playing.load(Ordering::Relaxed).then(|| "Waiting while you play video".to_string());
         }
         if k == Kind::Transcribe {

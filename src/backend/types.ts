@@ -70,7 +70,7 @@ export interface WavReport {
   items: WavResult[];
 }
 
-export type JobKind = "playable" | "remux" | "audio" | "analysis" | "render" | "proxy" | "transcribe" | "shots" | "wav";
+export type JobKind = "playable" | "remux" | "audio" | "analysis" | "render" | "proxy" | "transcribe" | "shots" | "wav" | "music" | "elims";
 export type JobStatus = { state: "queued" | "running" | "paused" | "done" | "cancelled" } | { state: "held" | "failed"; detail: string };
 
 export interface Job {
@@ -185,6 +185,8 @@ export interface AppSettings {
   callout?: Partial<CalloutSettings>;
   /** Settings → SFX Board (suggestion rules). The library and the learned taste have their own files. */
   sfxBoard?: Partial<import("../sfxboard/types").SfxPrefs>;
+  /** Music Board (2.9): matching, elims, sync, ducking and swipe settings. */
+  musicBoard?: Partial<import("../musicboard/prefs").MusicPrefs>;
   /** Settings → Cinematic Open (the music folder and its licence note). */
   cinematic?: { musicFolder?: string; musicLicence?: string; /** Hayden's own styles ("Save my style"). */ styles?: import("../cinematic/styles").Style[]; /** The bumper's channel sting (default "LGH STUDIOS"), reused in every project. */ tagline?: string; /** Episode titles used before (the Recap card suggests them). */ recentTitles?: string[] };
   /** Settings → Updates. */
@@ -254,6 +256,8 @@ export interface Backend {
   readonly kind: "tauri" | "mock" | "browser";
   /** SFX Board's sound library; null where there are no sound folders to read (the browser edition). */
   readonly sfx: import("../sfxboard/backend").SfxBackend | null;
+  /** Music Board's music library; null where there are no music folders to read (the browser edition). */
+  readonly music: import("../musicboard/backend").MusicBackend | null;
   /** Cinematic Open's music (analysis, Hayden's music folder); null where songs can't be read (the browser edition). */
   readonly cinematic: import("../cinematic/backend").CinematicBackend | null;
   appInfo(): Promise<AppInfo>;

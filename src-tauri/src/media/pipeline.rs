@@ -40,7 +40,7 @@ pub fn is_media(p: &Path) -> bool {
 }
 
 /// Audio files Hayden can put on his own tracks (music, sound effects, voiceover). Read in place, like recordings.
-pub const AUDIO_EXTS: &[&str] = &["wav", "mp3", "m4a", "aac", "flac", "ogg"];
+pub const AUDIO_EXTS: &[&str] = &["wav", "mp3", "m4a", "aac", "flac", "ogg", "aiff", "aif"];
 
 pub fn is_audio(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).map(|e| AUDIO_EXTS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false)
@@ -164,6 +164,11 @@ pub fn run_job(tools: &Tools, job: &Job, ctx: &Ctx) -> Result<(), RunError> {
             ctx.set_result(if ix.cinematic { format!("Cinematic footage ({free}% without HUD)") } else { format!("{} shots, {free}% without HUD", ix.windows.len()) });
             cache::update(&job.key, |e| e.done.shots = true);
             Ok(())
+        }
+        Kind::Music => crate::musicboard::scan::run(tools, ctx),
+        Kind::Elims => {
+            need(&job.key)?;
+            crate::musicboard::elims::run(tools, &job.key, &job.params, ctx)
         }
         Kind::Wav => crate::septracks::run(tools, job, ctx),
         Kind::Render => crate::export::render(tools, job, ctx).map_err(|e| match e {

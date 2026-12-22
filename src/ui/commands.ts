@@ -25,6 +25,8 @@ import { removeBlock, selectedBlock, useLane } from "../sfxboard/drag/laneAction
 import { nudgeBlock } from "../sfxboard/drag/dropActions";
 import { openSpot } from "../sfxboard/swipepicks/spotCommands";
 import { backend } from "../backend";
+import { markElim } from "../musicboard/elims/store";
+import { openRange } from "../musicboard/swipe/commands";
 import { previewApi, setWorkspace, useCinematic } from "../cinematic/store";
 import { buildIntro, lockSelected, shuffleAll, shuffleSelected } from "../cinematic/commands";
 
@@ -542,6 +544,10 @@ export function run(a: Action) {
       return callout.toggleCallout();
     case "sfxSuggest":
       return openSfxBoard();
+    case "musicBoard":
+      return openMusicBoard();
+    case "markElim":
+      return void markElim();
     case "sfxNext":
       nextNeedingDecision();
       return openSfxBoard();
@@ -590,6 +596,13 @@ export function openSfxBoard() {
   const sel = useApp.getState().sel;
   usePickFor.setState({ clipId: sel.length === 1 ? sel[0]! : null });
   requestAnimationFrame(() => (document.querySelector("[data-testid=sp], [data-testid=sfx-clip]") as HTMLElement | null)?.focus());
+}
+
+/** Music Board panel for the selection (or these clips), its cards focused so arrows and P work at once. */
+export function openMusicBoard(clipIds?: string[]) {
+  useCallout.setState({ tab: "music" });
+  if (clipIds?.length) openRange(clipIds);
+  requestAnimationFrame(() => (document.querySelector("[data-testid=mb-hand-box]") as HTMLElement | null)?.focus());
 }
 
 /** Starts a new project, first warning when the open one has work that isn't saved to a file. */

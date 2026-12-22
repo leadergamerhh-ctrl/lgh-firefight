@@ -1,0 +1,311 @@
+/* Music Board: library, hand, elim review, sync detail. Eclipse tokens only. */
+.mb-line path {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.25;
+}
+tr:hover .mb-line path {
+  stroke: var(--gold);
+}
+.mb-lic.unknown {
+  color: var(--text-muted);
+}
+.mb-chips,
+.mb-moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.mb-moods {
+  margin: var(--space-2) 0;
+}
+.mb-open {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mb-detail-row td {
+  background: var(--panel-raised);
+  padding: var(--space-3);
+}
+.mb-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  outline: none;
+}
+.mb-detail:focus-visible {
+  box-shadow: 0 0 0 1px var(--gold);
+  border-radius: var(--radius-sm);
+}
+.mb-wave canvas {
+  display: block;
+  cursor: pointer;
+  touch-action: none;
+}
+.mb-fixes,
+.mb-more {
+  flex-wrap: wrap;
+}
+
+/* The panel */
+.mb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.mb-range,
+.mb-elims,
+.mb-keptline,
+.mb-style {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mb-keptline {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-sm);
+}
+.mb-keptline strong {
+  max-width: 180px;
+}
+.mb-keptline.moved,
+.mb-keptline.cut {
+  border-left-color: var(--danger);
+}
+/* A crosshair: solid for his elims, hollow and fainter for possible ones. */
+.mb-cross {
+  position: relative;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--gold);
+  border-radius: 50%;
+}
+.mb-cross::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  background: var(--gold);
+  border-radius: 50%;
+}
+.mb-cross.possible {
+  opacity: 0.6;
+}
+.mb-cross.possible::after {
+  display: none;
+}
+
+/* Song cards (on the Swipe Picks card surface) */
+.mb-slot {
+  min-height: 186px;
+}
+.sp.big .mb-slot {
+  min-height: 230px;
+}
+.mb-hand-box .sp-hand {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.mb-hand-box.big .sp-hand {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+.mb-card.hearing {
+  box-shadow: 0 0 0 1px var(--gold-glow);
+}
+.mb-wave-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.mb-wave-btn:hover {
+  border-color: var(--hairline-strong);
+}
+.mb-wave-btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.mb-placed {
+  display: block;
+  width: 100%;
+  height: 34px;
+}
+.sp.big .mb-placed {
+  height: 48px;
+}
+.mb-placed-wave {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.4;
+}
+.mb-card.on .mb-placed-wave,
+.mb-card.hearing .mb-placed-wave {
+  stroke: var(--text);
+}
+.mb-pre {
+  fill: var(--surface-hover);
+}
+.mb-tick {
+  stroke: var(--gold);
+  stroke-width: 1;
+  opacity: 0.35;
+  vector-effect: non-scaling-stroke;
+}
+.mb-tick.near {
+  opacity: 0.65;
+}
+.mb-tick.on {
+  stroke-width: 1.6;
+  opacity: 1;
+}
+.mb-seam {
+  stroke: var(--gold);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
+}
+.mb-drop {
+  fill: var(--gold);
+}
+.mb-sync {
+  margin: 0;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* The sync style control */
+.mb-seg {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+}
+.mb-seg-btn {
+  padding: 4px 10px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--hairline);
+  font: 500 12px var(--font-ui);
+  cursor: pointer;
+}
+.mb-seg-btn:last-child {
+  border-right: 0;
+}
+.mb-seg-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.mb-seg-btn:active:not(:disabled) {
+  background: var(--surface-active);
+}
+.mb-seg-btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.mb-seg-btn.on {
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+.mb-seg-btn:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+.mb-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Sync detail, elim check, library browser */
+.mb-sync-detail,
+.mb-review,
+.mb-browser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.mb-sync-detail {
+  padding: var(--space-3);
+  background: var(--panel-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+.mb-sync-detail canvas {
+  display: block;
+}
+.mb-sync-detail h3,
+.mb-review h3 {
+  margin: 0;
+}
+.mb-lands {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 2px var(--space-3);
+  margin: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  list-style: none;
+}
+.mb-lands .on {
+  color: var(--text);
+}
+.mb-lands .on > span:first-child {
+  color: var(--gold);
+}
+.mb-review-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  outline: none;
+}
+.mb-review-box:focus-visible {
+  box-shadow: 0 0 0 1px var(--gold-glow);
+  border-radius: var(--radius-md);
+}
+.mb-elim-card {
+  min-height: 96px;
+}
+.mb-browse-list {
+  max-height: 420px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.mb-browse-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.mb-browse-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+.mb-sounds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mb-num {
+  width: 84px;
+  text-align: right;
+}

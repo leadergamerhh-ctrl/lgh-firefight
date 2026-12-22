@@ -4,11 +4,11 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { LABEL_INFO } from "../../core/types";
 import { f2ms, fpsValue, hms, layout, type Clip, type Placed } from "../../edit/model";
 import { slotOf } from "../../edit/tagKeys";
-import { tagKeyText } from "../../state/keys";
+import { prettyKey, tagKeyText } from "../../state/keys";
 import * as ops from "../../edit/ops";
 import { usePlay } from "../../state/playhead";
 import { doUndo, edit, fitZoom, openDialog, project, safety, toast, useApp } from "../../state/store";
-import { keepLock, moveToSafe, removeClips, run, setStar, toggleTag, trimToAction, zoomBy } from "../commands";
+import { keepLock, moveToSafe, openMusicBoard, removeClips, run, setStar, toggleTag, trimToAction, zoomBy } from "../commands";
 import { onFx, type Fx } from "../fx";
 import * as engine from "../playback/engine";
 import { filterActive, matches } from "../../edit/filter";
@@ -47,6 +47,11 @@ import { previewSound, stopPreview } from "../../sfxboard/preview";
 import { sfxPrefs } from "../../sfxboard/store";
 import type { Features } from "../../sfxboard/engine/cues";
 import { Ic } from "../Icon";
+import { elimAt, shownElims } from "./elimMarks";
+import { elimWord, isElim } from "../../musicboard/elims/ops";
+import { nudgeElim, useElims } from "../../musicboard/elims/store";
+import { useMusicLib } from "../../musicboard/library/store";
+import { ElimMenu, type EMenu } from "../musicboard/ElimMenu";
 
 type Drag =
   | { kind: "scrub" }
@@ -60,6 +65,7 @@ type Drag =
   | { kind: "sPress"; id: string; x0: number; copy: boolean }
   | { kind: "sMove"; id: string; x0: number; df: number; copy: boolean; what: string | null; targets: SnapTarget[] }
   | { kind: "sTrim"; id: string; side: "head" | "tail"; x0: number; df: number; keepStart: boolean }
+  | { kind: "ePress"; id: string; x0: number; f: number; sure: boolean; df: number }
   | { kind: "sGain"; id: string; y0: number; db0: number; db: number };
 
 /** A sound on its way in from the panel: where it would land (2.6 Drag Anywhere). */
@@ -114,6 +120,7 @@ export const Timeline = memo(function Timeline() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [aMenu, setAMenu] = useState<AMenu | null>(null);
   const [sMenu, setSMenu] = useState<SMenu | null>(null);
+  const [eMenu, setEMenu] = useState<EMenu | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; clip: Clip; ms: number } | null>(null);
   const h = useApp((s) => s.h);
   const zoom = useApp((s) => s.zoom);
@@ -292,6 +299,8 @@ export const Timeline = memo(function Timeline() {
       aDrag: d?.kind === "aMove" ? { id: d.id, kind: "move", df: d.df, toTrack: d.toTrack } : d?.kind === "aTrim" ? { id: d.id, kind: d.side, df: d.df, toTrack: null } : null,
       sfx: laneShown ? { blocks, sel: useLane.getState().sel, collapsed: laneCollapsed, playing: useLane.getState().previewing, byHash: useSfx.getState().byHash, ...sfxLive(d, S.ext) } : null,
       sfxDrop: dropLive(d, S.ext),
+      elims: shownElims(s.h.present),
+      elimDrag: d?.kind === "ePress" && d.df ? { id: d.id, df: d.df } : null,
       sfxPin: useSpot.getState().spot ? { f: useSpot.getState().spot!.seqF, label: `Picks for ${spotTime(s.h.present, useSpot.getState().spot!.seqF)}` } : null,
     };
     const t0 = performance.now();
@@ -375,8 +384,12 @@ export const Timeline = memo(function Timeline() {
     const lane = useLane.subscribe(kick);
     const pin = useSpot.subscribe(kick);
     const lib = useSfx.subscribe((n, o) => n.byHash !== o.byHash && kick());
+    const el = useElims.subscribe(kick);
+    const ml = useMusicLib.subscribe((n, o) => n.lib !== o.lib && kick());
     const S = st.current;
     return () => {
+      el();
+      ml();
       a();
       b();
       c();
@@ -487,6 +500,12 @@ export const Timeline = memo(function Timeline() {
       return;
     }
     if (x < g.head) return;
+    setEMenu(null);
+    const el = elimAt(g, p, x, y);
+    if (el) {
+      S.drag = { kind: "ePress", id: el.elim.id, x0: x, f: el.seqF, sure: isElim(el.elim), df: 0 };
+      return;
+    }
     const blk = tool === "select" ? hitBlock(x, y) : null;
     if (blk) {
       setSMenu(null);
@@ -601,6 +620,14 @@ export const Timeline = memo(function Timeline() {
         return;
       }
       if (canvas.current!.title) canvas.current!.title = "";
+      const el = elimAt(g, p, x, y);
+      if (el) {
+        canvas.current!.style.cursor = isElim(el.elim) ? "ew-resize" : "pointer";
+        canvas.current!.title = isElim(el.elim) ? `${elimWord(el.elim)}: click to go there, drag to move it, right-click for more` : `${elimWord(el.elim)}: click to go there, right-click to say yes or no`;
+        setTip(null);
+        return;
+      }
+      if (canvas.current!.title) canvas.current!.title = "";
       const hit = hitClip(x, y);
       const id = hit?.clip.id ?? null;
       if (id !== S.hover) S.hover = id;
@@ -615,6 +642,11 @@ export const Timeline = memo(function Timeline() {
     setTip(null);
     if (d.kind === "aPress" && Math.abs(x - d.x0) > 4) S.drag = { kind: "aMove", id: d.id, x0: d.x0, df: 0, toTrack: null };
     const d2 = S.drag;
+    if (d2?.kind === "ePress") {
+      // An elim mark is moved by frames, never snapped: it says where the elim really is.
+      if (d2.sure && Math.abs(x - d2.x0) > 2) d2.df = Math.round(frameOf(g, x) - frameOf(g, d2.x0));
+      return kick();
+    }
     if (d2?.kind === "aMove") {
       const c = p.audioClips?.find((q) => q.id === d2.id);
       if (c) {
@@ -714,6 +746,14 @@ export const Timeline = memo(function Timeline() {
       if (d.db !== d.db0) gainBlock(d.id, d.db);
       return kick();
     }
+    if (d.kind === "ePress") {
+      if (d.df) nudgeElim(d.id, d.df);
+      else {
+        engine.stop();
+        seekTo(d.f);
+      }
+      return kick();
+    }
     if (d.kind === "aPress" || d.kind === "sPress") return kick();
     if (d.kind === "move" && dnd.dropTargetAt(e.clientX, e.clientY)?.dataset.drop?.startsWith("bin:")) {
       const ids = useApp.getState().sel.includes(d.id) ? useApp.getState().sel : [d.id];
@@ -764,6 +804,14 @@ export const Timeline = memo(function Timeline() {
   const onContext = (e: React.MouseEvent) => {
     e.preventDefault();
     const { x, y } = pos(e);
+    setEMenu(null);
+    const el = elimAt(g, p, x, y);
+    if (el) {
+      setMenu(null);
+      setAMenu(null);
+      setSMenu(null);
+      return setEMenu({ x: e.clientX, y: e.clientY, id: el.elim.id });
+    }
     const blk = hitBlock(x, y);
     if (blk) {
       setMenu(null);
@@ -883,6 +931,7 @@ export const Timeline = memo(function Timeline() {
         {menu ? <ClipMenu menu={menu} close={() => setMenu(null)} /> : null}
         {aMenu ? <AudioClipMenu menu={aMenu} close={() => setAMenu(null)} /> : null}
         {sMenu ? <SfxBlockMenu menu={sMenu} close={() => setSMenu(null)} /> : null}
+        {eMenu ? <ElimMenu menu={eMenu} close={() => setEMenu(null)} /> : null}
         {ask ? <LaneAsk text={ask.text} left={Math.max(g.head, Math.min(size.w - 360, xOf(g, ask.frame) - 120))} top={R.sfx ? Math.max(R.a1, R.sfx.y) : 8} /> : null}
       </div>
     </div>
@@ -1120,6 +1169,7 @@ function ClipMenu({ menu, close }: { menu: Menu; close: () => void }) {
           })}
         </>
       ) : null}
+      {backend.music ? item("Pick music (swipe)", () => openMusicBoard(ids), prettyKey(km.musicBoard[0] ?? "")) : null}
       <div className="menu-sep" />
       <div className="menu-tags">
         {p.tags.slice(0, 8).map((t) => (

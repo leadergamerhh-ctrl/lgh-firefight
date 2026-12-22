@@ -40,7 +40,7 @@ function workspace(x: unknown): WorkspaceLayout | null {
   const id = str(x.id, 40);
   const name = str(x.name, 32);
   if (!id || !name) return null;
-  const tab = x.tab === "callout" || x.tab === "sfx" ? x.tab : "inspector";
+  const tab = x.tab === "callout" || x.tab === "sfx" || x.tab === "music" ? x.tab : "inspector";
   return { id, name, bin: Math.round(num(x.bin, 160, 900, 280)), insp: Math.round(num(x.insp, 160, 1200, 330)), tl: Math.round(num(x.tl, 120, 1400, 300)), tab };
 }
 

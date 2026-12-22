@@ -382,6 +382,7 @@ export function browserBackend(): Backend {
     kind: "browser",
     // No sound folders to read in a browser tab: SFX Board needs the desktop app.
     sfx: null,
+    music: null,
     // No songs to read either (no FFmpeg): Cinematic Open needs the desktop app.
     cinematic: null,
     async appInfo() {

@@ -17,6 +17,7 @@ export const NAV: { id: SettingsTab; name: string; words: string }[] = [
   { id: "cache", name: "Storage", words: "cache storage disk space clear limit folder" },
   { id: "backup", name: "Backup & move", words: "backup move export import settings file another pc" },
   { id: "sfx", name: "SFX Board", words: "sfx sound effects library folder swipe picks cards moment strict palette words big learning drag anywhere lane snap pin preview moment" },
+  { id: "music", name: "Music Board", words: "music songs library folder mood vibe elim eliminations kills sync drop tight natural soft ducking voice licence credit swipe cards bpm tempo tap learning" },
   { id: "cinematic", name: "Cinematic Open", words: "cinematic intro open music shots" },
   { id: "updates", name: "Updates", words: "update version check install" },
 ];

@@ -184,6 +184,8 @@ export interface AudioClip {
   gainDb: number;
   fadeInMs: number;
   fadeOutMs: number;
+  /** Music Board: the kept music (`project.music.cues`) this clip is a piece of. */
+  musicCueId?: string;
 }
 
 export interface Project {
@@ -225,6 +227,8 @@ export interface Project {
   sfx?: import("../sfxboard/types").SfxProject;
   /** Cinematic Open (2.1): Hayden's HUD corrections per recording, and later his intro versions. Absent: nothing yet. */
   cinematic?: import("../cinematic/types").CinematicProject;
+  /** Music Board (2.9): Hayden's elim marks and the music he kept. Absent: nothing decided yet. */
+  music?: import("../musicboard/types").MusicProject;
   /** Separate tracks (2.6): the Premiere export's audio choice. Absent: the defaults (a WAV per track). */
   exportAudio?: Partial<import("../export/septracks/choice").SepChoice>;
 }

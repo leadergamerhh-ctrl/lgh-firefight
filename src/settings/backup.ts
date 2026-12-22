@@ -12,7 +12,7 @@ import type { Custom } from "./schema";
 export const SETTINGS_EXT = "eclipse-settings";
 const KIND = "eclipse-slash-settings";
 
-export type SectionId = "look" | "workspaces" | "labels" | "tags" | "detection" | "cleanup" | "swipe" | "tracks" | "exports" | "keys" | "defaults" | "sfx" | "cinematic";
+export type SectionId = "look" | "workspaces" | "labels" | "tags" | "detection" | "cleanup" | "swipe" | "tracks" | "exports" | "keys" | "defaults" | "sfx" | "music" | "cinematic";
 
 /** Each section: its name in the dialog, the `custom` fields and the plain settings.json fields it carries. */
 export const SECTIONS: { id: SectionId; name: string; custom: (keyof Custom)[]; plain: (keyof AppSettings)[] }[] = [
@@ -28,6 +28,7 @@ export const SECTIONS: { id: SectionId; name: string; custom: (keyof Custom)[]; 
   { id: "keys", name: "Keyboard shortcuts", custom: [], plain: ["keymap"] },
   { id: "defaults", name: "Defaults (autosave, backups, storage limit)", custom: ["defaults"], plain: ["cacheCapGb"] },
   { id: "sfx", name: "SFX Board rules", custom: [], plain: ["sfxBoard"] },
+  { id: "music", name: "Music Board rules", custom: [], plain: ["musicBoard"] },
   { id: "cinematic", name: "Cinematic Open styles and sting", custom: [], plain: ["cinematic"] },
 ];
 
@@ -100,6 +101,7 @@ function plainField(k: keyof AppSettings, v: unknown): unknown {
     case "layouts":
     case "callout":
     case "sfxBoard":
+    case "musicBoard":
       return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
     case "cinematic":
       return v && typeof v === "object" ? cineTravel(v as AppSettings["cinematic"]) : undefined;

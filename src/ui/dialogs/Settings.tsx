@@ -40,6 +40,8 @@ import {
 } from "../../state/store";
 import { Modal } from "./Modal";
 import { matchesSearch, NAV } from "../settings/nav";
+import { MusicBoardSettings } from "../musicboard/MusicBoardSettings";
+import { MusicLibrarySettings } from "../musicboard/MusicLibrarySettings";
 import { LibrarySettings } from "../sfxboard/LibrarySettings";
 import { SwipePicksSettings } from "../sfxboard/swipepicks/SwipePicksSettings";
 import { FAST_BELOW, resolvedModel, setCalloutSettings, useCalloutSettings } from "../../state/callout";
@@ -215,6 +217,11 @@ export function SettingsDialog({ tab: initial }: { tab?: Tab }) {
             <div className="col">
               <LibrarySettings />
               <SwipePicksSettings />
+            </div>
+          ) : tab === "music" ? (
+            <div className="col">
+              <MusicLibrarySettings />
+              <MusicBoardSettings />
             </div>
           ) : tab === "cinematic" ? (
             <CineSettings />
