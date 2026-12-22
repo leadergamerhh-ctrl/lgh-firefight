@@ -49,6 +49,38 @@ pub struct MusicAnalysis {
     /// How energetic the song is, 0–1: half loudness, a third how busy it is, the rest brightness.
     #[serde(default)]
     pub energy: f32,
+    /// Music Board's own beat grid. The fields above stay exactly what Cinematic Open cuts on; this one is measured
+    /// more strictly, because a song's beats have to land on an elim to the frame.
+    #[serde(default)]
+    pub board: Option<BoardGrid>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BoardGrid {
+    pub bpm: f64,
+    pub confidence: f64,
+    pub beats_ms: Vec<f64>,
+    pub downbeat_idx: usize,
+    /// The exact beat where the song clearly gets bigger; None when it never does.
+    pub drop_ms: Option<f64>,
+    pub energy_per_beat: Vec<f32>,
+}
+
+impl MusicAnalysis {
+    /// The same song as Music Board uses it: its own beats, with bars and phrases counted from the clear drop (if any).
+    pub fn for_board(mut self) -> Self {
+        let Some(g) = self.board.take() else { return self };
+        self.bars_idx = (g.downbeat_idx % 4..g.beats_ms.len()).step_by(4).collect();
+        self.phrases_idx = (g.downbeat_idx % 32..g.beats_ms.len()).step_by(32).collect();
+        self.bpm = g.bpm;
+        self.confidence = g.confidence;
+        self.beats_ms = g.beats_ms;
+        self.downbeat_idx = g.downbeat_idx;
+        self.drop_ms = g.drop_ms;
+        self.energy_per_beat = g.energy_per_beat;
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -286,7 +318,7 @@ fn refine(x: &[f32], ms: f64) -> f64 {
 pub fn analyse(x: &[f32]) -> MusicAnalysis {
     let duration_ms = x.len() as f64 / SR * 1000.0;
     let peaks: Vec<f32> = x.chunks(1102).map(|c| c.iter().fold(0f32, |m, v| m.max(v.abs())).min(1.0)).collect();
-    let empty = MusicAnalysis { version: VERSION, duration_ms, bpm: 0.0, confidence: 0.0, beats_ms: vec![], downbeat_idx: 0, bars_idx: vec![], phrases_idx: vec![], drop_ms: None, energy_per_beat: vec![], peaks: peaks.clone(), hits_ms: vec![], stops_ms: vec![], brightness: 0.0, energy_range: 0.0, energy: 0.0 };
+    let empty = MusicAnalysis { version: VERSION, duration_ms, bpm: 0.0, confidence: 0.0, beats_ms: vec![], downbeat_idx: 0, bars_idx: vec![], phrases_idx: vec![], drop_ms: None, energy_per_beat: vec![], peaks: peaks.clone(), hits_ms: vec![], stops_ms: vec![], brightness: 0.0, energy_range: 0.0, energy: 0.0, board: None };
     let rms = (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt();
     if rms < 1e-4 || x.len() < N * 8 {
         return empty;
@@ -371,11 +403,154 @@ pub fn analyse(x: &[f32]) -> MusicAnalysis {
         }
     }
     let stops_ms = stops(&sp);
-    let hits_ms = hits(x, &sp, &beats_ms, &bars_idx, drop.0, &stops_ms);
-    MusicAnalysis { version: VERSION, duration_ms, bpm, confidence: conf, beats_ms, downbeat_idx, bars_idx, phrases_idx, drop_ms: drop.0, energy_per_beat: energy, peaks, hits_ms, stops_ms, brightness: colour.brightness, energy_range: colour.range, energy: colour.energy }
+    // Attacks are timed on the treble (each sample minus the one before): a bass note under a kick hides its edge.
+    let edge: Vec<f32> = (0..x.len()).map(|i| x[i] - if i > 0 { 0.97 * x[i - 1] } else { 0.0 }).collect();
+    let grid = board_grid(x, &edge, &sp);
+    let hits_ms = hits(&edge, &sp, &grid, &stops_ms);
+    MusicAnalysis { version: VERSION, duration_ms, bpm, confidence: conf, beats_ms, downbeat_idx, bars_idx, phrases_idx, drop_ms: drop.0, energy_per_beat: energy, peaks, hits_ms, stops_ms, brightness: colour.brightness, energy_range: colour.range, energy: colour.energy, board: Some(grid) }
 }
 
-// ------------------------------------------------------------------ Music Board: hit points and colour
+// ------------------------------------------------------------------ Music Board: beats, drop, hit points and colour
+
+/// How strongly something starts at each frame: the change in the sound's colour plus the jump in its loudness, each
+/// against its surroundings, spread over 3 frames so beats that fall between frames still line up.
+fn onset_strength(sp: &Spec) -> Vec<f32> {
+    let n = sp.flux.len();
+    let half = (1.5 * FPS) as usize;
+    let rise: Vec<f32> = (0..n).map(|i| if i == 0 { 0.0 } else { (sp.level[i] - sp.level[i - 1]).max(0.0) }).collect();
+    let stand_out = |v: &[f32]| -> Vec<f32> {
+        let mut pre = vec![0f64; n + 1];
+        for i in 0..n {
+            pre[i + 1] = pre[i] + v[i] as f64;
+        }
+        let o: Vec<f32> = (0..n).map(|i| (v[i] - ((pre[(i + half + 1).min(n)] - pre[i.saturating_sub(half)]) / (2 * half + 1) as f64) as f32).max(0.0)).collect();
+        let mean = o.iter().sum::<f32>() / n.max(1) as f32;
+        let sd = (o.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / n.max(1) as f32).sqrt().max(1e-9);
+        o.iter().map(|x| x / sd).collect()
+    };
+    let on: Vec<f32> = stand_out(&sp.flux).iter().zip(stand_out(&rise)).map(|(a, b)| a + b).collect();
+    let cap = percentile(&on, 0.99);
+    let g = |i: usize| on[i].min(cap);
+    (0..n).map(|i| 0.5 * g(i) + 0.25 * (if i > 0 { g(i - 1) } else { 0.0 } + if i + 1 < n { g(i + 1) } else { 0.0 })).collect()
+}
+
+/// Tempo for Music Board: frames per beat and how sure it is. A beat that repeats at 1, 2, 4 and 8 times its length
+/// wins; if there is nearly as much on the half beat, those are beats too (snares between kicks), so it's twice as fast.
+fn board_tempo(on: &[f32]) -> (f64, f64) {
+    let n = on.len();
+    let mean = on.iter().sum::<f32>() / n.max(1) as f32;
+    let e: Vec<f32> = on.iter().map(|v| v - mean).collect();
+    let ac0: f64 = e.iter().map(|v| (*v as f64).powi(2)).sum();
+    if ac0 <= 1e-9 {
+        return (0.0, 0.0);
+    }
+    let longest = ((FPS * 60.0 / 60.0) * 8.0) as usize + 3;
+    let ac: Vec<f64> = (0..longest).map(|l| if l < n { e[..n - l].iter().zip(&e[l..]).map(|(a, b)| a * b).sum::<f32>() as f64 / ac0 } else { 0.0 }).collect();
+    let at = |l: f64| -> f64 {
+        let i = l.floor() as usize;
+        let f = l - i as f64;
+        ac.get(i).copied().unwrap_or(0.0) * (1.0 - f) + ac.get(i + 1).copied().unwrap_or(0.0) * f
+    };
+    let mut best = (f64::MIN, 0.0f64);
+    for k in 0..500 {
+        let bpm = 60.0 + k as f64 * 0.25;
+        let l = 60.0 * FPS / bpm;
+        let s = (at(l) + 0.8 * at(2.0 * l) + 0.9 * at(4.0 * l) + 0.5 * at(8.0 * l)) / 3.2 * (-0.5 * ((bpm / 120.0).log2() / 0.9).powi(2)).exp();
+        if s > best.0 {
+            best = (s, bpm);
+        }
+    }
+    let l = 60.0 * FPS / best.1;
+    let sure = at(l).clamp(0.0, 1.0);
+    if best.1 * 2.0 <= 185.0 && (-4..=4).map(|k| at(l / 2.0 * (1.0 + k as f64 * 0.005))).fold(f64::MIN, f64::max) >= 0.45 * at(l) {
+        return (l / 2.0, sure);
+    }
+    (l, sure)
+}
+
+/// A beat whose attack was blurred (a noise sweep, a vocal over it) goes where the beats around it say it is. The
+/// comparison is local, so a song that speeds up or slows down keeps its own timing.
+fn straighten(beats: &[f64]) -> Vec<f64> {
+    let n = beats.len();
+    let mid = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let r = |v: f64| (v * 1000.0).round() / 1000.0;
+    (0..n)
+        .map(|i| {
+            let (a, b) = (i.saturating_sub(8), (i + 9).min(n));
+            if b - a < 6 {
+                return r(beats[i]);
+            }
+            let step = mid((a + 1..b).map(|j| beats[j] - beats[j - 1]).collect());
+            let want = mid((a..b).map(|j| beats[j] - (j as f64 - i as f64) * step).collect());
+            r(if (beats[i] - want).abs() > 8.0 { want } else { beats[i] })
+        })
+        .collect()
+}
+
+fn board_grid(x: &[f32], edge: &[f32], sp: &Spec) -> BoardGrid {
+    let on = onset_strength(sp);
+    let (period, confidence) = board_tempo(&on);
+    if period <= 0.0 {
+        return BoardGrid::default();
+    }
+    let beats_ms: Vec<f64> = track(&on, period).iter().map(|&f| refine(edge, frame_ms(f as f64))).collect();
+    let beats_ms = straighten(&beats_ms);
+    let n = beats_ms.len();
+    if n < 4 {
+        return BoardGrid { bpm: (600.0 * FPS / period).round() / 10.0, confidence, ..Default::default() };
+    }
+    let (mi, mt) = ((n as f64 - 1.0) / 2.0, beats_ms.iter().sum::<f64>() / n as f64);
+    let (num, den) = beats_ms.iter().enumerate().fold((0.0, 0.0), |(a, b), (i, t)| (a + (i as f64 - mi) * (t - mt), b + (i as f64 - mi).powi(2)));
+    let bpm = (60_000.0 / (num / den) * 10.0).round() / 10.0;
+    // Running sums, so every beat can be tried as the drop without reading the song again each time.
+    let mut sq = vec![0f64; x.len() + 1];
+    for (i, v) in x.iter().enumerate() {
+        sq[i + 1] = sq[i] + (*v as f64).powi(2);
+    }
+    let mut lo = vec![0f64; sp.low.len() + 1];
+    for (i, v) in sp.low.iter().enumerate() {
+        lo[i + 1] = lo[i] + *v as f64;
+    }
+    let rms = |a: f64, b: f64| -> f64 {
+        let (i, j) = (((a / 1000.0 * SR) as usize).min(x.len()), ((b / 1000.0 * SR) as usize).min(x.len()));
+        if j <= i { 0.0 } else { ((sq[j] - sq[i]) / (j - i) as f64).sqrt() }
+    };
+    let bass = |a: f64, b: f64| -> f64 {
+        let f = |t: f64| ((t / 1000.0 * FPS) as usize).min(sp.low.len());
+        let (i, j) = (f(a), f(b));
+        if j <= i { 0.0 } else { (lo[j] - lo[i]) / (j - i) as f64 }
+    };
+    // The first beat of the bar: the one of four that carries the most bass.
+    let phase = (0..4)
+        .map(|k| (k, beats_ms.iter().skip(k).step_by(4).map(|&b| bass(b, b + 70.0)).sum::<f64>() / beats_ms.iter().skip(k).step_by(4).count().max(1) as f64))
+        .fold((0, f64::MIN), |m, v| if v.1 > m.1 { v } else { m })
+        .0;
+    // The drop. A steady song has none. Every beat is tried, not only the bar lines: the first beat of the bar can be
+    // guessed wrong, and a drop is always on a real one.
+    let mut drop = (None, f64::MIN);
+    for b in 8..n.saturating_sub(8) {
+        let (before, at, after) = (beats_ms[b.saturating_sub(16)], beats_ms[b], beats_ms[b + 8]);
+        let rise = rms(at, after) / rms(before, at).max(1e-4);
+        let low = bass(at, after) / bass(before, at).max(1e-6);
+        if rise < 1.25 && !(rise >= 1.05 && low >= 2.0) {
+            continue;
+        }
+        // The step right at the beat pins it down: one beat later, part of the loud section is already "before".
+        let step = (rms(at, beats_ms[b + 1]) / rms(beats_ms[b - 1], at).max(1e-4)).clamp(0.2, 8.0);
+        let s = 2.0 * rise.ln() + 0.25 * low.max(1e-3).ln() + 0.4 * step.ln() + if b % 4 == phase { 0.04 } else { 0.0 };
+        if s > drop.1 {
+            drop = (Some(b), s);
+        }
+    }
+    let duration_ms = x.len() as f64 / SR * 1000.0;
+    let mut energy_per_beat: Vec<f32> = (0..n).map(|i| rms(beats_ms[i], *beats_ms.get(i + 1).unwrap_or(&duration_ms)) as f32).collect();
+    let top = energy_per_beat.iter().cloned().fold(0f32, f32::max).max(1e-9);
+    energy_per_beat.iter_mut().for_each(|v| *v /= top);
+    BoardGrid { bpm, confidence, downbeat_idx: drop.0.map(|b| b % 32).unwrap_or(phase), drop_ms: drop.0.map(|b| beats_ms[b]), beats_ms, energy_per_beat }
+}
 
 /// How far an attack may sit from the beat grid and still count as a hit on that beat.
 pub const HIT_GRID_MS: f64 = 30.0;
@@ -443,13 +618,14 @@ fn onset_peaks(flux: &[f32]) -> Vec<usize> {
 }
 
 /// Attacks that sit on the beat grid, with how strong each one is. The drop is always one of them.
-fn hits(x: &[f32], sp: &Spec, beats: &[f64], bars: &[usize], drop: Option<f64>, stops: &[f64]) -> Vec<Hit> {
+fn hits(edge: &[f32], sp: &Spec, g: &BoardGrid, stops: &[f64]) -> Vec<Hit> {
+    let (beats, drop) = (&g.beats_ms, g.drop_ms);
     let peaks = onset_peaks(&sp.flux);
     let top_flux = percentile(&peaks.iter().map(|&i| sp.flux[i]).collect::<Vec<_>>(), 0.95).max(1e-6);
     let top_level = percentile(&sp.level, 0.95).max(1e-6);
     let mut out: Vec<Hit> = vec![];
     for i in peaks {
-        let ms = refine(x, frame_ms(i as f64));
+        let ms = refine(edge, frame_ms(i as f64));
         let k = beats.partition_point(|b| *b < ms);
         let near = [k.wrapping_sub(1), k].into_iter().filter(|j| *j < beats.len()).min_by(|a, b| (beats[*a] - ms).abs().partial_cmp(&(beats[*b] - ms).abs()).unwrap());
         let Some(bi) = near else { continue };
@@ -459,8 +635,9 @@ fn hits(x: &[f32], sp: &Spec, beats: &[f64], bars: &[usize], drop: Option<f64>, 
         // Loudness of the 100 ms after the attack, so a hit in a quiet intro ranks under the same hit after the drop.
         let lv = sp.level[i..(i + 5).min(sp.level.len())].iter().copied().fold(0f32, f32::max) / top_level;
         let strength = (0.6 * (sp.flux[i] / top_flux).min(1.0) + 0.4 * lv.min(1.0)).clamp(0.0, 1.0);
-        let kind = if bars.binary_search(&bi).is_ok() { HitKind::Downbeat } else { HitKind::Accent };
-        let at = (ms * 1000.0).round() / 1000.0;
+        let kind = if bi % 4 == g.downbeat_idx % 4 { HitKind::Downbeat } else { HitKind::Accent };
+        // Noise in an attack (a snare, a sweep) blurs where it starts by a few ms more than the beat it is on.
+        let at = if (beats[bi] - ms).abs() > 8.0 { beats[bi] } else { (ms * 1000.0).round() / 1000.0 };
         // One hit per beat: the stronger attack.
         if let Some(last) = out.last_mut() {
             if (last.ms - at).abs() < 2.0 * HIT_GRID_MS {
@@ -681,7 +858,8 @@ mod tests {
         let bpm = 128.0;
         let period = 60_000.0 / bpm;
         let loud = 250.0 + 64.0 * period;
-        let a = analyse(&click_track(bpm, 60.0, Some(loud)));
+        // Half a millisecond early: click 64 starts on a whole sample just before `loud`, and it is the first loud one.
+        let a = analyse(&click_track(bpm, 60.0, Some(loud - 0.5)));
         assert!(a.hits_ms.len() > 90, "{} hits", a.hits_ms.len());
         for h in &a.hits_ms {
             let k = ((h.ms - 250.0) / period).round();
@@ -691,7 +869,7 @@ mod tests {
         assert!(a.hits_ms.windows(2).all(|w| w[0].ms < w[1].ms));
         let d = a.hits_ms.iter().find(|h| h.kind == HitKind::Drop).expect("the drop is a hit");
         assert!((d.ms - loud).abs() <= 20.0, "drop at {} vs {loud}", d.ms);
-        assert_eq!(Some(d.ms), a.drop_ms);
+        assert_eq!(Some(d.ms), a.clone().for_board().drop_ms);
         // Hits after the drop are stronger than hits in the quiet part.
         let mean = |f: &dyn Fn(&&Hit) -> bool| {
             let v: Vec<f32> = a.hits_ms.iter().filter(|h| h.kind != HitKind::Drop).filter(f).map(|h| h.strength).collect();

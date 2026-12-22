@@ -1,7 +1,7 @@
 // Music Board test songs: writes the synthetic songs in src/musicboard/songs.fixture.ts as WAV files, plus truth.json
 // (where their beats, hits, cut-outs and drop really are), for the Rust tests of the real analyser and library.
 // Everything is generated here; no real music, nothing downloaded.
-//   node scripts/make-musicboard-fixtures.mjs --out <folder>
+//   node scripts/make-musicboard-fixtures.mjs --out <folder> [--only "part of a name,another"]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { analysisOf, pcmOf, SONG_SPECS } from "../src/musicboard/songs.fixture.ts";
@@ -30,12 +30,14 @@ const wav = (pcm, channels = 2) => {
   return Buffer.concat([h, data]);
 };
 const truth = [];
+const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1].split(",") : null;
 for (const s of SONG_SPECS) {
+  if (only && !only.some((o) => s.name.includes(o))) continue;
   const file = join(out, "songs", s.dir, `${s.name}.wav`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, wav(pcmOf(s, 0, s.secs * RATE)));
   const a = analysisOf(s);
-  truth.push({ file: `${s.dir}/${s.name}.wav`, bpm: s.bpm, first: s.first, dropMs: a.dropMs, stopsMs: a.stopsMs, beats: a.beatsMs.length });
+  truth.push({ file: `${s.dir}/${s.name}.wav`, bpm: s.bpm, first: s.first, dropMs: a.dropMs, stopsMs: a.stopsMs, beats: a.beatsMs.length, hitsMs: a.hitsMs.filter((h) => h.kind !== "downbeat").map((h) => h.ms) });
 }
 writeFileSync(join(out, "truth.json"), JSON.stringify(truth, null, 1));
 console.log(`${truth.length} songs in ${out}`);

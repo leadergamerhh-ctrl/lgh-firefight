@@ -21,10 +21,13 @@ export function EnergyLine({ line, w = 72, h = 18 }: { line: number[]; w?: numbe
   );
 }
 
-export function LicenceBadge({ v }: { v: Licence }) {
+const LICENCE_SHORT: Record<Licence, string> = { "": "Licence ?", safe: "Safe", credit: "Credit" };
+
+/** `short` on the cards, where there is little room; the tooltip and the label always say it in full. */
+export function LicenceBadge({ v, short }: { v: Licence; short?: boolean }) {
   return (
-    <span className={`chip mb-lic ${v || "unknown"}`} title={LICENCE_TIP[v]}>
-      {v === "" ? "Licence unknown" : LICENCE_NAME[v]}
+    <span className={`chip mb-lic ${v || "unknown"}`} title={LICENCE_TIP[v]} aria-label={v === "" ? "Licence unknown" : LICENCE_NAME[v]}>
+      {short ? LICENCE_SHORT[v] : v === "" ? "Licence unknown" : LICENCE_NAME[v]}
     </span>
   );
 }

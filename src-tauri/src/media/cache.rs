@@ -130,10 +130,15 @@ pub fn free_space(p: &Path) -> u64 {
     disks.list().iter().filter(|d| p.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(|d| d.available_space()).unwrap_or(u64::MAX)
 }
 
+/// A song (or another sound file) and nothing of a recording: not counted as a recording.
+fn only_a_song(d: &Path) -> bool {
+    !d.join("lanes.bin").is_file() && d.file_name().and_then(|k| load(&k.to_string_lossy())).is_some_and(|m| m.probe.video.is_none())
+}
+
 pub fn stats() -> Stats {
     let dir = paths::cache_dir();
     let _ = std::fs::create_dir_all(&dir);
-    let recordings = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.path().is_dir()).count()).unwrap_or(0);
+    let recordings = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.path().is_dir() && !only_a_song(&e.path())).count()).unwrap_or(0);
     Stats { bytes: dir_size(&dir), recordings, free_bytes: free_space(&dir), dir }
 }
 

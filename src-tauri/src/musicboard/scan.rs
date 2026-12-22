@@ -98,6 +98,7 @@ fn read(tools: &Tools, root: &Path, folder: &str, (p, size, mtime): &Found) -> R
 
 /// Copies the numbers the library shows and matches on from the analysis.
 pub fn measured(s: &mut Song, m: &music::MusicAnalysis) {
+    let m = m.clone().for_board();
     s.measured = m.version;
     s.dur_ms = m.duration_ms.round();
     s.bpm = m.bpm;

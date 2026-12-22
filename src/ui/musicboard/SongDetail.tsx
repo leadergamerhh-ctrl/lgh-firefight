@@ -177,10 +177,10 @@ export function SongDetail({ s }: { s: Song }) {
           Tap tempo <kbd>T</kbd>
           {tapped ? ` ${tapped.n}/8${tapped.bpm ? ` · ${tapped.bpm}` : ""}` : ""}
         </button>
-        <button className="btn small" onClick={() => setFix({ bpm: scaleTempo(grid, 0.5) })} data-testid="mb-half">
+        <button className="btn small" disabled={scaleTempo(grid, 0.5) === grid.bpm} title="Half the tempo (between 60 and 200 BPM)" onClick={() => setFix({ bpm: scaleTempo(grid, 0.5) })} data-testid="mb-half">
           ½×
         </button>
-        <button className="btn small" onClick={() => setFix({ bpm: scaleTempo(grid, 2) })} data-testid="mb-double">
+        <button className="btn small" disabled={scaleTempo(grid, 2) === grid.bpm} title="Double the tempo (between 60 and 200 BPM)" onClick={() => setFix({ bpm: scaleTempo(grid, 2) })} data-testid="mb-double">
           2×
         </button>
         {grid.dropMs !== null ? (

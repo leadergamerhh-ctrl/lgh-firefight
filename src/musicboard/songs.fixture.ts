@@ -91,22 +91,63 @@ export function factsOf(s: SongSpec, i: number, folderId: string, root: string):
   return { id: mockHash(i).slice(0, 16), hash: mockHash(i), key: mockKey(i), path: `${root}\\${s.dir}\\${s.name}.wav`, folderId, name: s.name, file: `${s.name}.wav`, subdirs: [s.dir], durMs: a.durationMs, channels: s.channels ?? 2, codec: "pcm_s16le", measured: 2, bpm: a.bpm, confidence: a.confidence, dropMs: a.dropMs, energy: s.energy, energyRange: a.energyRange!, brightness: s.brightness, hits: a.hitsMs!.length, stops: a.stopsMs!.length, line, offline: false };
 }
 
-/** The song itself, 48 kHz stereo 16-bit, samples [from, to). A kick on each beat, a hat between, a pad under it. */
+/** Repeatable noise: the same sample index always gives the same value (−1…1), so any section can be made alone. */
+function noise(i: number): number {
+  let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  return ((x ^ (x >>> 16)) >>> 0) / 2147483648 - 1;
+}
+const TAU = 2 * Math.PI;
+const CHORDS = [
+  [220, 261.6, 329.6],
+  [174.6, 220, 261.6],
+  [196, 246.9, 293.7],
+  [164.8, 196, 246.9],
+];
+
+/**
+ * The song itself, 48 kHz stereo 16-bit, samples [from, to): kick on 1 and 3 (the 1 is stronger), snare on 2 and 4,
+ * hats on the eighths, a chord per bar, a bass that comes in at the drop after a rising noise sweep. The slow, sad and
+ * ambient ones have soft piano-like notes instead of drums. A cut-out bar's last beat is silent.
+ */
 export function pcmOf(s: SongSpec, from: number, to: number): Int16Array {
   const end = Math.min(to, s.secs * 48_000);
   const out = new Int16Array(Math.max(0, end - from) * 2);
   const beat = 60 / s.bpm;
-  const drop = s.dropBar === null ? 0 : barAt(s, s.dropBar) / 1000;
+  const drop = s.dropBar === null ? null : barAt(s, s.dropBar) / 1000;
+  const sweep = drop === null ? 0 : Math.min(4 * beat * 4, drop / 2);
   const quiet = new Set((s.stopBars ?? []).map((b) => b * 4 + 3));
+  const drums = s.energy > 0.25;
+  const loud = 0.35 + 0.6 * s.energy;
   for (let k = 0; k < out.length / 2; k++) {
-    const t = (from + k) / 48_000;
+    const n = from + k;
+    const t = n / 48_000;
     const pos = (t - s.first / 1000) / beat;
     const i = Math.floor(pos);
     if (pos < 0 || quiet.has(i)) continue;
     const u = (pos - i) * beat;
-    const level = (s.dropBar === null || t >= drop ? 1 : 0.45) * (0.35 + 0.5 * s.energy);
-    const v = level * (0.7 * Math.sin(2 * Math.PI * (i % 4 === 0 ? 55 : 70) * u) * Math.exp(-u * 16) + 0.12 * Math.sin(2 * Math.PI * (180 + 400 * s.brightness) * t) + 0.1 * Math.sin(2 * Math.PI * 4000 * u) * Math.exp(-Math.abs(u - beat / 2) * 60));
-    out[k * 2] = out[k * 2 + 1] = Math.max(-1, Math.min(1, v)) * 32_000;
+    const inBar = i % 4;
+    const full = drop === null || t >= drop;
+    const level = loud * (full ? 1 : 0.5) * (s.accents?.includes(i) ? 1.4 : 1);
+    const chord = CHORDS[Math.floor(i / 4) % CHORDS.length]!;
+    let v = 0;
+    for (const hz of chord) v += 0.05 * Math.sin(TAU * hz * t);
+    if (drums) {
+      if (inBar % 2 === 0) v += (inBar === 0 ? 0.75 : 0.5) * Math.sin(TAU * (48 * u + 4 * (1 - Math.exp(-u * 30)))) * Math.exp(-u * 11);
+      else v += 0.4 * noise(n) * Math.exp(-u * 18) + 0.25 * Math.sin(TAU * 190 * u) * Math.exp(-u * 20);
+      const e = u < beat / 2 ? u : u - beat / 2;
+      v += (0.05 + 0.22 * s.brightness) * (noise(n) - noise(n - 1)) * 0.5 * Math.exp(-e * 60) * (u < beat / 2 ? 1 : 0.6);
+    } else {
+      const g = inBar === 0 ? 0.5 : inBar === 2 ? 0.34 : 0.26;
+      const hz = chord[inBar % 3]!;
+      v += g * Math.min(1, u * 300) * (Math.sin(TAU * hz * u) + 0.4 * Math.sin(TAU * 2 * hz * u)) * Math.exp(-u * 3);
+      if (inBar === 0) v += 0.35 * Math.min(1, u * 300) * Math.sin((TAU * chord[0]! * u) / 2) * Math.exp(-u * 2);
+    }
+    if (drop !== null) {
+      if (full) v += 0.28 * Math.sin((TAU * chord[0]! * t) / 4) + 0.08 * Math.sin((TAU * chord[0]! * t) / 2);
+      else if (t > drop - sweep) v += 0.25 * ((t - drop + sweep) / sweep) ** 2 * noise(n);
+    }
+    out[k * 2] = out[k * 2 + 1] = Math.max(-1, Math.min(1, v * level)) * 32_000;
   }
   return out;
 }
