@@ -38,7 +38,7 @@ export function JobsDrawer() {
         {live.map((j) => (
           <div key={j.id} className={`job ${j.status.state}`}>
             <div className="row">
-              <b>{KIND[j.kind]}</b>
+              <b>{j.key.startsWith("wav-music-") ? "Music Board: writing the Music track" : KIND[j.kind]}</b>
               <span className="grow" />
               <span className={`chip ${j.status.state === "failed" ? "bad" : j.status.state === "running" ? "busy" : ""}`}>{j.status.state.toUpperCase()}</span>
             </div>

@@ -13,5 +13,7 @@ describe("decoded song blocks", () => {
     l.set("huge", "H", 500);
     expect(l.get("huge")).toBe("H");
     expect(l.bytes).toBe(500);
+    l.clear();
+    expect([l.bytes, l.get("huge")]).toEqual([0, undefined]);
   });
 });

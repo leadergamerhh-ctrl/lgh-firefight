@@ -313,6 +313,52 @@ own: a sound only lands where you keep or drop it.
 - **Settings → SFX Board → Drag Anywhere** turns the lane, the quiet drag preview, snapping to words / talking /
   game hits, and the "Moment here looks like…" note on or off.
 
+## Music Board: music that fits, lined up with your elims
+
+Music Board deals **three songs from your own music folders** that fit the clip you selected, each already lined up
+so the music lands on your eliminations. Swipe right to keep one, left to swap it. It never moves, trims or changes
+your footage: only the music moves.
+
+**Point it at your music.** Settings → Music Board → **Choose folder…** (WAV, MP3, FLAC, OGG, M4A). Songs are read where they
+are: never copied, converted, renamed, moved, deleted or uploaded. Each one is listened to once, in the background,
+to find its beat, its hits, its drop and its energy. Moods (Hype, Epic, Chill, Sad…) are guessed from the name and
+the sound; fix any of them, the BPM, the beat or the drop in the song list. Set a **licence** per folder or song, with the credit
+line it needs.
+
+**Tell it where the elims are.** Put the playhead on an elimination and press `E`. Drag the gold crosshair to fine-tune it, and
+right-click it to make it the **hero elim** (★), the one the drop should hit.
+- **Teach it your elim sound once:** right-click a marked elim → **This is what an elim sounds like**. It then looks for that sound on the
+  Game track and shows **possible elims** as faint crosshairs. Swipe through them to say yes or no.
+- With nothing taught, it can guess from bursts of shot-like sounds. Those are guesses and always say so.
+- Only marks you placed or confirmed are ever called elims, on screen and in every export.
+
+**Pick a song.** Select a clip (or several) and press `Shift+B`, or right-click → **Pick music (swipe)**.
+- **Your keep direction (→)** puts the song on its own **Music** track. That is the only way music gets added.
+- **Your cut direction (←)** swaps just that card. **Up** keeps and stars it; **down** skips it without a dislike.
+- **⟳ Re-roll** (`Shift+R`) swaps every card you haven't kept. **No music here** is a real answer too.
+- Each card says why it fits, how many elims land on a hit and where the drop goes. Click that line to see the elims
+  over the song's bars and hits.
+- **Sync:** *Natural* plays one unbroken piece of the song. *Tight* also jumps from bar to bar so more elims land. *Drop only* lines up just the
+  drop. *Soft* has no drop. `[` and `]` step through other ways to line the same song up.
+- The preview dips the song under your voice. Everything is one `Ctrl+Z`.
+
+**Guardrails.** Clips tagged Emotional or Cinematic never get hype or comedy music, or a drop, unless you allow it on that clip.
+If only one or two songs fit you get one or two cards, never filler. If you trim a clip after keeping a song and the elims no longer line
+up, it says **Out of sync** and offers **Re-sync**; it never changes the song by itself. Move or trim the song
+yourself and Music Board leaves it alone from then on.
+
+**In Premiere.** The Music track goes where it is on your timeline, with one marker per song. On the Export screen choose
+**Song clips** (your own files, which you can still move; the marker says how to duck them in Premiere) or **One rendered
+WAV** (exactly what you heard, with the dips under your voice in it). **Music cue sheet** saves a list of every song with its times,
+file and licence, and a **credits** text to paste into your description. Songs with no licence noted are listed under "Check before upload".
+With no kept songs, every export is exactly what it was before.
+
+**Honest limits:** songs with a loose or changing tempo get *Soft* sync only, because their beat can't be trusted. A song file has to stay where it
+is until you've exported. Music Board needs the desktop app; the browser edition doesn't have it.
+
+Its files: `music-library.json` (the index), `elim-sounds.json` (the sounds you taught it) and `music-taste.json` (what it learned from
+your swipes) in `%LOCALAPPDATA%\LGH Eclipse Slash`. **Reset learning** is in Settings → Music Board.
+
 ## Cinematic Open: your story intro, auto-edited
 
 Cinematic Open (`Alt+O`, the **Cinematic Open** tab) builds a cinematic intro from your footage, cut to a song you
@@ -429,6 +475,15 @@ shortcut by name, shows only the ones you changed, saves and loads your keymap a
 | In the panel: `Shift+←` / `Shift+→` | Grow the word selection |
 | In the panel: `Ctrl+F` | Find words |
 | In the panel: double-click a word | Fix it |
+
+| Music Board | |
+|---|---|
+| `E` | Mark an elim at the playhead |
+| `Shift+B` | Pick music for the selected clips |
+| On the cards: `1`–`3`, arrows | Pick a card, swipe it |
+| On the cards: `[` / `]` | Other ways to line the song up |
+| On the cards: `P` / `Alt+P` | Hear it in the clip / on its own |
+| On the cards: `Shift+R` / `Enter` / `Esc` | Re-roll / next fight without music / leave |
 
 | App | |
 |---|---|

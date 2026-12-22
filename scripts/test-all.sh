@@ -37,6 +37,7 @@ else
   step "Browser edition on the fixture recordings (Playwright, real decoding)" npx playwright test -c playwright.web.config.ts --reporter=line
   if [ -x src-tauri/target/release/lgh-firefight ] && command -v tauri-driver >/dev/null && command -v xvfb-run >/dev/null; then
     step "Real app smoke (built release, WebDriver)" xvfb-run -a node scripts/gui-smoke.mjs
+    step "Real app: Music Board" xvfb-run -a node scripts/gui-smoke-music.mjs
   else
     echo; echo "━━ Real app smoke skipped: needs a release build (npx tauri build --no-bundle), tauri-driver and xvfb-run"
   fi

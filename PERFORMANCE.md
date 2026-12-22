@@ -228,3 +228,18 @@ recording with 8 audio tracks, 180 clips on the timeline and 4 sync-locked free 
 | EDL | 2 ms | < 1 s |
 
 The XML checker passes on both XML files and finds all 12 A-tracks.
+
+## Music Board (2.9)
+
+Measured on the development container (not the SER8), with other work running:
+
+| What | Result | Target |
+| --- | --- | --- |
+| Rank a library of 2,000 songs for a clip | 130 ms | ≤ 300 ms |
+| Deal, replace or re-roll from 2,000 songs (slowest of 200) | 1.0 ms | ≤ 16 ms |
+| Line up one song, Natural (48 s range, 6 elims; slowest song) | 1.2 ms | ≤ 50 ms |
+| Line up one song, Tight (same) | 2.0 ms | ≤ 50 ms |
+| Elim finder on a 20-minute game track (debug build) | about 100× real time | ≥ 60× |
+
+The ranking and Tight limits are also checked on every `npm test`; the elim finder's by `cargo test --test musicboard`.
+A folder he just picked is scanned in the next free job slot; automatic re-checks wait until nothing else is queued.

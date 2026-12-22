@@ -3,7 +3,7 @@
 Prompt: `docs/MUSIC_BOARD_PROMPT.md`. Branch: `music-board` (a push to `main` publishes a release, so the work stays here until Hayden ships it).
 Found version: 2.8.0 (commit 936a9d8). Target: 2.9.0, bumped once at the end.
 
-**Resume here:** first unticked milestone below; the design notes say how the parts fit together.
+**Resume here:** nothing left to build. Version bumped once, 2.8.0 → **2.9.0**. Not published: Hayden ships it himself (merging `music-board` into `main` and pushing makes CI publish it).
 
 - [x] M0 Recon, baseline, progress file, DEVLOG mapping
 - [x] M1 Music library, hit map
@@ -11,7 +11,7 @@ Found version: 2.8.0 (commit 936a9d8). Target: 2.9.0, bumped once at the end.
 - [x] M3 Mood matching, Elim Sync (Natural, Drop only, Soft), the hand, preview with ducking, Music track (**Stop point A**)
 - [x] M4 Tight sync, sync detail, `[` `]`, out of sync + Re-sync, taste
 - [x] M5 Export: song clips, rendered WAV, markers, cue sheet, credits, goldens (**Stop point B**)
-- [ ] M6 Polish, copy deck, shortcuts, accessibility, motion, performance, docs, version bump, report
+- [x] M6 Polish, copy deck, shortcuts, accessibility, motion, performance, docs, version bump, report
 
 ## Design (decided at M0)
 - Project data, all optional: `p.music = { trackId?, elims[], cues[], picks{rangeId: {rejected, vibe, none, hand(stripped on save)}} }`; `AudioClip.musicCueId?`.
@@ -38,6 +38,11 @@ Elim finder on the generated game track: 97 % found, 0 wrong in 20 minutes, abou
 
 ## M5 check
 Green: types, lint, 723 unit tests (golden exports without music byte-identical; new goldens with music), 116 Rust tests, 109 of 109 browser tests, 3 of 3 web-edition tests. `scripts/e2e-shards.sh` runs the browser tests in two parts at once.
+
+## M6 check (final tree)
+Green: types, lint, 724 unit tests, 117 Rust tests, 56 truth tests, pipeline and speech truth, 3 of 3 web-edition tests, 108 of 109 browser tests, the older real-app check (13 + 8 + 10 steps) and the new real-app Music Board check (8 steps: folder, elims by E, cards, hear, keep, save, both Premiere modes, cue sheet, credits). The 7 test recordings and every test song are byte-identical by SHA-256.
+**Red on this machine: `perf.spec.ts` "Callout on a 60,000-word timeline"**: the slowest 5 % of scroll frames took 50 ms, the limit is under 50. Not from Music Board: the untouched 2.8.0 build failed it 3 of 3 the same day on the same machine, M5 failed 2 of 3 and this tree 3 of 3, with about the same number of slow frames (37; 27 to 34; 27 to 41). It passed here at M0 and M5. The test and its limit are unchanged; look at it again if it's red on another machine.
+Older tests changed only for the version number, the new optional `board_music` field (plus added checks), one safety note's wording and the test port. No network calls were added.
 
 ## Baseline (M0, 2.8.0, before any change)
 Green: types, lint, 589 unit tests in 51 files, all Rust tests, Callout speech truth (mic 2.9 % word errors, party 0 %), truth tests (56), 99 of 99 browser tests, 3 of 3 web-edition tests, web build. Fixture recordings byte-identical by SHA-256.

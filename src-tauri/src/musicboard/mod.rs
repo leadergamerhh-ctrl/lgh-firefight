@@ -6,7 +6,7 @@
 //! rename); its `key` is the cache fingerprint, so a song measured by Cinematic Open is never measured twice, and
 //! the other way round (`cinematic::music`, `music.json` in the cache).
 //!
-//! The scan is one job in the app's job queue (`Kind::Music`), last in line: it lists the folders first (so songs
+//! The scan is one job in the app's job queue (`Kind::Music`), last in line (next in line when Hayden asked for it): it lists the folders first (so songs
 //! appear quickly), then measures the ones not measured yet, saving as it goes. Stopping it keeps what's done.
 pub mod cmd;
 pub mod elims;
@@ -162,7 +162,7 @@ pub fn init(queue: Arc<Queue>, notify: Notify) {
     let _ = QUEUE.set(queue);
     let _ = NOTIFY.set(notify);
     if needs_measuring() {
-        push_scan();
+        push_scan(false);
     }
     std::thread::Builder::new().name("music-watch".into()).spawn(watch_loop).ok();
 }
@@ -171,9 +171,10 @@ fn needs_measuring() -> bool {
     st().lock().lib.songs.iter().any(|s| !s.offline && s.measured != music::VERSION)
 }
 
-fn push_scan() {
+/// `asked`: Hayden is waiting for it (a folder he just picked, Rescan), so it doesn't wait for the other jobs.
+fn push_scan(asked: bool) {
     if let Some(q) = QUEUE.get() {
-        q.push(Kind::Music, JOB_KEY, "Music library", 0.0, serde_json::Value::Null);
+        q.push(Kind::Music, JOB_KEY, "Music library", 0.0, if asked { crate::media::jobs::asked() } else { serde_json::Value::Null });
     }
 }
 
@@ -262,6 +263,10 @@ pub fn edit(hashes: &[String], patch: &serde_json::Map<String, serde_json::Value
 
 /// Looks through one folder again (or all of them). Only new or changed songs are measured.
 pub fn rescan(id: Option<String>) {
+    look_again(id, true);
+}
+
+fn look_again(id: Option<String>, asked: bool) {
     {
         let mut s = st().lock();
         let ids: Vec<String> = match id {
@@ -270,7 +275,7 @@ pub fn rescan(id: Option<String>) {
         };
         s.dirty.extend(ids);
     }
-    push_scan();
+    push_scan(asked);
 }
 
 /// Stops the scan. What was measured so far is kept; Rescan (or the next start) carries on from there.
@@ -308,7 +313,7 @@ pub fn grids(hashes: &[String]) -> HashMap<String, music::MusicAnalysis> {
                 x.measured = 0;
             }
         }
-        push_scan();
+        push_scan(true);
     }
     out
 }
@@ -327,12 +332,12 @@ fn watch_loop() {
             let went_offline = sig == u64::MAX && !f.offline;
             let came_back = sig != u64::MAX && f.offline;
             if went_offline || came_back || prev.is_some_and(|p| p != sig) {
-                rescan(Some(f.id.clone()));
+                look_again(Some(f.id.clone()), false);
             }
         }
         // A folder asked for just as the last scan was finishing.
         if !st().lock().dirty.is_empty() {
-            push_scan();
+            push_scan(false);
         }
     }
 }

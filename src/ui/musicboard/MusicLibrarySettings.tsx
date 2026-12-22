@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { backend } from "../../backend";
 import { cancelMusicScan, editSongs, pickMusicFolder, removeMusicFolder, rescanMusic, startMusicLib, updateMusicFolder, useMusicLib } from "../../musicboard/library/store";
-import { stopSection } from "../../musicboard/preview/songPlayer";
+import { forgetBroken, stopSection } from "../../musicboard/preview/songPlayer";
 import { LICENCE_NAME, LICENCE_TIP, LICENCES, MOOD_NAME, SONG_MOODS, type Licence, type MusicFolder, type Song, type SongMood } from "../../musicboard/types";
 import { mmss, SongDetail } from "./SongDetail";
 
@@ -69,7 +69,7 @@ function FolderRow({ f, measured }: { f: MusicFolder; measured: number }) {
       </label>
       <LicencePick v={f.licence} label="Licence for this folder" onChange={(l) => void updateMusicFolder(f.id, { licence: l })} />
       <div className="row">
-        <button className="btn small" onClick={() => rescanMusic(f.id)}>
+        <button className="btn small" onClick={() => (forgetBroken(), rescanMusic(f.id))}>
           Rescan
         </button>
         {sure ? (
@@ -243,7 +243,7 @@ export function MusicLibrarySettings() {
           Add folder…
         </button>
         {lib?.folders.length ? (
-          <button className="btn small" onClick={() => rescanMusic()} disabled={!!scan}>
+          <button className="btn small" onClick={() => (forgetBroken(), rescanMusic())} disabled={!!scan}>
             Rescan all
           </button>
         ) : null}

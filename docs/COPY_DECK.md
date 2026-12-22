@@ -825,3 +825,25 @@ Our own plain messages (for example "Cancelled. Nothing was exported…") are ke
 | Settings → SFX Board | setting | "Where the SFX lane starts in a new project": Under the picture · After my tracks |
 | Keys | names | "Move the selected track or SFX lane up" / "…down" (Alt+Up / Alt+Down) |
 | Alt+Up/Down with nothing selected | toast | "Click a track or the SFX lane first. Alt+Up / Alt+Down moves it one place." |
+
+## 2.9 Music Board
+
+Words: **elim** = a mark Hayden placed or confirmed. **possible elim** = anything the app found or guessed. Never "kill".
+
+| Where | Kind | Text |
+|---|---|---|
+| Panel, no folder | empty state | "Point Music Board at your music folder." · "Songs are read where they are. Nothing is copied, changed or uploaded." · [Choose folder] |
+| Panel, folder with no songs | empty state | "Reading your music folder…" while it looks, then "No songs found in your music folder. Add songs to it, or choose another one in Settings → Music Board." |
+| Panel, nothing selected | empty state | "Select a clip, or several, and three songs that fit are dealt here." · [Start with the first fight] |
+| Range under 3 s | note | "Too short for music. Select a longer stretch, or pick a song yourself." |
+| Fewer than 3 fit | note | "Only 2 songs in your library fit a Fight. Tag more songs as Hype / Aggressive in Settings → Music Board." |
+| Slot with nothing left | empty state | "No more fitting songs." · [Browse library] |
+| All fitting songs seen | note | "You've seen them all; showing the best again." |
+| A second keep in one range | question | "Replace the kept song?" |
+| Song can't be played | toast | "Can't play "<song>". The file is missing or damaged, so it won't be suggested. Check it, then rescan in Settings → Music Board." |
+| Fights to do | counter | "♪ 3 fights without music" |
+| After an edit moved an elim | badge + button | "Out of sync" · [Re-sync] |
+| Export | row | "Song clips (you can still move and trim them)" / "One rendered WAV (exactly what you heard)" |
+| Export, licence unknown | warning | "⚠ Check before you upload: 1 song has no licence noted (<song>)." |
+| Export, song offline | stop | "Music file is offline: <file>" · [Look again] · [Export without music] |
+| Jobs | names | "Music Board: listening to your songs" / "finding possible elims" / "writing the Music track" |

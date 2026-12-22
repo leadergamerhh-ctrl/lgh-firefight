@@ -314,7 +314,9 @@ export function MusicPanel() {
               </p>
             ) : null}
             {!count ? (
-              <p className="dim">No songs found in your music folder yet.</p>
+              <p className="dim" role="status" data-testid="mb-nosongs">
+                {lib.folders.some((f) => f.scannedAt === null && !f.offline) ? "Reading your music folder…" : "No songs found in your music folder. Add songs to it, or choose another one in Settings → Music Board."}
+              </p>
             ) : range ? (
               <RangeBoard key={range.clipIds[0]} p={p} range={range} />
             ) : (

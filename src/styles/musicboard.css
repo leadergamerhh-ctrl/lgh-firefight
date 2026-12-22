@@ -20,11 +20,27 @@ tr:hover .mb-line path {
   margin: var(--space-2) 0;
 }
 .mb-open {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
   max-width: 100%;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.mb-open:hover {
+  color: var(--gold);
+}
+.mb-open:active {
+  opacity: 0.8;
+}
+.mb-open:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 .mb-detail-row td {
   background: var(--panel-raised);

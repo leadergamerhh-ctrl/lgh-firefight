@@ -25,7 +25,8 @@ pub enum Kind {
     Proxy,
     /// Cinematic Open's shot finder: last of all, and only while nothing else is waiting (it never delays other jobs).
     Shots,
-    /// Music Board's library scan (songs measured one by one): like the shot finder, it never delays other jobs.
+    /// Music Board's library scan (songs measured one by one): like the shot finder, it never delays other jobs,
+    /// unless Hayden just picked or rescanned a folder (`asked`): then it starts in the next free slot.
     Music,
     /// Music Board's elim finder on one recording's game track (Hayden asked for it, so it goes before the proxy).
     Elims,
@@ -53,6 +54,14 @@ impl Kind {
     fn heavy(self) -> bool {
         matches!(self, Kind::Proxy | Kind::Render)
     }
+}
+
+/// Params of an idle-only job Hayden asked for himself.
+pub fn asked() -> serde_json::Value {
+    serde_json::json!({ "asked": true })
+}
+fn is_asked(params: &serde_json::Value) -> bool {
+    params.get("asked").and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -87,6 +96,19 @@ pub struct Job {
     /// What a finished job produced (an export file path), shown in the Jobs drawer.
     #[serde(default)]
     pub result: Option<String>,
+}
+impl Job {
+    fn idle_only(&self) -> bool {
+        self.kind.idle_only() && !is_asked(&self.params)
+    }
+    fn priority(&self) -> u8 {
+        if self.kind.idle_only() && is_asked(&self.params) {
+            // Before the long speech and proxy jobs: he is waiting for it.
+            Kind::Render.priority()
+        } else {
+            self.kind.priority()
+        }
+    }
 }
 
 pub struct Ctx {
@@ -224,8 +246,14 @@ impl Queue {
     /// Adds a job unless the same kind is already queued or running for this key. Returns its id.
     pub fn push(&self, kind: Kind, key: &str, label: &str, media_ms: f64, params: serde_json::Value) -> String {
         let mut st = self.st.lock();
-        if let Some(j) = st.jobs.iter().find(|j| j.kind == kind && j.key == key && matches!(j.status, Status::Queued | Status::Running | Status::Paused | Status::Held(_))) {
-            return j.id.clone();
+        if let Some(j) = st.jobs.iter_mut().find(|j| j.kind == kind && j.key == key && matches!(j.status, Status::Queued | Status::Running | Status::Paused | Status::Held(_))) {
+            let id = j.id.clone();
+            // Already in line on its own, and now he asks for it: it moves up.
+            if is_asked(&params) && !is_asked(&j.params) {
+                j.params = params;
+                self.cv.notify_all();
+            }
+            return id;
         }
         let id = uuid::Uuid::new_v4().to_string();
         st.jobs.push(Job { id: id.clone(), kind, key: key.into(), label: label.into(), status: Status::Queued, progress: 0.0, media_ms, speed: None, eta_s: None, params, note: None, result: None });
@@ -274,18 +302,18 @@ impl Queue {
         let heavy_running = st.jobs.iter().any(|j| j.status == Status::Running && j.kind.heavy());
         // The shot finder and the music scan start only when no other job is waiting or running, so they never take a
         // slot from them.
-        let others_busy = st.jobs.iter().any(|j| !j.kind.idle_only() && matches!(j.status, Status::Queued | Status::Running));
+        let others_busy = st.jobs.iter().any(|j| !j.idle_only() && matches!(j.status, Status::Queued | Status::Running));
         let mut best: Option<usize> = None;
         let mut fail: Vec<(usize, String)> = Vec::new();
         for (i, j) in st.jobs.iter().enumerate() {
-            if j.status != Status::Queued || (j.kind.heavy() && heavy_running) || (j.kind.idle_only() && others_busy) {
+            if j.status != Status::Queued || (j.kind.heavy() && heavy_running) || (j.idle_only() && others_busy) {
                 continue;
             }
             match Self::deps_done(st, j) {
                 Err(e) => fail.push((i, e)),
                 Ok(false) => {}
                 Ok(true) => {
-                    if best.is_none_or(|b| j.kind.priority() < st.jobs[b].kind.priority()) {
+                    if best.is_none_or(|b| j.priority() < st.jobs[b].priority()) {
                         best = Some(i);
                     }
                 }
@@ -584,6 +612,30 @@ mod tests {
         assert!(q.hold_reason(Kind::Shots).is_some());
         q.playing.store(false, Ordering::Relaxed);
         assert!(q.hold_reason(Kind::Shots).is_none());
+    }
+
+    #[test]
+    fn a_music_scan_he_asked_for_does_not_wait_for_the_long_jobs() {
+        let order = |asks: bool| {
+            let log = Arc::new(StdMutex::new(Vec::new()));
+            let q = queue(log.clone(), false);
+            // Both slots are taken first, so what comes next is decided by the queue alone.
+            q.push(Kind::Audio, "x", "x", 1000.0, serde_json::Value::Null);
+            q.push(Kind::Audio, "y", "y", 1000.0, serde_json::Value::Null);
+            for k in ["1", "2", "3", "4"] {
+                q.push(Kind::Transcribe, k, k, 1000.0, serde_json::Value::Null);
+            }
+            let first = q.push(Kind::Music, "m", "m", 0.0, serde_json::Value::Null);
+            if asks {
+                // The automatic scan was already in line: it moves up, it isn't queued twice.
+                assert_eq!(q.push(Kind::Music, "m", "m", 0.0, asked()), first);
+            }
+            assert!(q.wait_idle(std::time::Duration::from_secs(5)));
+            let l = log.lock().unwrap().clone();
+            l.iter().position(|x| x == "Music:m").unwrap()
+        };
+        assert_eq!(order(false), 6);
+        assert!(order(true) < 5);
     }
 
     #[test]

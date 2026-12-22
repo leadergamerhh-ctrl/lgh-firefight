@@ -10,6 +10,10 @@ export class Lru<V> {
     this.m.set(k, e);
     return e.v;
   }
+  clear() {
+    this.m.clear();
+    this.bytes = 0;
+  }
   set(k: string, v: V, size: number) {
     const had = this.m.get(k);
     if (had) {

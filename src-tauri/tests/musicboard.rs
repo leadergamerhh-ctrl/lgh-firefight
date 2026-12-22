@@ -19,6 +19,13 @@ static ONE: Mutex<()> = Mutex::new(());
 fn root() -> PathBuf {
     static R: OnceLock<PathBuf> = OnceLock::new();
     R.get_or_init(|| {
+        // Songs are big: earlier runs' leftovers go first (an hour old, so never another run in progress).
+        for e in std::fs::read_dir(std::env::temp_dir()).unwrap().flatten() {
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > Duration::from_secs(3600));
+            if old && e.file_name().to_string_lossy().starts_with("firefight-music-") {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
         let d = std::env::temp_dir().join(format!("firefight-music-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("home")).unwrap();

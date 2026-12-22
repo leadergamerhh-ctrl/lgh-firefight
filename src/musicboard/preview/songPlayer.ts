@@ -4,6 +4,8 @@
  */
 import { create } from "zustand";
 import { backend } from "../../backend";
+import { toast } from "../../state/store";
+import { useMusicLib } from "../library/store";
 import { Lru } from "./lru";
 
 export const RATE = 48_000;
@@ -63,10 +65,18 @@ export async function songBlocks(id: string, fromMs: number, toMs: number): Prom
   return got.flatMap((buf, k) => (buf ? [{ at: ((a + k) * BLOCK) / RATE, buf }] : []));
 }
 
-/** A song whose file is missing or can't be decoded: remembered for this session, so it isn't dealt again. */
+/** A song whose file is missing or can't be decoded: said once, and not dealt again until the next rescan. */
 export function markBroken(id: string) {
   const b = useSongPreview.getState().broken;
-  if (!b.includes(id)) useSongPreview.setState({ broken: [...b, id] });
+  if (b.includes(id)) return;
+  useSongPreview.setState({ broken: [...b, id] });
+  const song = useMusicLib.getState().songs.find((s) => s.hash === id || s.key === id);
+  if (song) toast(`Can't play "${song.name}". The file is missing or damaged, so it won't be suggested. Check it, then rescan in Settings → Music Board.`, "warn", undefined, 8000);
+}
+/** After a rescan every song gets another chance (a drive plugged back in, a file replaced). */
+export function forgetBroken() {
+  blocks.clear();
+  if (useSongPreview.getState().broken.length) useSongPreview.setState({ broken: [] });
 }
 
 // ------------------------------------------------------------------ one song on its own (library, Alt+P)
